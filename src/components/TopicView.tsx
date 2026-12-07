@@ -12,6 +12,10 @@ import {
   ArrowLeft,
   ArrowRight,
   Lightbulb,
+  BookOpen,
+  Code2,
+  Sliders,
+  HelpCircle,
 } from 'lucide-react';
 import { Topic, Track, PlanLine, ExperienceLevel } from '../types/curriculum';
 import { SimulatorRegistry } from './simulators/SimulatorRegistry';
@@ -26,6 +30,8 @@ interface TopicViewProps {
   onSelectTopic: (topicId: string) => void;
 }
 
+type StudioTab = 'guide' | 'plan' | 'code' | 'knobs' | 'quiz';
+
 const PLAN_STYLE: Record<NonNullable<PlanLine['highlight']>, string> = {
   codegen: 'border-l-cyan-400 bg-cyan-500/5 text-cyan-300',
   shuffle: 'border-l-violet-400 bg-violet-500/10 text-violet-300',
@@ -37,25 +43,29 @@ const PLAN_STYLE: Record<NonNullable<PlanLine['highlight']>, string> = {
 
 const LEVEL_META: Record<
   ExperienceLevel,
-  { label: string; tag: string; accent: string }
+  { label: string; short: string; tag: string; accent: string }
 > = {
   zero: {
-    label: 'Level 0 · Intuition',
+    label: 'Level 0 · From Zero',
+    short: '0 · From Zero',
     tag: 'text-amber-500',
     accent: 'border-l-amber-500',
   },
   practitioner: {
     label: 'Level 1 · Practitioner',
+    short: '1 · Practitioner',
     tag: 'text-emerald-500',
     accent: 'border-l-emerald-500',
   },
   internals: {
-    label: 'Level 2 · Internals',
+    label: 'Level 2 · Engine Internals',
+    short: '2 · Internals',
     tag: 'text-cyan-500',
     accent: 'border-l-cyan-500',
   },
   principal: {
     label: 'Level 3 · 40-Yr Principal',
+    short: '3 · Principal',
     tag: 'text-violet-500',
     accent: 'border-l-violet-500',
   },
@@ -70,9 +80,10 @@ export const TopicView: React.FC<TopicViewProps> = ({
   nextTopic,
   onSelectTopic,
 }) => {
+  const [studioTab, setStudioTab] = useState<StudioTab>('guide');
+  const [activeLevel, setActiveLevel] = useState<ExperienceLevel | 'all'>('zero');
   const [copiedBlock, setCopiedBlock] = useState<'bad' | 'good' | null>(null);
   const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
-  const [depthFilter, setDepthFilter] = useState<ExperienceLevel | 'all'>('all');
 
   const copyCode = (text: string, which: 'bad' | 'good') => {
     navigator.clipboard.writeText(text).catch(() => {});
@@ -80,454 +91,454 @@ export const TopicView: React.FC<TopicViewProps> = ({
     setTimeout(() => setCopiedBlock(null), 1600);
   };
 
-  const scrollToSection = (id: string) => {
-    const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
   const visibleSections =
-    depthFilter === 'all'
+    activeLevel === 'all'
       ? topic.deepSections
-      : topic.deepSections.filter((s) => s.level === depthFilter);
+      : topic.deepSections.filter((s) => s.level === activeLevel);
+
+  const levelsOrder: ExperienceLevel[] = ['zero', 'practitioner', 'internals', 'principal'];
+  const currentLvlIdx =
+    activeLevel === 'all' ? -1 : levelsOrder.indexOf(activeLevel);
 
   return (
-    <article className="animate-view-enter space-y-12 pb-24">
-      {/* Editorial Article Header (Clean typography directly on canvas!) */}
-      <header className="space-y-5 border-b border-[var(--border-subtle)] pb-8">
+    <article className="animate-view-enter space-y-8 pb-20">
+      {/* Compact Editorial Lesson Header */}
+      <header className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-            <span className="font-bold text-orange-500">
-              MODULE {String(topic.number).padStart(2, '0')}
+          <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+            <span className="rounded-md bg-orange-500/15 px-2 py-0.5 font-bold text-orange-500">
+              LESSON {String(topic.number).padStart(2, '0')}
             </span>
-            <span className="text-[var(--text-muted)]">/</span>
             <span className="text-[var(--text-muted)]">{track.title}</span>
             <span className="text-[var(--text-muted)]">·</span>
-            <span className="text-cyan-500">{topic.experienceBand}</span>
+            <span className="flex items-center gap-1 text-[var(--text-muted)]">
+              <Clock className="h-3 w-3" />
+              {topic.readMinutes}m
+            </span>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-              <Clock className="h-3.5 w-3.5" />
-              {topic.readMinutes}m · {topic.sparkVersions}
-            </span>
-            <button
-              type="button"
-              onClick={() => onToggleComplete(topic.id)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                isCompleted
-                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500'
-                  : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-emerald-500/40 hover:text-emerald-500'
-              }`}
-            >
-              {isCompleted ? (
-                <CheckCircle2 className="h-3.5 w-3.5" />
-              ) : (
-                <Circle className="h-3.5 w-3.5" />
-              )}
-              {isCompleted ? 'Completed' : 'Mark Complete'}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => onToggleComplete(topic.id)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+              isCompleted
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-emerald-500/40'
+            }`}
+          >
+            {isCompleted ? (
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            ) : (
+              <Circle className="h-3.5 w-3.5" />
+            )}
+            {isCompleted ? 'Mastered' : 'Mark Complete'}
+          </button>
         </div>
 
-        <h1 className="max-w-4xl text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl leading-[1.15]">
+        <h1 className="max-w-4xl text-2xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-3xl leading-tight">
           {topic.title}
         </h1>
 
-        <p className="max-w-3xl text-base leading-relaxed text-[var(--text-secondary)]">
+        <p className="max-w-3xl text-sm leading-relaxed text-[var(--text-secondary)]">
           {topic.tagline}
         </p>
 
-        {/* Clean Editorial Intuition Strip (Left accent lines, ZERO heavy boxes!) */}
-        <div className="grid gap-6 pt-2 md:grid-cols-3">
-          <div className="border-l-2 border-amber-500 pl-4">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-500">
-              <Lightbulb className="h-3.5 w-3.5" />
-              Zero-Jargon Intuition
-            </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-              {topic.zeroAnalogy}
-            </p>
+        {/* Crisp 1-Line Analogy Strip */}
+        <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/25 bg-amber-500/5 px-4 py-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+          <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+          <div>
+            <strong className="text-amber-500">Simple Intuition: </strong>
+            {topic.zeroAnalogy}
           </div>
-
-          <div className="border-l-2 border-cyan-500 pl-4">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-500">
-              Engine Mental Model
-            </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-              {topic.mentalModel}
-            </p>
-          </div>
-
-          <div className="border-l-2 border-orange-500 pl-4">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-orange-500">
-              At 10TB+ Scale
-            </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-              {topic.scaleImpact}
-            </p>
-          </div>
-        </div>
-
-        {/* Clean Inline Jump Links */}
-        <div className="flex flex-wrap items-center gap-4 pt-2 text-xs font-medium text-[var(--text-muted)]">
-          {[
-            ['sec-sim', 'Interactive Lab'],
-            ['sec-deep', 'Depth Ladder (0→40)'],
-            ['sec-plan', 'Physical Plan'],
-            ['sec-code', 'Code Lab'],
-            ['sec-knobs', 'Config Knobs'],
-            ['sec-quiz', 'Scenario Check'],
-          ].map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => scrollToSection(id)}
-              className="transition hover:text-orange-500"
-            >
-              # {label}
-            </button>
-          ))}
         </div>
       </header>
 
-      {/* Visual Interactive Centerpiece (Clean Frame) */}
-      <section id="sec-sim" className="scroll-mt-20 space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
-            Live Execution Visualizer
-          </h2>
-          <span className="text-xs text-[var(--text-muted)]">
-            Interact with the controls below to see live Spark state changes
-          </span>
-        </div>
-
-        <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 sm:p-5">
-          <SimulatorRegistry simulatorId={topic.simulatorId} />
-        </div>
+      {/* Centerpiece Visual Interactive Animation (No outer clutter!) */}
+      <section className="space-y-2">
+        <SimulatorRegistry simulatorId={topic.simulatorId} />
       </section>
 
-      {/* Breathable Editorial Depth Ladder (Prose + Thin Accent Borders, NOT nested cards!) */}
-      <section id="sec-deep" className="scroll-mt-20 space-y-8">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
-          <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
-            Deep Dive: Zero to 40-Year Principal
-          </h2>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setDepthFilter('all')}
-              className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                depthFilter === 'all'
-                  ? 'bg-[var(--text-primary)] text-[var(--bg-canvas)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              All 4 Levels
-            </button>
-            {(['zero', 'practitioner', 'internals', 'principal'] as ExperienceLevel[]).map(
-              (lvl) => (
-                <button
-                  key={lvl}
-                  type="button"
-                  onClick={() => setDepthFilter(lvl)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                    depthFilter === lvl
-                      ? 'bg-[var(--text-primary)] text-[var(--bg-canvas)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {LEVEL_META[lvl].label}
-                </button>
-              )
-            )}
-          </div>
-        </div>
-
-        <div className="max-w-[78ch] space-y-10">
-          {visibleSections.map((sec, idx) => {
-            const meta = LEVEL_META[sec.level];
-
+      {/* Focused Tabbed Deep-Learning Workspace (Zero Wall-of-Text!) */}
+      <section className="space-y-5">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border-subtle)] pb-2">
+          {(
+            [
+              ['guide', 'Deep Guide (0→40 Yrs)', BookOpen],
+              ['plan', 'Physical Plan', Terminal],
+              ['code', 'Code Lab', Code2],
+              ['knobs', 'Config Knobs', Sliders],
+              ['quiz', `Practice Check (${topic.quiz.length})`, HelpCircle],
+            ] as [StudioTab, string, React.FC<{ className?: string }>][]
+          ).map(([id, label, Icon]) => {
+            const active = studioTab === id;
             return (
-              <div
-                key={idx}
-                className={`border-l-2 pl-5 sm:pl-6 space-y-3 ${meta.accent}`}
-              >
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className={`font-mono text-[11px] font-bold uppercase ${meta.tag}`}>
-                    {meta.label}
-                  </span>
-                  {sec.badge && (
-                    <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                      · {sec.badge}
-                    </span>
-                  )}
-                </div>
-
-                <h3 className="text-lg font-bold text-[var(--text-primary)]">
-                  {sec.title}
-                </h3>
-
-                <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-                  {sec.summary}
-                </p>
-
-                <ul className="space-y-3 pt-1">
-                  {sec.bullets.map((b, bIdx) => (
-                    <li key={bIdx} className="text-sm leading-relaxed text-[var(--text-secondary)]">
-                      <strong className="font-semibold text-[var(--text-primary)]">
-                        {b.label}:{' '}
-                      </strong>
-                      {b.detail}
-                    </li>
-                  ))}
-                </ul>
-
-                {sec.callout && (
-                  <div
-                    className={`mt-4 flex gap-3 rounded-xl border px-4 py-3 text-xs leading-relaxed ${
-                      sec.callout.type === 'warning'
-                        ? 'border-rose-500/30 bg-rose-500/5 text-[var(--text-secondary)]'
-                        : sec.callout.type === 'performance'
-                          ? 'border-emerald-500/30 bg-emerald-500/5 text-[var(--text-secondary)]'
-                          : 'border-amber-500/30 bg-amber-500/5 text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    <div className="mt-0.5 shrink-0">
-                      {sec.callout.type === 'warning' ? (
-                        <AlertTriangle className="h-4 w-4 text-rose-500" />
-                      ) : sec.callout.type === 'performance' ? (
-                        <Zap className="h-4 w-4 text-emerald-500" />
-                      ) : (
-                        <ShieldCheck className="h-4 w-4 text-amber-500" />
-                      )}
-                    </div>
-                    <div>
-                      <strong className="text-[var(--text-primary)]">{sec.callout.title}: </strong>
-                      {sec.callout.body}
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Annotated Physical Plan Inspector */}
-      <section id="sec-plan" className="scroll-mt-20 space-y-3">
-        <div className="flex items-center gap-2">
-          <Terminal className="h-4 w-4 text-cyan-500" />
-          <h2 className="text-lg font-bold text-[var(--text-primary)]">
-            Physical Plan Inspector (<code className="font-mono text-sm">df.explain()</code>)
-          </h2>
-        </div>
-        <p className="text-xs text-[var(--text-muted)]">{topic.physicalPlan.queryContext}</p>
-
-        <div className="overflow-x-auto rounded-xl border border-slate-800 bg-[var(--bg-code)] p-4 font-mono text-xs">
-          <div className="min-w-[640px] space-y-2">
-            {topic.physicalPlan.lines.map((line, idx) => (
-              <div
-                key={idx}
-                className={`flex flex-col gap-1 rounded-lg border-l-2 px-3 py-2 lg:flex-row lg:items-center lg:justify-between lg:gap-4 ${
-                  PLAN_STYLE[line.highlight || 'normal']
+              <button
+                key={id}
+                type="button"
+                onClick={() => setStudioTab(id)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+                  active
+                    ? 'bg-orange-500 text-white shadow-xs'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <div
-                  className="font-semibold break-all"
-                  style={{ paddingLeft: `${line.indent * 14}px` }}
-                >
-                  {line.operator}
-                </div>
-                <div className="shrink-0 font-sans text-[11px] text-slate-400">
-                  // {line.annotation}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* PySpark Production Code Lab */}
-      <section id="sec-code" className="scroll-mt-20 space-y-3">
-        <div>
-          <h2 className="text-lg font-bold text-[var(--text-primary)]">
-            {topic.codeExample.title}
-          </h2>
-          <p className="text-xs text-[var(--text-muted)]">{topic.codeExample.subtitle}</p>
-        </div>
-
-        <div className="grid gap-4 xl:grid-cols-2">
-          {topic.codeExample.badCode && (
-            <div className="flex flex-col overflow-hidden rounded-xl border border-rose-500/30 bg-[var(--bg-code)]">
-              <div className="flex items-center justify-between border-b border-rose-500/20 bg-rose-500/10 px-3.5 py-2">
-                <span className="text-xs font-semibold text-rose-300">
-                  {topic.codeExample.badCode.label}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => copyCode(topic.codeExample.badCode!.code, 'bad')}
-                  className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/10"
-                >
-                  {copiedBlock === 'bad' ? (
-                    <Check className="h-3 w-3 text-emerald-400" />
-                  ) : (
-                    <Copy className="h-3 w-3" />
-                  )}
-                  Copy
-                </button>
-              </div>
-              <pre className="flex-1 overflow-x-auto p-4 font-mono text-[11.5px] leading-relaxed text-slate-200">
-                <code>{topic.codeExample.badCode.code}</code>
-              </pre>
-              <div className="border-t border-rose-500/20 bg-rose-950/30 px-3.5 py-2.5 text-[11px] leading-relaxed text-rose-200">
-                <strong className="text-rose-400">Why it fails: </strong>
-                {topic.codeExample.badCode.whySlow}
-              </div>
-            </div>
-          )}
-
-          <div
-            className={`flex flex-col overflow-hidden rounded-xl border border-emerald-500/30 bg-[var(--bg-code)] ${
-              !topic.codeExample.badCode ? 'xl:col-span-2' : ''
-            }`}
-          >
-            <div className="flex items-center justify-between border-b border-emerald-500/20 bg-emerald-500/10 px-3.5 py-2">
-              <span className="text-xs font-semibold text-emerald-300">
-                {topic.codeExample.goodCode.label}
-              </span>
-              <button
-                type="button"
-                onClick={() => copyCode(topic.codeExample.goodCode.code, 'good')}
-                className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/10"
-              >
-                {copiedBlock === 'good' ? (
-                  <Check className="h-3 w-3 text-emerald-400" />
-                ) : (
-                  <Copy className="h-3 w-3" />
-                )}
-                Copy
+                <Icon className="h-3.5 w-3.5" />
+                {label}
               </button>
-            </div>
-            <pre className="flex-1 overflow-x-auto p-4 font-mono text-[11.5px] leading-relaxed text-slate-200">
-              <code>{topic.codeExample.goodCode.code}</code>
-            </pre>
-            <div className="border-t border-emerald-500/20 bg-emerald-950/30 px-3.5 py-2.5 text-[11px] leading-relaxed text-emerald-200">
-              <strong className="text-emerald-400">Why it scales: </strong>
-              {topic.codeExample.goodCode.whyFast}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Production Spark Config Tuning Knobs */}
-      <section id="sec-knobs" className="scroll-mt-20 space-y-3">
-        <h2 className="text-lg font-bold text-[var(--text-primary)]">
-          Production Tuning Knobs (<code className="font-mono text-sm">spark.conf</code>)
-        </h2>
-
-        <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4">
-          <table className="w-full min-w-[600px] border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                <th className="py-3 pr-4">Config Key</th>
-                <th className="py-3 pr-4">Default</th>
-                <th className="py-3 pr-4">Guidance</th>
-                <th className="py-3">Impact</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-subtle)]">
-              {topic.tuningKnobs.map((knob) => (
-                <tr key={knob.key}>
-                  <td className="py-3 pr-4 align-top font-mono font-semibold text-cyan-500">
-                    {knob.key}
-                  </td>
-                  <td className="py-3 pr-4 align-top font-mono text-[var(--text-muted)]">
-                    {knob.defaultVal}
-                  </td>
-                  <td className="py-3 pr-4 align-top font-mono text-emerald-500">
-                    {knob.recommended}
-                  </td>
-                  <td className="py-3 align-top leading-relaxed text-[var(--text-secondary)]">
-                    {knob.impact}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* Scenario Mastery Check */}
-      <section id="sec-quiz" className="scroll-mt-20 space-y-4">
-        <h2 className="text-lg font-bold text-[var(--text-primary)]">
-          Check Your Understanding
-        </h2>
-
-        <div className="space-y-5">
-          {topic.quiz.map((q, qIdx) => {
-            const chosen = quizAnswers[q.id];
-            const answered = chosen !== undefined;
-
-            return (
-              <div
-                key={q.id}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
-              >
-                <p className="text-sm font-semibold leading-relaxed text-[var(--text-primary)]">
-                  <span className="mr-2 font-mono text-orange-500">Q{qIdx + 1}.</span>
-                  {q.scenario}
-                </p>
-
-                <div className="mt-3 grid gap-2">
-                  {q.options.map((opt, oIdx) => {
-                    const isSelected = chosen === oIdx;
-                    const isRight = oIdx === q.correctIndex;
-
-                    let style =
-                      'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]';
-                    if (answered) {
-                      if (isRight) {
-                        style =
-                          'border-emerald-500/60 bg-emerald-500/10 text-emerald-500 font-medium';
-                      } else if (isSelected && !isRight) {
-                        style = 'border-rose-500/60 bg-rose-500/10 text-rose-500';
-                      } else {
-                        style = 'border-[var(--border-subtle)] opacity-55';
-                      }
-                    }
-
-                    return (
-                      <button
-                        key={oIdx}
-                        type="button"
-                        onClick={() =>
-                          setQuizAnswers((prev) => ({ ...prev, [q.id]: oIdx }))
-                        }
-                        className={`rounded-lg border px-3.5 py-2.5 text-left text-xs transition ${style}`}
-                      >
-                        <span className="mr-2 font-mono opacity-65">
-                          {String.fromCharCode(65 + oIdx)}.
-                        </span>
-                        {opt}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {answered && (
-                  <div className="mt-3 border-l-2 border-cyan-500 pl-3 text-xs leading-relaxed text-[var(--text-secondary)]">
-                    <strong className="text-cyan-500">Explanation: </strong>
-                    {q.explanation}
-                  </div>
-                )}
-              </div>
             );
           })}
         </div>
+
+        {/* TAB 1: Focused Progressive Depth Guide */}
+        {studioTab === 'guide' && (
+          <div className="animate-view-enter space-y-5">
+            {/* Level Stepper Pills */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {levelsOrder.map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => setActiveLevel(lvl)}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                      activeLevel === lvl
+                        ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {LEVEL_META[lvl].short}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setActiveLevel('all')}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                    activeLevel === 'all'
+                      ? 'border-orange-500 bg-orange-500/15 text-orange-500'
+                      : 'border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  View All 4
+                </button>
+              </div>
+            </div>
+
+            <div className="max-w-[78ch] space-y-8">
+              {visibleSections.map((sec, idx) => {
+                const meta = LEVEL_META[sec.level];
+                return (
+                  <div
+                    key={idx}
+                    className={`space-y-3 border-l-2 pl-5 ${meta.accent}`}
+                  >
+                    <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                      <span className={`font-bold uppercase ${meta.tag}`}>
+                        {meta.label}
+                      </span>
+                      {sec.badge && (
+                        <span className="text-[var(--text-muted)]">· {sec.badge}</span>
+                      )}
+                    </div>
+
+                    <h3 className="text-lg font-bold text-[var(--text-primary)]">
+                      {sec.title}
+                    </h3>
+
+                    <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+                      {sec.summary}
+                    </p>
+
+                    <ul className="space-y-2.5 pt-1">
+                      {sec.bullets.map((b, bIdx) => (
+                        <li
+                          key={bIdx}
+                          className="rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-4 py-3 text-sm leading-relaxed text-[var(--text-secondary)]"
+                        >
+                          <strong className="font-semibold text-[var(--text-primary)]">
+                            {b.label}:{' '}
+                          </strong>
+                          {b.detail}
+                        </li>
+                      ))}
+                    </ul>
+
+                    {sec.callout && (
+                      <div
+                        className={`flex gap-3 rounded-xl border px-4 py-3 text-xs leading-relaxed ${
+                          sec.callout.type === 'warning'
+                            ? 'border-rose-500/30 bg-rose-500/5 text-[var(--text-secondary)]'
+                            : sec.callout.type === 'performance'
+                              ? 'border-emerald-500/30 bg-emerald-500/5 text-[var(--text-secondary)]'
+                              : 'border-amber-500/30 bg-amber-500/5 text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        <div className="mt-0.5 shrink-0">
+                          {sec.callout.type === 'warning' ? (
+                            <AlertTriangle className="h-4 w-4 text-rose-500" />
+                          ) : sec.callout.type === 'performance' ? (
+                            <Zap className="h-4 w-4 text-emerald-500" />
+                          ) : (
+                            <ShieldCheck className="h-4 w-4 text-amber-500" />
+                          )}
+                        </div>
+                        <div>
+                          <strong className="text-[var(--text-primary)]">
+                            {sec.callout.title}:{' '}
+                          </strong>
+                          {sec.callout.body}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Smooth Next Level Stepper inside Guide */}
+            {currentLvlIdx >= 0 && currentLvlIdx < levelsOrder.length - 1 && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveLevel(levelsOrder[currentLvlIdx + 1])}
+                  className="inline-flex items-center gap-2 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-4 py-2 text-xs font-semibold text-cyan-500 transition hover:bg-cyan-500/20"
+                >
+                  Go Deeper: {LEVEL_META[levelsOrder[currentLvlIdx + 1]].label}
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 2: Physical Plan + Mental Model */}
+        {studioTab === 'plan' && (
+          <div className="animate-view-enter space-y-5">
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-500">
+                  Engine Mental Model
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                  {topic.mentalModel}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-orange-500">
+                  At 10TB+ Scale
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                  {topic.scaleImpact}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs text-[var(--text-muted)]">
+                {topic.physicalPlan.queryContext}
+              </div>
+              <div className="overflow-x-auto rounded-xl border border-slate-800 bg-[var(--bg-code)] p-4 font-mono text-xs">
+                <div className="min-w-[640px] space-y-2">
+                  {topic.physicalPlan.lines.map((line, idx) => (
+                    <div
+                      key={idx}
+                      className={`flex flex-col gap-1 rounded-lg border-l-2 px-3 py-2 lg:flex-row lg:items-center lg:justify-between lg:gap-4 ${
+                        PLAN_STYLE[line.highlight || 'normal']
+                      }`}
+                    >
+                      <div
+                        className="font-semibold break-all"
+                        style={{ paddingLeft: `${line.indent * 14}px` }}
+                      >
+                        {line.operator}
+                      </div>
+                      <div className="shrink-0 font-sans text-[11px] text-slate-400">
+                        // {line.annotation}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: Code Lab */}
+        {studioTab === 'code' && (
+          <div className="animate-view-enter space-y-4">
+            <div>
+              <h3 className="text-base font-bold text-[var(--text-primary)]">
+                {topic.codeExample.title}
+              </h3>
+              <p className="text-xs text-[var(--text-muted)]">
+                {topic.codeExample.subtitle}
+              </p>
+            </div>
+
+            <div className="grid gap-4 xl:grid-cols-2">
+              {topic.codeExample.badCode && (
+                <div className="flex flex-col overflow-hidden rounded-xl border border-rose-500/30 bg-[var(--bg-code)]">
+                  <div className="flex items-center justify-between border-b border-rose-500/20 bg-rose-500/10 px-3.5 py-2">
+                    <span className="text-xs font-semibold text-rose-300">
+                      {topic.codeExample.badCode.label}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => copyCode(topic.codeExample.badCode!.code, 'bad')}
+                      className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/10"
+                    >
+                      {copiedBlock === 'bad' ? (
+                        <Check className="h-3 w-3 text-emerald-400" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      Copy
+                    </button>
+                  </div>
+                  <pre className="flex-1 overflow-x-auto p-4 font-mono text-[11.5px] leading-relaxed text-slate-200">
+                    <code>{topic.codeExample.badCode.code}</code>
+                  </pre>
+                  <div className="border-t border-rose-500/20 bg-rose-950/30 px-3.5 py-2.5 text-[11px] leading-relaxed text-rose-200">
+                    <strong className="text-rose-400">Why it struggles: </strong>
+                    {topic.codeExample.badCode.whySlow}
+                  </div>
+                </div>
+              )}
+
+              <div
+                className={`flex flex-col overflow-hidden rounded-xl border border-emerald-500/30 bg-[var(--bg-code)] ${
+                  !topic.codeExample.badCode ? 'xl:col-span-2' : ''
+                }`}
+              >
+                <div className="flex items-center justify-between border-b border-emerald-500/20 bg-emerald-500/10 px-3.5 py-2">
+                  <span className="text-xs font-semibold text-emerald-300">
+                    {topic.codeExample.goodCode.label}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => copyCode(topic.codeExample.goodCode.code, 'good')}
+                    className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/10"
+                  >
+                    {copiedBlock === 'good' ? (
+                      <Check className="h-3 w-3 text-emerald-400" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                    Copy
+                  </button>
+                </div>
+                <pre className="flex-1 overflow-x-auto p-4 font-mono text-[11.5px] leading-relaxed text-slate-200">
+                  <code>{topic.codeExample.goodCode.code}</code>
+                </pre>
+                <div className="border-t border-emerald-500/20 bg-emerald-950/30 px-3.5 py-2.5 text-[11px] leading-relaxed text-emerald-200">
+                  <strong className="text-emerald-400">Why it scales: </strong>
+                  {topic.codeExample.goodCode.whyFast}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: Tuning Knobs */}
+        {studioTab === 'knobs' && (
+          <div className="animate-view-enter overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4">
+            <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                  <th className="py-3 pr-4">Config Key</th>
+                  <th className="py-3 pr-4">Default</th>
+                  <th className="py-3 pr-4">Guidance</th>
+                  <th className="py-3">Impact</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                {topic.tuningKnobs.map((knob) => (
+                  <tr key={knob.key}>
+                    <td className="py-3 pr-4 align-top font-mono font-semibold text-cyan-500">
+                      {knob.key}
+                    </td>
+                    <td className="py-3 pr-4 align-top font-mono text-[var(--text-muted)]">
+                      {knob.defaultVal}
+                    </td>
+                    <td className="py-3 pr-4 align-top font-mono text-emerald-500">
+                      {knob.recommended}
+                    </td>
+                    <td className="py-3 align-top leading-relaxed text-[var(--text-secondary)]">
+                      {knob.impact}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* TAB 5: Practice Check */}
+        {studioTab === 'quiz' && (
+          <div className="animate-view-enter space-y-4">
+            {topic.quiz.map((q, qIdx) => {
+              const chosen = quizAnswers[q.id];
+              const answered = chosen !== undefined;
+
+              return (
+                <div
+                  key={q.id}
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
+                >
+                  <p className="text-sm font-semibold leading-relaxed text-[var(--text-primary)]">
+                    <span className="mr-2 font-mono text-orange-500">Q{qIdx + 1}.</span>
+                    {q.scenario}
+                  </p>
+
+                  <div className="mt-3 grid gap-2">
+                    {q.options.map((opt, oIdx) => {
+                      const isSelected = chosen === oIdx;
+                      const isRight = oIdx === q.correctIndex;
+
+                      let style =
+                        'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]';
+                      if (answered) {
+                        if (isRight) {
+                          style =
+                            'border-emerald-500/60 bg-emerald-500/10 text-emerald-500 font-medium';
+                        } else if (isSelected && !isRight) {
+                          style = 'border-rose-500/60 bg-rose-500/10 text-rose-500';
+                        } else {
+                          style = 'border-[var(--border-subtle)] opacity-55';
+                        }
+                      }
+
+                      return (
+                        <button
+                          key={oIdx}
+                          type="button"
+                          onClick={() =>
+                            setQuizAnswers((prev) => ({ ...prev, [q.id]: oIdx }))
+                          }
+                          className={`rounded-lg border px-3.5 py-2.5 text-left text-xs transition ${style}`}
+                        >
+                          <span className="mr-2 font-mono opacity-65">
+                            {String.fromCharCode(65 + oIdx)}.
+                          </span>
+                          {opt}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {answered && (
+                    <div className="mt-3 border-l-2 border-cyan-500 pl-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+                      <strong className="text-cyan-500">Explanation: </strong>
+                      {q.explanation}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
-      {/* Prev / Next Navigation Footer */}
+      {/* Prev / Next Footer */}
       <footer className="flex flex-col gap-3 border-t border-[var(--border-subtle)] pt-6 sm:flex-row sm:items-center sm:justify-between">
         {prevTopic ? (
           <button
@@ -560,7 +571,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
           >
             <div>
               <div className="text-[10px] font-mono uppercase opacity-85">
-                Complete &amp; Next
+                Complete &amp; Next Lesson
               </div>
               <div className="text-xs font-bold">
                 #{String(nextTopic.number).padStart(2, '0')} {nextTopic.shortTitle}

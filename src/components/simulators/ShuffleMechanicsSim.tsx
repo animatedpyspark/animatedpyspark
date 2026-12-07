@@ -1,134 +1,156 @@
-import React, { useState, useRef } from 'react';
-import { ParticleCanvas, drawRoundedBox } from './ParticleCanvas';
+import React, { useState } from 'react';
+import { StoryboardFrame, StoryStep } from '../visuals/StoryboardFrame';
+import { useStepAnimation } from '../../hooks/useStepAnimation';
+import { HardDrive } from 'lucide-react';
 
-interface ShuffleDot {
-  x: number;
-  srcLane: number;
-  dstLane: number;
-  speed: number;
-  collapsed: boolean;
-}
+const CODE = [
+  'df = spark.read.parquet("clicks/")',
+  'res = df.groupBy("tenant")',
+  '        .agg(F.sum("bytes"))  # vs collect_list!',
+  'res.write.parquet("tenant_totals/")',
+];
 
-const COLORS = ['#38bdf8', '#fb923c', '#34d399', '#c084fc'];
+const STEPS: StoryStep[] = [
+  {
+    title: '1. Map Tasks Buffer Records & Combine Locally (partial_sum)',
+    caption:
+      'Mappers read rows. With Map-Side Combine ON, thousands of identical tenant rows collapse into 1 tiny partial sum per tenant BEFORE touching disk!',
+    activeLines: [0, 1],
+    deepNote: 'collect_list() cannot aggregate map-side, forcing every single raw tuple onto local disk and across the network!',
+  },
+  {
+    title: '2. SortShuffleWriter Writes One .data + .index File Per Mapper',
+    caption:
+      'SortShuffleManager sorts buffered records by target reducer partition ID and flushes ONE .data file + ONE .index offset file to Mapper SSD.',
+    activeLines: [2],
+  },
+  {
+    title: '3. Netty BlockTransferService Fetches Byte Slices Across Network',
+    caption:
+      'Each Reducer uses .index offsets to pull ONLY its partition’s slice over Netty (max 48 MB in flight) and merges final totals.',
+    activeLines: [2, 3],
+  },
+];
 
 export const ShuffleMechanicsSim: React.FC = () => {
+  const anim = useStepAnimation(STEPS.length, 2300);
   const [mapCombine, setMapCombine] = useState(true);
 
-  const dotsRef = useRef<ShuffleDot[]>([]);
-  if (dotsRef.current.length === 0) {
-    for (let i = 0; i < 64; i++) {
-      dotsRef.current.push({
-        x: Math.random(),
-        srcLane: i % 3,
-        dstLane: Math.floor(i / 3) % 4,
-        speed: 0.14 + (i % 5) * 0.02,
-        collapsed: i % 4 !== 0,
-      });
-    }
-  }
-
-  const draw = ({
-    ctx,
-    width,
-    height,
-    dtSec,
-  }: {
-    ctx: CanvasRenderingContext2D;
-    width: number;
-    height: number;
-    dtSec: number;
-  }) => {
-    const srcYs = [0.24, 0.5, 0.76].map((p) => p * height);
-    const dstYs = [0.18, 0.39, 0.61, 0.82].map((p) => p * height);
-
-    // Draw Mapper SSD boxes
-    srcYs.forEach((sy, i) => {
-      drawRoundedBox(ctx, 14, sy - 26, width * 0.22, 52, 8, '#0f172a', '#334155');
-      ctx.fillStyle = '#38bdf8';
-      ctx.font = 'bold 10.5px JetBrains Mono, monospace';
-      ctx.fillText(`Mapper ${i}`, 24, sy - 4);
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '9.5px JetBrains Mono, monospace';
-      ctx.fillText(mapCombine ? 'partial_sum (.data)' : 'raw tuples (.data)', 24, sy + 14);
-    });
-
-    // Draw Reducer boxes
-    dstYs.forEach((dy, j) => {
-      drawRoundedBox(ctx, width * 0.78, dy - 20, width * 0.19, 40, 8, '#0f172a', COLORS[j]);
-      ctx.fillStyle = COLORS[j];
-      ctx.font = 'bold 10.5px JetBrains Mono, monospace';
-      ctx.fillText(`Reducer R${j}`, width * 0.8, dy + 4);
-    });
-
-    // Draw curved Netty Shuffle mesh
-    srcYs.forEach((sy) => {
-      dstYs.forEach((dy) => {
-        ctx.beginPath();
-        ctx.moveTo(width * 0.24, sy);
-        ctx.bezierCurveTo(width * 0.45, sy, width * 0.55, dy, width * 0.78, dy);
-        ctx.strokeStyle = 'rgba(168, 85, 247, 0.16)';
-        ctx.lineWidth = mapCombine ? 1.2 : 2.4;
-        ctx.stroke();
-      });
-    });
-
-    // Update & draw packets along cubic Bezier shuffle routes
-    for (const d of dotsRef.current) {
-      d.x += d.speed * dtSec;
-      if (d.x > 0.96) d.x = 0.04;
-
-      // With mapCombine ON, 75% of duplicate key particles merge inside mapper before hitting network!
-      if (mapCombine && d.collapsed && d.x > 0.23) {
-        continue;
-      }
-
-      const sy = srcYs[d.srcLane];
-      const dy = dstYs[d.dstLane];
-      let px = d.x * width;
-      let py = sy;
-
-      if (d.x > 0.24 && d.x < 0.78) {
-        const t = (d.x - 0.24) / (0.78 - 0.24);
-        const s = 1 - t;
-        // Bezier interpolation
-        const x0 = width * 0.24;
-        const x1 = width * 0.45;
-        const x2 = width * 0.55;
-        const x3 = width * 0.78;
-        px = s * s * s * x0 + 3 * s * s * t * x1 + 3 * s * t * t * x2 + t * t * t * x3;
-        py = s * s * s * sy + 3 * s * s * t * sy + 3 * s * t * t * dy + t * t * t * dy;
-      } else if (d.x >= 0.78) {
-        py = dy;
-      }
-
-      ctx.beginPath();
-      ctx.arc(px, py, mapCombine && !d.collapsed && d.x > 0.22 ? 4.4 : 3.1, 0, Math.PI * 2);
-      ctx.fillStyle = COLORS[d.dstLane];
-      ctx.fill();
-    }
-  };
-
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <StoryboardFrame
+      codeLines={CODE}
+      steps={STEPS}
+      step={anim.step}
+      onSelectStep={(i) => {
+        anim.setIsPlaying(false);
+        anim.setStep(i);
+      }}
+      isPlaying={anim.isPlaying}
+      onTogglePlay={anim.togglePlay}
+      onStepBack={anim.stepBack}
+      onStepForward={anim.stepForward}
+      onReset={anim.reset}
+      speed={anim.speed}
+      onCycleSpeed={anim.cycleSpeed}
+      controls={
         <button
           type="button"
           onClick={() => setMapCombine((v) => !v)}
-          className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold transition ${
+          className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
             mapCombine
-              ? 'border-emerald-500 bg-emerald-500/15 text-emerald-400'
-              : 'border-rose-500 bg-rose-500/15 text-rose-400'
+              ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
+              : 'border-rose-500 bg-rose-500/20 text-rose-300'
           }`}
         >
-          Map-Side Combine (partial_sum): {mapCombine ? 'ON (18 MB Network)' : 'OFF / collect_list (640 MB Network!)'}
+          Map-Side Combine: {mapCombine ? 'ON (partial_sum · 18MB)' : 'OFF (collect_list · 640MB!)'}
         </button>
+      }
+    >
+      <div className="grid gap-4 md:grid-cols-11 items-center font-mono text-xs">
+        {/* Mappers */}
+        <div className="md:col-span-5 space-y-2.5">
+          {[0, 1].map((m) => (
+            <div key={m} className="rounded-xl border border-slate-700 bg-slate-900/80 p-3 space-y-2">
+              <div className="flex justify-between">
+                <span className="font-bold text-cyan-300">Mapper #{m}</span>
+                <span className="text-[10px] text-slate-400">
+                  {mapCombine ? '500K rows → 2 sums' : '500K raw rows!'}
+                </span>
+              </div>
 
-        <span className="font-mono text-xs text-[var(--text-muted)]">
-          SortShuffleManager writes 1 .data + 1 .index file per Mapper
-        </span>
+              <div className="flex flex-wrap gap-1 text-[10px]">
+                {mapCombine ? (
+                  <>
+                    <span className="rounded bg-cyan-500/20 px-2 py-1 text-cyan-200">
+                      ("T1", partial=900)
+                    </span>
+                    <span className="rounded bg-orange-500/20 px-2 py-1 text-orange-200">
+                      ("T2", partial=400)
+                    </span>
+                  </>
+                ) : (
+                  <span className="rounded bg-rose-500/20 px-2 py-1 text-rose-200">
+                    [500,000 raw uncompressed payloads...]
+                  </span>
+                )}
+              </div>
+
+              {anim.step >= 1 && (
+                <div className="flex items-center justify-between rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[10px] text-amber-200">
+                  <span className="flex items-center gap-1.5">
+                    <HardDrive className="h-3.5 w-3.5" />
+                    shuffle_0_{m}.data + .index
+                  </span>
+                  <span>{mapCombine ? '9 MB' : '320 MB'}</span>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+
+        {/* Netty Mesh */}
+        <div className="md:col-span-2 flex flex-col items-center justify-center text-center">
+          <svg className="h-20 w-24" viewBox="0 0 96 72">
+            {[18, 54].map((y1) =>
+              [18, 54].map((y2) => (
+                <line
+                  key={`${y1}-${y2}`}
+                  x1="4"
+                  y1={y1}
+                  x2="92"
+                  y2={y2}
+                  stroke={anim.step >= 2 ? (mapCombine ? '#a855f7' : '#f43f5e') : '#334155'}
+                  strokeWidth={mapCombine ? '1.8' : '3.5'}
+                  className={anim.step >= 2 ? 'animate-flow' : ''}
+                />
+              ))
+            )}
+          </svg>
+          <span className="text-[10px] text-violet-300">
+            Netty: {mapCombine ? '18 MB' : '640 MB!'}
+          </span>
+        </div>
+
+        {/* Reducers */}
+        <div className="md:col-span-4 space-y-2.5">
+          {[
+            { id: 0, key: 'Tenant T1', color: 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' },
+            { id: 1, key: 'Tenant T2', color: 'border-orange-400/60 bg-orange-500/15 text-orange-100' },
+          ].map((r) => (
+            <div
+              key={r.id}
+              className={`rounded-xl border p-3 transition ${
+                anim.step >= 2 ? r.color : 'border-slate-800 bg-slate-900/50 text-slate-500'
+              }`}
+            >
+              <div className="font-bold">Reducer R{r.id}</div>
+              <div className="mt-1 text-[10.5px]">
+                {anim.step >= 2 ? `Merged ${r.key} -> S3 ✓` : 'Waiting on Stage 0'}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
-
-      <ParticleCanvas height={260} onFrame={draw} />
-    </div>
+    </StoryboardFrame>
   );
 };

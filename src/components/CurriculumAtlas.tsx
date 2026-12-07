@@ -1,13 +1,18 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
   Play,
-  Sparkles,
+  Cpu,
+  Database,
+  GitBranch,
+  Layers,
+  Activity,
+  Monitor,
   Sliders,
+  Sparkles,
 } from 'lucide-react';
 import { Topic, Track, TrackId } from '../types/curriculum';
-import { ParticleCanvas, drawRoundedBox } from './simulators/ParticleCanvas';
 
 interface CurriculumAtlasProps {
   tracks: Track[];
@@ -16,75 +21,102 @@ interface CurriculumAtlasProps {
   onSelectTopic: (topicId: string) => void;
 }
 
-type MapMode = 'balanced' | 'skew' | 'aqe';
-
-interface EngineZone {
-  id: string;
-  title: string;
-  subtitle: string;
-  trackId: TrackId;
-  topicIds: string[];
-  accent: string;
-  box: { xPct: number; yPct: number; wPct: number; hPct: number };
-}
-
-const ENGINE_ZONES: EngineZone[] = [
+const HERO_STEPS = [
   {
-    id: 'driver',
-    title: 'Driver, Py4J & Spark Connect',
-    subtitle: 'Python → Py4J / gRPC → Catalyst AST → DAGScheduler',
-    trackId: 'core-architecture',
-    topicIds: ['cluster-anatomy', 'dag-lineage', 'spark-connect'],
-    accent: '#f97316',
-    box: { xPct: 31, yPct: 5, wPct: 38, hPct: 22 },
+    badge: '1. FileScan Parquet',
+    caption: 'Spark splits 200 GB into 128 MB partitions and reads only needed columns.',
+    rows: [
+      { id: 1, country: 'JP', amt: '$240', keep: true },
+      { id: 2, country: 'US', amt: '$15', keep: false },
+      { id: 3, country: 'JP', amt: '$180', keep: true },
+      { id: 4, country: 'IN', amt: '$90', keep: false },
+    ],
   },
   {
-    id: 'storage',
-    title: 'Parquet & Lakehouse Storage',
-    subtitle: 'Partition Pruning, Row-Group Min/Max & _delta_log MVCC',
-    trackId: 'vectorization-lakehouse',
-    topicIds: ['single-vs-distributed', 'parquet-pruning', 'lakehouse-acid'],
-    accent: '#f59e0b',
-    box: { xPct: 3, yPct: 36, wPct: 19, hPct: 54 },
+    badge: '2. Catalyst Filter Pushdown',
+    caption: 'Predicate (country == "JP") drops non-matching rows BEFORE shuffling!',
+    rows: [
+      { id: 1, country: 'JP', amt: '$240', keep: true },
+      { id: 2, country: 'US', amt: '$15', keep: false },
+      { id: 3, country: 'JP', amt: '$180', keep: true },
+      { id: 4, country: 'IN', amt: '$90', keep: false },
+    ],
   },
   {
-    id: 'catalyst',
-    title: 'Catalyst & Tungsten',
-    subtitle: 'Predicate Pushdown, UnsafeRow & Whole-Stage CodeGen',
-    trackId: 'engine-optimizer',
-    topicIds: ['catalyst-optimizer', 'tungsten-codegen', 'complex-types'],
-    accent: '#06b6d4',
-    box: { xPct: 26, yPct: 36, wPct: 21, hPct: 54 },
+    badge: '3. Tungsten CodeGen & Combine',
+    caption: 'Rows pack into UnsafeRow bytes & combine locally inside one fused Java loop.',
+    rows: [
+      { id: 1, country: 'JP', amt: 'partial_sum($420)', keep: true },
+    ],
   },
   {
-    id: 'shuffle',
-    title: 'Shuffle, Joins & AQE',
-    subtitle: 'SortShuffle .data/.index, Key Salting, BHJ/SMJ & AQE',
-    trackId: 'shuffles-joins',
-    topicIds: ['shuffle-mechanics', 'partition-salting', 'join-strategies', 'aqe-runtime'],
-    accent: '#a855f7',
-    box: { xPct: 51, yPct: 36, wPct: 22, hPct: 54 },
-  },
-  {
-    id: 'memory',
-    title: 'Executors, Memory & Spark UI',
-    subtitle: 'Unified RAM Spill, Arrow IPC, Watermarks & Complete Spark UI',
-    trackId: 'streaming-forensics',
-    topicIds: ['memory-spill', 'caching-checkpoint', 'arrow-udf', 'structured-streaming', 'spark-ui-anatomy', 'spark-ui-forensics'],
-    accent: '#10b981',
-    box: { xPct: 77, yPct: 36, wPct: 20, hPct: 54 },
+    badge: '4. Atomic Delta Commit',
+    caption: 'Final result commits atomically to _delta_log/000001.json with Time Travel.',
+    rows: [
+      { id: 1, country: 'JP', amt: 'TOTAL = $420', keep: true },
+    ],
   },
 ];
 
-interface MapParticle {
-  x: number;
-  y: number;
-  lane: number;
-  speed: number;
-  color: string;
-  pruned: boolean;
-  skewed: boolean;
+interface ArchNode {
+  id: string;
+  label: string;
+  sub: string;
+  accent: string;
+  icon: React.FC<{ className?: string }>;
+  topicIds: string[];
 }
+
+const ARCH_NODES: ArchNode[] = [
+  {
+    id: 'zero',
+    label: 'Foundations & RDD/SQL',
+    sub: 'Partitions, Immutability, RDD vs DataFrame',
+    accent: 'border-amber-500/40 text-amber-400',
+    icon: Layers,
+    topicIds: ['single-vs-distributed', 'rdd-vs-dataframe'],
+  },
+  {
+    id: 'driver',
+    label: 'Driver, DAG & Connect',
+    sub: 'Py4J, Stages, Lineage, gRPC',
+    accent: 'border-orange-500/40 text-orange-400',
+    icon: Cpu,
+    topicIds: ['cluster-anatomy', 'dag-lineage', 'spark-connect'],
+  },
+  {
+    id: 'catalyst',
+    label: 'Catalyst & Tungsten',
+    sub: 'AST Rules, UnsafeRow, CodeGen, HOFs',
+    accent: 'border-cyan-500/40 text-cyan-400',
+    icon: GitBranch,
+    topicIds: ['catalyst-optimizer', 'tungsten-codegen', 'complex-types'],
+  },
+  {
+    id: 'shuffle',
+    label: 'Shuffles, Joins & AQE',
+    sub: 'SortShuffle, Salting, BHJ/SMJ, AQE',
+    accent: 'border-violet-500/40 text-violet-400',
+    icon: Sparkles,
+    topicIds: ['shuffle-mechanics', 'partition-salting', 'join-strategies', 'aqe-runtime'],
+  },
+  {
+    id: 'storage',
+    label: 'Memory, Parquet & Delta',
+    sub: 'Spill, Cache, Nulls, Arrow, MERGE',
+    accent: 'border-emerald-500/40 text-emerald-400',
+    icon: Database,
+    topicIds: ['memory-spill', 'caching-checkpoint', 'null-logic', 'arrow-udf', 'window-frames', 'parquet-pruning', 'lakehouse-acid'],
+  },
+  {
+    id: 'ui',
+    label: 'Streaming & Spark UI',
+    sub: 'Watermarks, 8 UI Tabs, G1GC Tuning',
+    accent: 'border-rose-500/40 text-rose-400',
+    icon: Monitor,
+    topicIds: ['structured-streaming', 'spark-ui-anatomy', 'spark-ui-forensics'],
+  },
+];
 
 export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
   tracks,
@@ -92,237 +124,191 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
   completedIds,
   onSelectTopic,
 }) => {
-  const [mapMode, setMapMode] = useState<MapMode>('balanced');
-  const [hoveredZoneId, setHoveredZoneId] = useState<string>('catalyst');
+  const [heroStep, setHeroStep] = useState(0);
+  const [activeArchId, setActiveArchId] = useState<string>('catalyst');
   const [trackFilter, setTrackFilter] = useState<TrackId | 'all'>('all');
   const [showCalc, setShowCalc] = useState(false);
   const [dataGb, setDataGb] = useState(500);
   const [totalCores, setTotalCores] = useState(64);
 
-  const particlesRef = useRef<MapParticle[]>([]);
-  if (particlesRef.current.length === 0) {
-    for (let i = 0; i < 65; i++) {
-      const lane = i % 4;
-      particlesRef.current.push({
-        x: Math.random(),
-        y: lane,
-        lane,
-        speed: 0.12 + (i % 5) * 0.018,
-        color: ['#38bdf8', '#fb923c', '#34d399', '#c084fc'][lane],
-        pruned: i % 4 === 0,
-        skewed: i % 5 !== 0,
-      });
-    }
-  }
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setHeroStep((s) => (s + 1) % HERO_STEPS.length);
+    }, 2400);
+    return () => window.clearInterval(id);
+  }, []);
 
-  const activeZone = ENGINE_ZONES.find((z) => z.id === hoveredZoneId) || ENGINE_ZONES[2];
-  const activeTopics = activeZone.topicIds
+  const currentHero = HERO_STEPS[heroStep];
+  const selectedArch = ARCH_NODES.find((a) => a.id === activeArchId) || ARCH_NODES[2];
+  const archTopics = selectedArch.topicIds
     .map((id) => topics.find((t) => t.id === id))
     .filter((t): t is Topic => Boolean(t));
 
   const nextTopic = topics.find((t) => !completedIds.has(t.id)) || topics[0];
   const recShuffleParts = Math.max(totalCores * 2, Math.ceil((dataGb * 1024) / 128));
-
-  const drawArchitectureMap = ({
-    ctx,
-    width,
-    height,
-    timeSec,
-    dtSec,
-  }: {
-    ctx: CanvasRenderingContext2D;
-    width: number;
-    height: number;
-    timeSec: number;
-    dtSec: number;
-  }) => {
-    // Background dot grid inside canvas
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.12)';
-    for (let gx = 16; gx < width; gx += 24) {
-      for (let gy = 16; gy < height; gy += 24) {
-        ctx.fillRect(gx, gy, 1, 1);
-      }
-    }
-
-    // Draw connecting flow tracks between zones
-    const laneYs = [0.46, 0.56, 0.66, 0.76].map((p) => p * height);
-    laneYs.forEach((ly) => {
-      ctx.beginPath();
-      ctx.moveTo(width * 0.18, ly);
-      ctx.lineTo(width * 0.88, ly);
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    });
-
-    // Control plane vertical pulse from Driver down to Catalyst & Shuffle
-    const pulseY = ((timeSec * 0.65) % 1) * (height * 0.14) + height * 0.25;
-    [0.37, 0.5, 0.62].forEach((px) => {
-      ctx.beginPath();
-      ctx.moveTo(width * px, height * 0.26);
-      ctx.lineTo(width * px, height * 0.38);
-      ctx.strokeStyle = 'rgba(249, 115, 22, 0.35)';
-      ctx.setLineDash([4, 4]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.beginPath();
-      ctx.arc(width * px, pulseY, 3, 0, Math.PI * 2);
-      ctx.fillStyle = '#fb923c';
-      ctx.fill();
-    });
-
-    // Update & render 60fps data row particles
-    const shuffleStartX = 0.52;
-    const shuffleEndX = 0.72;
-
-    for (const p of particlesRef.current) {
-      p.x += p.speed * dtSec;
-      if (p.x > 0.96) p.x = 0.05;
-
-      // Catalyst drops pruned rows cleanly at x=0.35
-      if (p.pruned && p.x > 0.35 && p.x < 0.42) {
-        ctx.globalAlpha = Math.max(0, 1 - (p.x - 0.35) / 0.07);
-      } else if (p.pruned && p.x >= 0.42) {
-        continue;
-      } else {
-        ctx.globalAlpha = 0.95;
-      }
-
-      let targetLane = p.lane;
-      if (mapMode === 'skew' && p.skewed && p.x > shuffleStartX) {
-        targetLane = 2; // 80% pile onto Executor lane #2!
-      } else if (mapMode === 'aqe' && p.x > shuffleEndX) {
-        targetLane = p.lane % 2 === 0 ? 1 : 2; // AQE balances & coalesces cleanly
-      }
-
-      const startY = laneYs[p.lane];
-      const endY = laneYs[targetLane];
-
-      let py = startY;
-      if (p.x > shuffleStartX && p.x < shuffleEndX) {
-        const t = (p.x - shuffleStartX) / (shuffleEndX - shuffleStartX);
-        const smooth = t * t * (3 - 2 * t);
-        py = startY + (endY - startY) * smooth;
-      } else if (p.x >= shuffleEndX) {
-        py = endY;
-      }
-
-      const px = p.x * width;
-      const isHot = mapMode === 'skew' && p.skewed && p.x > shuffleStartX;
-
-      ctx.beginPath();
-      ctx.arc(px, py, isHot ? 4.2 : 3.2, 0, Math.PI * 2);
-      ctx.fillStyle = isHot ? '#f43f5e' : p.color;
-      ctx.fill();
-
-      // Subtle motion trail
-      ctx.beginPath();
-      ctx.moveTo(px - 10, py);
-      ctx.lineTo(px, py);
-      ctx.strokeStyle = isHot ? 'rgba(244, 63, 94, 0.4)' : 'rgba(56, 189, 248, 0.3)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    // Draw interactive subsystem boxes
-    for (const z of ENGINE_ZONES) {
-      const bx = (z.box.xPct / 100) * width;
-      const by = (z.box.yPct / 100) * height;
-      const bw = (z.box.wPct / 100) * width;
-      const bh = (z.box.hPct / 100) * height;
-      const isHovered = z.id === hoveredZoneId;
-
-      drawRoundedBox(
-        ctx,
-        bx,
-        by,
-        bw,
-        bh,
-        10,
-        isHovered ? 'rgba(15, 23, 42, 0.88)' : 'rgba(15, 23, 42, 0.66)',
-        isHovered ? z.accent : 'rgba(148, 163, 184, 0.28)'
-      );
-    }
-
-    // Mode HUD label at bottom left
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '11px JetBrains Mono, monospace';
-    const hud =
-      mapMode === 'balanced'
-        ? 'FLOW: Balanced Parallel Execution (Catalyst pruning dropped 25% early)'
-        : mapMode === 'skew'
-          ? 'INCIDENT: 80% Skewed Keys Jamming Executor Lane #2 (Needs Salting or AQE!)'
-          : 'AQE ACTIVE: Runtime Re-Planner Coalescing & Splitting Skew Automatically';
-    ctx.fillText(hud, 16, height - 10);
-  };
-
   const visibleTracks =
     trackFilter === 'all' ? tracks : tracks.filter((t) => t.id === trackFilter);
 
   return (
-    <div className="animate-view-enter space-y-12 pb-20">
-      {/* Crisp Editorial Header (No heavy card wrapper!) */}
-      <section className="max-w-3xl space-y-4 pt-2">
-        <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-orange-500 uppercase">
-          <Sparkles className="h-3.5 w-3.5" />
-          Interactive Visual Curriculum · Zero to 40-Year Principal
+    <div className="animate-view-enter space-y-14 pb-24">
+      {/* HERO: Clean Split Showcase (Editorial Left + Crisp Live Animated Data-Row Pipeline Right) */}
+      <section className="grid gap-8 pt-2 lg:grid-cols-12 lg:items-center">
+        <div className="space-y-5 lg:col-span-6">
+          <div className="inline-flex items-center gap-2 rounded-full border border-orange-500/30 bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-500">
+            Zero to 40-Year Principal Mastery · {topics.length} Animated Lessons
+          </div>
+
+          <h1 className="text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-5xl leading-[1.1]">
+            Learn Apache Spark{' '}
+            <span className="bg-gradient-to-r from-orange-500 to-cyan-500 bg-clip-text text-transparent">
+              Row by Animated Row.
+            </span>
+          </h1>
+
+          <p className="text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
+            Stop reading dry documentation. Watch actual data rows split across partitions, filter inside Catalyst, pack into Tungsten bytes, shuffle across executors, and light up every tab of Spark UI.
+          </p>
+
+          {/* Quick Role Entry Points */}
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => onSelectTopic(nextTopic.id)}
+              className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-orange-500/20 transition hover:bg-orange-400 active:scale-[0.98]"
+            >
+              <Play className="h-4 w-4" />
+              {completedIds.size > 0
+                ? `Resume #${String(nextTopic.number).padStart(2, '0')} ${nextTopic.shortTitle}`
+                : 'Start From Zero (Lesson 01)'}
+              <ArrowRight className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSelectTopic('spark-ui-anatomy')}
+              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-cyan-500/50"
+            >
+              <Monitor className="h-3.5 w-3.5 text-cyan-500" />
+              Explore 8-Tab Spark UI
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowCalc((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] px-3.5 py-2.5 text-xs font-medium text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
+            >
+              <Sliders className="h-3.5 w-3.5" />
+              Sizing Calc
+            </button>
+          </div>
         </div>
 
-        <h1 className="text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-5xl leading-[1.12]">
-          Apache Spark,{' '}
-          <span className="text-orange-500">Visually Explained.</span>
-        </h1>
+        {/* Crisp Animated Live Pipeline Demo (Zero blurry canvas!) */}
+        <div className="lg:col-span-6">
+          <div className="stage-dots overflow-hidden rounded-2xl border border-slate-800 bg-[#080e1c] p-5 text-slate-100 shadow-xl">
+            {/* Step Progress Pills */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
+              <span className="font-mono text-xs font-bold text-cyan-400">
+                {currentHero.badge}
+              </span>
+              <div className="flex gap-1.5">
+                {HERO_STEPS.map((st, idx) => (
+                  <button
+                    key={st.badge}
+                    type="button"
+                    onClick={() => setHeroStep(idx)}
+                    className={`h-2 rounded-full transition-all duration-300 ${
+                      idx === heroStep ? 'w-6 bg-orange-500' : 'w-2 bg-slate-700 hover:bg-slate-500'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
 
-        <p className="text-base leading-relaxed text-[var(--text-secondary)]">
-          Watch actual data rows slice into partitions, optimize inside Catalyst trees,
-          pack into <code className="font-mono text-sm text-cyan-500">UnsafeRow</code> bytes,
-          shuffle across Netty, spill from Unified Memory, and commit atomically to Lakehouses—step
-          by step from your very first DataFrame to 40-year distributed systems mastery.
-        </p>
+            {/* Visual Stage Flow */}
+            <div className="my-5 grid grid-cols-3 items-center gap-3">
+              {/* Left: Animated Row Chips */}
+              <div className="col-span-2 space-y-2">
+                {currentHero.rows.map((r) => {
+                  const dropped = heroStep >= 1 && !r.keep;
+                  return (
+                    <div
+                      key={r.id}
+                      className={`flex items-center justify-between rounded-lg border px-3 py-2 font-mono text-xs transition-all duration-500 ${
+                        dropped
+                          ? 'translate-x-2 scale-95 border-rose-500/30 bg-rose-950/20 text-rose-400/50 line-through opacity-40'
+                          : 'border-cyan-500/40 bg-slate-900/90 text-slate-100 shadow-sm'
+                      }`}
+                    >
+                      <span>
+                        Row({r.id}, <strong className="text-amber-300">"{r.country}"</strong>)
+                      </span>
+                      <span className="font-bold text-emerald-400">{r.amt}</span>
+                    </div>
+                  );
+                })}
+              </div>
 
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          <button
-            type="button"
-            onClick={() => onSelectTopic(nextTopic.id)}
-            className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-400 active:scale-[0.98]"
-          >
-            <Play className="h-4 w-4" />
-            {completedIds.size > 0
-              ? `Resume #${String(nextTopic.number).padStart(2, '0')} ${nextTopic.shortTitle}`
-              : 'Start Lesson 01: From Zero'}
-            <ArrowRight className="h-4 w-4" />
-          </button>
+              {/* Right: Animated SVG Connector + Engine Stage Node */}
+              <div className="flex flex-col items-center justify-center space-y-3">
+                <svg className="h-10 w-full" viewBox="0 0 120 32">
+                  <line
+                    x1="6"
+                    y1="16"
+                    x2="114"
+                    y2="16"
+                    stroke="#06b6d4"
+                    strokeWidth="2.5"
+                    className="animate-flow"
+                  />
+                  <polygon points="108,11 118,16 108,21" fill="#06b6d4" />
+                </svg>
 
-          <button
-            type="button"
-            onClick={() => setShowCalc((v) => !v)}
-            className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-cyan-500/50"
-          >
-            <Sliders className="h-3.5 w-3.5 text-cyan-500" />
-            {showCalc ? 'Hide Sizing Calculator' : 'Cluster Sizing Calculator'}
-          </button>
+                <div className="w-full rounded-xl border border-orange-500/50 bg-orange-500/10 p-3 text-center font-mono text-[11px]">
+                  <div className="font-bold text-orange-300">
+                    {heroStep === 0
+                      ? 'Parquet Read'
+                      : heroStep === 1
+                        ? 'Filter Gate'
+                        : heroStep === 2
+                          ? 'Tungsten *(1)'
+                          : '_delta_log v1'}
+                  </div>
+                  <div className="mt-1 text-[10px] text-slate-300">
+                    {heroStep === 0
+                      ? '4 rows loaded'
+                      : heroStep === 1
+                        ? '2 rows pruned'
+                        : heroStep === 2
+                          ? '0 Heap allocs'
+                          : 'ACID Committed'}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-slate-800 bg-slate-950/70 px-3.5 py-2.5 text-xs text-slate-300">
+              {currentHero.caption}
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Optional Spark Cluster Sizing Calculator */}
+      {/* Optional Cluster Sizing Calculator */}
       {showCalc && (
         <section className="animate-view-enter rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
-            <div>
-              <h2 className="text-sm font-bold text-[var(--text-primary)]">
-                Spark Config Calculator
-              </h2>
-              <p className="text-xs text-[var(--text-muted)]">
-                Calculate safe shuffle partitions and executor sizing (~128 MB/partition, &lt;31 GB heap for Compressed Oops)
-              </p>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">
+              Spark Cluster &amp; Shuffle Calculator
+            </h2>
+            <span className="text-xs text-[var(--text-muted)]">
+              Targets ~128 MB/partition &amp; &lt;31 GB JVM heap for Compressed Oops
+            </span>
           </div>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             <label className="text-xs space-y-1.5">
               <div className="flex justify-between font-mono">
-                <span>Working / Shuffle Volume</span>
+                <span>Shuffle / Input Volume</span>
                 <strong className="text-cyan-500">{dataGb} GB</strong>
               </div>
               <input
@@ -337,7 +323,7 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
             </label>
             <label className="text-xs space-y-1.5">
               <div className="flex justify-between font-mono">
-                <span>Total Cluster Cores</span>
+                <span>Cluster Total Cores</span>
                 <strong className="text-orange-500">{totalCores} cores</strong>
               </div>
               <input
@@ -372,150 +358,80 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
         </section>
       )}
 
-      {/* Interactive 60fps Spark Engine Architecture Map */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+      {/* Interactive Spark Architecture Map (Crisp Vector Cards Connected by Flow!) */}
+      <section className="space-y-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h2 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
-              Interactive Spark Engine Map
+            <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
+              Interactive Spark Architecture Explorer
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
-              Hover or click any subsystem below to inspect its topics, or switch live simulation flows
+              Click any engine component to preview and launch its interactive visual lessons
             </p>
           </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                ['balanced', 'Normal Flow'],
-                ['skew', '80% Hot-Key Skew'],
-                ['aqe', 'AQE Auto-Rescue'],
-              ] as [MapMode, string][]
-            ).map(([m, label]) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setMapMode(m)}
-                className={`rounded-lg border px-3 py-1.5 font-mono text-[11px] font-semibold transition ${
-                  mapMode === m
-                    ? m === 'skew'
-                      ? 'border-rose-500 bg-rose-500/15 text-rose-400'
-                      : 'border-cyan-500 bg-cyan-500/15 text-cyan-400'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
         </div>
 
-        {/* Live Canvas + Interactive Clickable Zones Overlay */}
-        <div className="relative overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[#070b14] shadow-lg">
-          <ParticleCanvas height={320} onFrame={drawArchitectureMap} />
-
-          {/* Interactive HTML Hotspots aligned cleanly over the canvas boxes */}
-          <div className="pointer-events-none absolute inset-0 hidden md:block">
-            {ENGINE_ZONES.map((zone) => {
-              const isSelected = zone.id === hoveredZoneId;
-              return (
-                <button
-                  key={zone.id}
-                  type="button"
-                  onMouseEnter={() => setHoveredZoneId(zone.id)}
-                  onClick={() => onSelectTopic(zone.topicIds[0])}
-                  style={{
-                    left: `${zone.box.xPct}%`,
-                    top: `${zone.box.yPct}%`,
-                    width: `${zone.box.wPct}%`,
-                    height: `${zone.box.hPct}%`,
-                  }}
-                  className="pointer-events-auto absolute flex flex-col justify-between p-3 text-left transition focus:outline-none"
-                >
-                  <div>
-                    <span
-                      className="inline-block font-mono text-[11px] font-bold"
-                      style={{ color: zone.accent }}
-                    >
-                      {zone.title}
-                    </span>
-                    <p className="mt-0.5 text-[10px] leading-snug text-slate-300/90">
-                      {zone.subtitle}
-                    </p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {ARCH_NODES.map((node) => {
+            const Icon = node.icon;
+            const selected = activeArchId === node.id;
+            return (
+              <button
+                key={node.id}
+                type="button"
+                onClick={() => setActiveArchId(node.id)}
+                className={`flex items-start gap-3.5 rounded-2xl border p-4 text-left transition-all ${
+                  selected
+                    ? `${node.accent} bg-[var(--bg-surface)] shadow-md ring-1 ring-current/30`
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 hover:border-[var(--border-strong)]'
+                }`}
+              >
+                <div className="mt-0.5 rounded-lg bg-[var(--bg-elevated)] p-2">
+                  <Icon className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold text-[var(--text-primary)]">
+                    {node.label}
                   </div>
-
-                  <span
-                    className={`self-start rounded px-1.5 py-0.5 font-mono text-[9.5px] font-semibold transition ${
-                      isSelected
-                        ? 'bg-white/15 text-white'
-                        : 'bg-white/5 text-slate-400'
-                    }`}
-                  >
-                    {zone.topicIds.length} modules →
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Mobile Zone Buttons Fallback */}
-          <div className="flex flex-wrap gap-1.5 border-t border-slate-800 bg-slate-950/90 p-3 md:hidden">
-            {ENGINE_ZONES.map((zone) => (
-              <button
-                key={zone.id}
-                type="button"
-                onClick={() => setHoveredZoneId(zone.id)}
-                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
-                  zone.id === hoveredZoneId
-                    ? 'border-orange-500 bg-orange-500/20 text-white'
-                    : 'border-slate-800 bg-slate-900 text-slate-400'
-                }`}
-              >
-                {zone.title}
+                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">{node.sub}</p>
+                  <div className="mt-2 font-mono text-[10px] font-semibold opacity-80">
+                    {node.topicIds.length} interactive lessons
+                  </div>
+                </div>
               </button>
-            ))}
-          </div>
+            );
+          })}
         </div>
 
-        {/* Selected Subsystem Quick-Launch Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3">
-          <div className="flex items-center gap-2 text-xs">
-            <span
-              className="h-2.5 w-2.5 rounded-full"
-              style={{ backgroundColor: activeZone.accent }}
-            />
-            <span className="font-bold text-[var(--text-primary)]">{activeZone.title}:</span>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {activeTopics.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => onSelectTopic(t.id)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 px-3 py-1 text-xs font-medium text-[var(--text-primary)] transition hover:border-orange-500/50 hover:text-orange-500"
-              >
-                <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                  #{String(t.number).padStart(2, '0')}
-                </span>
-                {t.shortTitle}
-                <ArrowRight className="h-3 w-3 opacity-60" />
-              </button>
-            ))}
-          </div>
+        {/* Selected Subsystem Quick-Launch Tray */}
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3">
+          <span className="mr-2 text-xs font-bold text-[var(--text-primary)]">
+            {selectedArch.label}:
+          </span>
+          {archTopics.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => onSelectTopic(t.id)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-orange-500/50 hover:text-orange-500"
+            >
+              <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                #{String(t.number).padStart(2, '0')}
+              </span>
+              {t.shortTitle}
+              <ArrowRight className="h-3 w-3 opacity-60" />
+            </button>
+          ))}
         </div>
       </section>
 
-      {/* Clean Editorial Syllabus List (No Bloated Card Grid!) */}
+      {/* Track-by-Track Visual Syllabus */}
       <section className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
           <div>
-            <h2 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
-              Complete {topics.length}-Module Curriculum
+            <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
+              All {topics.length} Visual Lessons (Zero → 40-Year Principal)
             </h2>
-            <p className="text-xs text-[var(--text-muted)]">
-              Ordered cleanly from absolute beginner foundations to 40-year systems architecture
-            </p>
           </div>
 
           <div className="flex flex-wrap gap-1.5">
@@ -528,7 +444,7 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
-              All Tracks ({topics.length})
+              All Tracks
             </button>
             {tracks.map((tr) => (
               <button
@@ -547,13 +463,13 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
           </div>
         </div>
 
-        <div className="space-y-8">
+        <div className="space-y-10">
           {visibleTracks.map((track) => {
             const trackTopics = topics.filter((t) => t.trackId === track.id);
 
             return (
-              <div key={track.id} className="space-y-2">
-                <div className="flex flex-wrap items-baseline justify-between gap-2 pb-1">
+              <div key={track.id} className="space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="flex items-baseline gap-2.5">
                     <span className="font-mono text-xs font-bold text-orange-500">
                       {track.badgeText}
@@ -562,12 +478,12 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
                       {track.title}
                     </h3>
                   </div>
-                  <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                  <span className="font-mono text-xs text-[var(--text-muted)]">
                     {track.experienceRange}
                   </span>
                 </div>
 
-                <div className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                   {trackTopics.map((topic) => {
                     const isDone = completedIds.has(topic.id);
 
@@ -576,32 +492,36 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
                         key={topic.id}
                         type="button"
                         onClick={() => onSelectTopic(topic.id)}
-                        className="group flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left transition hover:bg-[var(--bg-elevated)]/55"
+                        className="group flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-orange-500/45 hover:shadow-md"
                       >
-                        <div className="flex min-w-0 items-start gap-3.5">
-                          <span className="mt-0.5 font-mono text-xs font-bold text-[var(--text-muted)] group-hover:text-orange-500">
-                            {String(topic.number).padStart(2, '0')}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-orange-500 transition">
-                                {topic.title}
-                              </span>
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between font-mono text-[11px]">
+                            <span className="font-bold text-orange-500">
+                              LESSON {String(topic.number).padStart(2, '0')}
+                            </span>
+                            <span className="flex items-center gap-1.5 text-[var(--text-muted)]">
+                              <Activity className="h-3 w-3 text-cyan-500" />
+                              Animated
                               {isDone && (
-                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
                               )}
-                            </div>
-                            <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
-                              {topic.tagline}
-                            </p>
+                            </span>
                           </div>
+
+                          <h4 className="text-sm font-bold leading-snug text-[var(--text-primary)] group-hover:text-orange-500 transition">
+                            {topic.title}
+                          </h4>
+
+                          <p className="text-xs leading-relaxed text-[var(--text-muted)] line-clamp-2">
+                            {topic.tagline}
+                          </p>
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-3">
-                          <span className="hidden sm:inline-block font-mono text-[11px] text-[var(--text-muted)]">
-                            {topic.readMinutes}m
+                        <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3 text-[11px] text-[var(--text-muted)]">
+                          <span>{topic.difficulty} · {topic.readMinutes}m</span>
+                          <span className="inline-flex items-center gap-1 font-semibold text-cyan-500">
+                            Open <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
                           </span>
-                          <ArrowRight className="h-4 w-4 text-[var(--text-muted)] transition group-hover:translate-x-0.5 group-hover:text-orange-500" />
                         </div>
                       </button>
                     );

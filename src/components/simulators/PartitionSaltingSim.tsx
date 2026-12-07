@@ -1,134 +1,134 @@
-import React, { useState, useRef } from 'react';
-import { ParticleCanvas, drawRoundedBox } from './ParticleCanvas';
+import React, { useState } from 'react';
+import { StoryboardFrame, StoryStep } from '../visuals/StoryboardFrame';
+import { useStepAnimation } from '../../hooks/useStepAnimation';
+import { Flame, Scale } from 'lucide-react';
 
-interface SkewDot {
-  x: number;
-  srcLane: number;
-  saltBucket: number;
-  isHotKey: boolean;
-  speed: number;
-}
+const CODE = [
+  'K = 4',
+  'salted = df.withColumn("salt", (F.rand() * K).cast("int"))',
+  'p1 = salted.groupBy("acct", "salt").sum("bytes")',
+  'final = p1.groupBy("acct").sum("sum(bytes)")',
+];
+
+const STEPS: StoryStep[] = [
+  {
+    title: '1. Skewed Input: 80% of Rows Share Hot Key "AMZN"',
+    caption:
+      'Normal partitioning computes murmur3("AMZN") % 4 -> Partition #2. Without salting, ALL "AMZN" rows hit Executor #2 alone!',
+    activeLines: [0],
+  },
+  {
+    title: '2. Phase 1 Salted Shuffle: Spread Across All 4 Executors',
+    caption:
+      'Adding random salt 0..3 turns "AMZN" into AMZN_0, AMZN_1, AMZN_2, AMZN_3—splitting the 80% load evenly across all 4 CPU slots!',
+    activeLines: [1, 2],
+    deepNote: 'Toggle Salting OFF below to see Task #2 burn at 80% load while Tasks #0, #1, #3 sit idle!',
+  },
+  {
+    title: '3. Phase 2 Final Merge: Drop Salt & Sum 4 Partial Rows',
+    caption:
+      'Phase 2 drops the salt column and merges just 4 tiny pre-aggregated sums per account—finishing 4x faster with zero OOM!',
+    activeLines: [3],
+  },
+];
 
 export const PartitionSaltingSim: React.FC = () => {
-  const [saltingOn, setSaltingOn] = useState(false);
+  const anim = useStepAnimation(STEPS.length, 2300);
+  const [saltingOn, setSaltingOn] = useState(true);
 
-  const dotsRef = useRef<SkewDot[]>([]);
-  if (dotsRef.current.length === 0) {
-    for (let i = 0; i < 80; i++) {
-      dotsRef.current.push({
-        x: Math.random(),
-        srcLane: i % 4,
-        saltBucket: i % 4,
-        isHotKey: i % 5 !== 0, // 80% hot key "AMZN"!
-        speed: 0.16 + (i % 4) * 0.02,
-      });
-    }
-  }
-
-  const draw = ({
-    ctx,
-    width,
-    height,
-    dtSec,
-  }: {
-    ctx: CanvasRenderingContext2D;
-    width: number;
-    height: number;
-    dtSec: number;
-  }) => {
-    const laneYs = [0.2, 0.4, 0.6, 0.8].map((p) => p * height);
-
-    laneYs.forEach((ly, i) => {
-      const choked = !saltingOn && i === 2;
-      drawRoundedBox(
-        ctx,
-        width * 0.68,
-        ly - 18,
-        width * 0.28,
-        36,
-        8,
-        choked ? 'rgba(136, 19, 55, 0.45)' : '#0f172a',
-        choked ? '#f43f5e' : '#10b981'
-      );
-      ctx.fillStyle = choked ? '#fda4af' : '#e2e8f0';
-      ctx.font = '10.5px JetBrains Mono, monospace';
-      ctx.fillText(
-        choked
-          ? `Task #2: 80% SKEW + SPILL!`
-          : saltingOn
-            ? `Task #${i}: AMZN_${i} (25%)`
-            : `Task #${i}: Done in 0.8s`,
-        width * 0.7,
-        ly + 4
-      );
-    });
-
-    drawRoundedBox(ctx, 14, height * 0.14, width * 0.18, height * 0.72, 10, '#0f172a', '#334155');
-    ctx.fillStyle = '#f43f5e';
-    ctx.font = 'bold 10.5px JetBrains Mono, monospace';
-    ctx.fillText('80% "AMZN"', 24, height * 0.46);
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '10px JetBrains Mono, monospace';
-    ctx.fillText('20% Others', 24, height * 0.56);
-
-    for (const d of dotsRef.current) {
-      d.x += (d.isHotKey && !saltingOn ? d.speed * 0.65 : d.speed) * dtSec;
-      if (d.x > 0.7) d.x = 0.18;
-
-      const startY = laneYs[d.srcLane];
-      const dstLane = d.isHotKey ? (saltingOn ? d.saltBucket : 2) : d.srcLane;
-      const endY = laneYs[dstLane];
-
-      const t = Math.max(0, Math.min(1, (d.x - 0.2) / 0.42));
-      const s = t * t * (3 - 2 * t);
-      const py = startY + (endY - startY) * s;
-
-      ctx.beginPath();
-      ctx.arc(d.x * width, py, d.isHotKey ? 3.8 : 2.8, 0, Math.PI * 2);
-      ctx.fillStyle = d.isHotKey ? (saltingOn ? '#34d399' : '#f43f5e') : '#38bdf8';
-      ctx.fill();
-    }
-  };
+  const loads = anim.step === 0 ? [25, 25, 25, 25] : saltingOn ? [25, 25, 25, 25] : [8, 7, 80, 5];
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <StoryboardFrame
+      codeLines={CODE}
+      steps={STEPS}
+      step={anim.step}
+      onSelectStep={(i) => {
+        anim.setIsPlaying(false);
+        anim.setStep(i);
+      }}
+      isPlaying={anim.isPlaying}
+      onTogglePlay={anim.togglePlay}
+      onStepBack={anim.stepBack}
+      onStepForward={anim.stepForward}
+      onReset={anim.reset}
+      speed={anim.speed}
+      onCycleSpeed={anim.cycleSpeed}
+      controls={
         <button
           type="button"
           onClick={() => setSaltingOn((v) => !v)}
-          className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold transition ${
+          className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
             saltingOn
-              ? 'border-emerald-500 bg-emerald-500/15 text-emerald-400'
-              : 'border-rose-500 bg-rose-500/15 text-rose-400'
+              ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
+              : 'border-rose-500 bg-rose-500/20 text-rose-300'
           }`}
         >
-          2-Phase Salting (K=4): {saltingOn ? 'ENABLED (25% Balanced!)' : 'OFF (Task #2 OOM Straggler)'}
+          Salting (K=4): {saltingOn ? 'ON (Balanced 25%)' : 'OFF (80% Straggler!)'}
         </button>
+      }
+    >
+      <div className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-4">
+          {loads.map((pct, i) => {
+            const choking = pct >= 60;
+            return (
+              <div
+                key={i}
+                className={`rounded-xl border p-3 transition-all duration-500 ${
+                  choking
+                    ? 'border-rose-500 bg-rose-950/30 shadow-md'
+                    : 'border-emerald-500/40 bg-slate-900/80'
+                }`}
+              >
+                <div className="flex items-center justify-between font-mono text-xs">
+                  <span className="font-bold">Task #{i}</span>
+                  {choking ? (
+                    <Flame className="h-4 w-4 text-rose-400 animate-bounce" />
+                  ) : (
+                    <Scale className="h-3.5 w-3.5 text-emerald-400" />
+                  )}
+                </div>
 
-        <span className="font-mono text-xs text-[var(--text-muted)]">
-          Salt: concat(key, "_", floor(rand() * 4))
-        </span>
-      </div>
+                <div className="mt-2.5 flex h-24 items-end rounded-lg bg-slate-950 p-1.5">
+                  <div
+                    className={`flex w-full items-end justify-center rounded pb-1 font-mono text-[11px] font-bold transition-all duration-500 ${
+                      choking
+                        ? 'bg-gradient-to-t from-rose-600 to-orange-500 text-white'
+                        : 'bg-gradient-to-t from-cyan-600 to-emerald-400 text-slate-950'
+                    }`}
+                    style={{ height: `${Math.max(18, pct)}%` }}
+                  >
+                    {pct}%
+                  </div>
+                </div>
 
-      <ParticleCanvas height={250} onFrame={draw} />
-
-      <div className="grid gap-3 md:grid-cols-2 font-mono text-[11px]">
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
-          <div className="mb-1.5 font-bold text-[var(--text-muted)]">Phase 1 Intermediate (Salted)</div>
-          <div className="space-y-0.5 text-[var(--text-secondary)]">
-            <div>("AMZN", salt=0) → partial_sum = $4.1M</div>
-            <div>("AMZN", salt=1) → partial_sum = $3.9M</div>
-            <div>("AMZN", salt=2..3) → $8.0M across 2 more cores</div>
-          </div>
+                <div className="mt-2 font-mono text-[10px] text-slate-300">
+                  {anim.step === 0
+                    ? `Split P${i}`
+                    : choking
+                      ? 'ALL AMZN rows + Spill!'
+                      : saltingOn
+                        ? `AMZN_${i} (25% balanced)`
+                        : 'Idle after 0.8s'}
+                </div>
+              </div>
+            );
+          })}
         </div>
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
-          <div className="mb-1.5 font-bold text-emerald-500">Phase 2 Final Output (Drop Salt)</div>
-          <div className="space-y-0.5 text-[var(--text-secondary)]">
-            <div>("AMZN") → final sum = $16.0M (4x faster, 0 OOM!)</div>
-            <div>("AAPL") → final sum = $1.2M</div>
-          </div>
+
+        <div className="rounded-lg border border-slate-800 bg-slate-950/80 px-3.5 py-2 font-mono text-xs flex flex-wrap justify-between gap-2">
+          <span>
+            Wall-Clock Duration:{' '}
+            <strong className={saltingOn || anim.step === 0 ? 'text-emerald-400' : 'text-rose-400'}>
+              {saltingOn || anim.step === 0 ? '3.4 seconds' : '42 minutes (or Task #2 OOM!)'}
+            </strong>
+          </span>
+          <span className="text-slate-400">
+            {anim.step === 2 && saltingOn ? 'Phase 2 merged 4 partial sums → $16.0M' : 'Murmur3 Hash Routing'}
+          </span>
         </div>
       </div>
-    </div>
+    </StoryboardFrame>
   );
 };

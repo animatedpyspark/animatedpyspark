@@ -1,227 +1,194 @@
-import React, { useState, useRef } from 'react';
-import { ParticleCanvas, drawRoundedBox } from './ParticleCanvas';
+import React, { useState } from 'react';
+import { StoryboardFrame, StoryStep } from '../visuals/StoryboardFrame';
+import { useStepAnimation } from '../../hooks/useStepAnimation';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 
-interface RowPacket {
-  x: number;
-  lane: number;
-  speed: number;
-  id: number;
-}
+const CODE = [
+  'df = spark.read.parquet("s3://200gb_sales/")',
+  'clean = df.filter(F.col("amount") > 50)',
+  'res = clean.groupBy("country").sum("amount")',
+  'res.write.parquet("s3://out_totals/")',
+];
+
+const STEPS: StoryStep[] = [
+  {
+    title: '1. FileScan Splits 200 GB Into Parallel Partitions',
+    caption:
+      'Instead of loading 200 GB onto 1 computer like Pandas, Spark slices the Parquet files into 128 MB Partitions so multiple workers read simultaneously.',
+    activeLines: [0],
+    deepNote:
+      'For splittable formats (Parquet, ORC, uncompressed CSV), FilePartition groups or slices byte ranges up to spark.sql.files.maxPartitionBytes (128 MB default). Unsplittable .csv.gz files trap all 200 GB in 1 partition!',
+  },
+  {
+    title: '2. Narrow Filter Runs Locally Inside Each Worker',
+    caption:
+      'Every worker filters its own partition in parallel—dropping low-value rows right in memory with zero network traffic between machines.',
+    activeLines: [1],
+    deepNote:
+      'Filter has a OneToOneDependency on its parent FilePartition, so Spark pipelines Scan + Filter inside the exact same CPU thread.',
+  },
+  {
+    title: '3. Partial Sum & Distributed Output',
+    caption:
+      'Each worker computes partial country sums locally, merges by country, and writes parallel output files directly to cloud storage.',
+    activeLines: [2, 3],
+    deepNote:
+      'Because 200 GB never enters a single machine’s RAM, horizontal scaling handles 200 GB or 200 TB cleanly by adding workers.',
+  },
+];
+
+const ROWS = [
+  { id: 101, country: 'JP', amt: 240, p: 0, keep: true },
+  { id: 102, country: 'US', amt: 25, p: 1, keep: false },
+  { id: 103, country: 'IN', amt: 190, p: 2, keep: true },
+  { id: 104, country: 'JP', amt: 120, p: 3, keep: true },
+];
 
 export const SingleVsDistributedSim: React.FC = () => {
-  const [engine, setEngine] = useState<'spark' | 'pandas'>('spark');
-  const [gzipTrap, setGzipTrap] = useState(false);
-
-  const packetsRef = useRef<RowPacket[]>([]);
-  if (packetsRef.current.length === 0) {
-    for (let i = 0; i < 48; i++) {
-      packetsRef.current.push({
-        x: Math.random(),
-        lane: i % 4,
-        speed: 0.16 + (i % 4) * 0.025,
-        id: i,
-      });
-    }
-  }
-
-  const draw = ({
-    ctx,
-    width,
-    height,
-    timeSec,
-    dtSec,
-  }: {
-    ctx: CanvasRenderingContext2D;
-    width: number;
-    height: number;
-    timeSec: number;
-    dtSec: number;
-  }) => {
-    const laneYs = [0.22, 0.42, 0.62, 0.82].map((p) => p * height);
-
-    // Draw S3 Source Box
-    drawRoundedBox(ctx, 14, height * 0.14, width * 0.16, height * 0.72, 10, '#0f172a', '#334155');
-    ctx.fillStyle = '#fb923c';
-    ctx.font = 'bold 11px JetBrains Mono, monospace';
-    ctx.fillText('200 GB Data', 24, height * 0.46);
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '10px JetBrains Mono, monospace';
-    ctx.fillText(gzipTrap ? '1x .csv.gz' : '1,600 Parquet', 24, height * 0.56);
-
-    if (engine === 'pandas') {
-      // Single Node RAM Box
-      const cy = height * 0.5;
-      const ramFull = Math.min(1, 0.45 + ((timeSec * 0.25) % 0.65));
-      const crashed = ramFull > 0.92;
-
-      drawRoundedBox(
-        ctx,
-        width * 0.46,
-        height * 0.22,
-        width * 0.44,
-        height * 0.56,
-        12,
-        crashed ? 'rgba(136, 19, 55, 0.4)' : '#0f172a',
-        crashed ? '#f43f5e' : '#f59e0b'
-      );
-
-      ctx.beginPath();
-      ctx.moveTo(width * 0.18, cy);
-      ctx.lineTo(width * 0.46, cy);
-      ctx.strokeStyle = 'rgba(244, 63, 94, 0.35)';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      for (const p of packetsRef.current) {
-        p.x += p.speed * dtSec;
-        if (p.x > 0.52) p.x = 0.18;
-        ctx.beginPath();
-        ctx.arc(p.x * width, cy + Math.sin(p.id + timeSec * 4) * 5, 3.2, 0, Math.PI * 2);
-        ctx.fillStyle = '#fb7185';
-        ctx.fill();
-      }
-
-      ctx.fillStyle = '#fda4af';
-      ctx.font = 'bold 12px JetBrains Mono, monospace';
-      ctx.fillText('1 Machine (32 GB RAM)', width * 0.5, height * 0.36);
-
-      // RAM meter
-      drawRoundedBox(ctx, width * 0.5, height * 0.44, width * 0.36, 16, 6, '#020617', '#475569');
-      drawRoundedBox(
-        ctx,
-        width * 0.5 + 2,
-        height * 0.44 + 2,
-        (width * 0.36 - 4) * ramFull,
-        12,
-        4,
-        crashed ? '#f43f5e' : '#f59e0b'
-      );
-
-      ctx.fillStyle = crashed ? '#fecdd3' : '#fde68a';
-      ctx.font = '11px JetBrains Mono, monospace';
-      ctx.fillText(
-        crashed ? 'CRASH: MemoryError (Needs ~600 GB RAM!)' : 'Loading whole 200 GB onto 1 CPU...',
-        width * 0.5,
-        height * 0.65
-      );
-      return;
-    }
-
-    // Spark 4-Worker Lanes
-    laneYs.forEach((ly, i) => {
-      const idle = gzipTrap && i > 0;
-      ctx.beginPath();
-      ctx.moveTo(width * 0.18, ly);
-      ctx.lineTo(width * 0.94, ly);
-      ctx.strokeStyle = idle ? 'rgba(51, 65, 85, 0.3)' : 'rgba(56, 189, 248, 0.25)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      drawRoundedBox(
-        ctx,
-        width * 0.66,
-        ly - 17,
-        width * 0.28,
-        34,
-        8,
-        idle ? 'rgba(15, 23, 42, 0.4)' : '#0f172a',
-        idle ? '#1e293b' : gzipTrap ? '#f43f5e' : '#10b981'
-      );
-
-      ctx.fillStyle = idle ? '#475569' : '#e2e8f0';
-      ctx.font = '10.5px JetBrains Mono, monospace';
-      ctx.fillText(
-        idle ? `Worker ${i}: IDLE` : gzipTrap ? `Worker ${i}: 200GB .gz Jam!` : `Worker ${i}: 128MB Split`,
-        width * 0.68,
-        ly + 4
-      );
-    });
-
-    for (const p of packetsRef.current) {
-      const activeLane = gzipTrap ? 0 : p.lane;
-      p.x += (gzipTrap ? p.speed * 0.35 : p.speed) * dtSec;
-      if (p.x > 0.94) p.x = 0.18;
-
-      const py = laneYs[activeLane];
-      ctx.beginPath();
-      ctx.arc(p.x * width, py, 3.2, 0, Math.PI * 2);
-      ctx.fillStyle = gzipTrap ? '#f43f5e' : ['#38bdf8', '#34d399', '#a78bfa', '#fb923c'][activeLane];
-      ctx.fill();
-    }
-  };
+  const anim = useStepAnimation(STEPS.length, 2300);
+  const [mode, setMode] = useState<'spark' | 'pandas' | 'gzip'>('spark');
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setEngine('spark')}
-            className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold transition ${
-              engine === 'spark'
-                ? 'border-emerald-500 bg-emerald-500/15 text-emerald-400'
-                : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
-            }`}
-          >
-            Distributed Spark (4 Workers)
-          </button>
-          <button
-            type="button"
-            onClick={() => setEngine('pandas')}
-            className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold transition ${
-              engine === 'pandas'
-                ? 'border-rose-500 bg-rose-500/15 text-rose-400'
-                : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
-            }`}
-          >
-            Single-Node Pandas (1 Machine)
-          </button>
+    <StoryboardFrame
+      codeLines={CODE}
+      steps={STEPS}
+      step={anim.step}
+      onSelectStep={(i) => {
+        anim.setIsPlaying(false);
+        anim.setStep(i);
+      }}
+      isPlaying={anim.isPlaying}
+      onTogglePlay={anim.togglePlay}
+      onStepBack={anim.stepBack}
+      onStepForward={anim.stepForward}
+      onReset={anim.reset}
+      speed={anim.speed}
+      onCycleSpeed={anim.cycleSpeed}
+      controls={
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              ['spark', 'Spark Parquet (4 Workers)'],
+              ['pandas', 'Pandas (1 Machine OOM)'],
+              ['gzip', 'Spark .csv.gz Trap'],
+            ] as const
+          ).map(([m, label]) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setMode(m)}
+              className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
+                mode === m
+                  ? m === 'spark'
+                    ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
+                    : 'border-rose-500 bg-rose-500/20 text-rose-300'
+                  : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-
-        {engine === 'spark' && (
-          <button
-            type="button"
-            onClick={() => setGzipTrap((v) => !v)}
-            className={`rounded-lg border px-3 py-1.5 font-mono text-xs transition ${
-              gzipTrap
-                ? 'border-rose-500 bg-rose-500/15 text-rose-400'
-                : 'border-cyan-500/40 bg-cyan-500/10 text-cyan-400'
-            }`}
-          >
-            {gzipTrap ? 'Format: .csv.gz (Unsplittable Trap!)' : 'Format: Splittable Parquet'}
-          </button>
-        )}
-      </div>
-
-      <ParticleCanvas height={250} onFrame={draw} />
-
-      {/* Live Input -> Output Partitioned Table View */}
-      <div className="grid gap-3 md:grid-cols-2 font-mono text-[11px]">
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
-          <div className="mb-2 font-bold text-[var(--text-muted)]">
-            Input Blueprint (200 GB Table)
-          </div>
-          <div className="space-y-1 text-[var(--text-secondary)]">
-            <div>[row 1] user_id=101, country="JP", amt=42.0</div>
-            <div>[row 2] user_id=102, country="US", amt=180.5</div>
-            <div>[row 3] user_id=103, country="IN", amt=95.0</div>
-          </div>
-        </div>
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
-          <div className="mb-2 font-bold text-emerald-500">
-            {engine === 'pandas'
-              ? 'Outcome: Single Machine OOM Crash'
-              : gzipTrap
-                ? 'Outcome: 1 Worker Overloaded (3 Idle!)'
-                : 'Outcome: 4 Parallel Workers Streaming 128MB Splits'}
-          </div>
-          <div className="space-y-1 text-[var(--text-secondary)]">
-            <div>Worker 0 → part-0000.parquet (50 GB processed)</div>
-            <div>Worker 1 → part-0001.parquet (50 GB processed)</div>
-            <div>Workers 2–3 → {gzipTrap ? '0 GB (idle)' : '100 GB processed in parallel'}</div>
+      }
+    >
+      {mode === 'pandas' ? (
+        <div className="flex h-full flex-col justify-center space-y-4">
+          <div className="rounded-xl border border-rose-500/60 bg-rose-950/25 p-4 space-y-3">
+            <div className="flex items-center justify-between font-mono text-xs">
+              <span className="font-bold text-rose-300">Single Machine Python (32 GB RAM)</span>
+              <span className="rounded bg-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-200">
+                {anim.step >= 1 ? 'MemoryError: Unable to allocate 600 GiB' : 'Loading 200 GB CSV...'}
+              </span>
+            </div>
+            <div className="h-3 overflow-hidden rounded-full bg-slate-900">
+              <div
+                className="h-full bg-rose-500 transition-all duration-700"
+                style={{ width: anim.step === 0 ? '60%' : '100%' }}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-1 font-mono text-[11px]">
+              {ROWS.map((r) => (
+                <div
+                  key={r.id}
+                  className="rounded-lg border border-rose-500/30 bg-slate-900/90 px-2.5 py-1.5 text-slate-300"
+                >
+                  Row({r.id}, "{r.country}", ${r.amt})
+                </div>
+              ))}
+            </div>
+            {anim.step >= 1 && (
+              <div className="flex items-center gap-2 text-xs text-rose-200">
+                <AlertTriangle className="h-4 w-4 text-rose-400" />
+                All 200 GB jammed into 1 CPU core &amp; 1 RAM pool — process killed!
+              </div>
+            )}
           </div>
         </div>
-      </div>
-    </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {[0, 1, 2, 3].map((w) => {
+              const idleGzip = mode === 'gzip' && w > 0;
+              const activeRows =
+                mode === 'gzip' ? (w === 0 ? ROWS : []) : ROWS.filter((r) => r.p === w);
+
+              return (
+                <div
+                  key={w}
+                  className={`rounded-xl border p-3 transition-all duration-500 ${
+                    idleGzip
+                      ? 'border-slate-800 bg-slate-950/40 opacity-45'
+                      : mode === 'gzip'
+                        ? 'border-rose-500/70 bg-rose-950/20'
+                        : 'border-cyan-500/35 bg-slate-900/80'
+                  }`}
+                >
+                  <div className="flex items-center justify-between font-mono text-[11px]">
+                    <span className="font-bold text-cyan-300">Worker Core #{w}</span>
+                    <span className="text-[10px] text-slate-400">
+                      {idleGzip
+                        ? 'IDLE (0 splits!)'
+                        : mode === 'gzip'
+                          ? '200GB .gz JAM!'
+                          : `Partition P${w} (128MB)`}
+                    </span>
+                  </div>
+
+                  <div className="mt-2.5 space-y-1.5 font-mono text-[11px]">
+                    {activeRows.map((r) => {
+                      const filteredOut = anim.step >= 1 && !r.keep;
+                      return (
+                        <div
+                          key={r.id}
+                          className={`flex items-center justify-between rounded-md border px-2.5 py-1.5 transition-all duration-500 ${
+                            filteredOut
+                              ? 'border-rose-500/30 bg-rose-950/20 text-rose-400/50 line-through opacity-45'
+                              : anim.step >= 2
+                                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-100'
+                                : 'border-slate-700 bg-slate-950 text-slate-200'
+                          }`}
+                        >
+                          <span>
+                            id={r.id} ({r.country})
+                          </span>
+                          <span className="font-bold">${r.amt}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {anim.step === 2 && mode === 'spark' && (
+            <div className="flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 font-mono text-xs text-emerald-200">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              Output Written in Parallel: JP=$360, IN=$190 (US=$25 dropped before shuffle!)
+            </div>
+          )}
+        </div>
+      )}
+    </StoryboardFrame>
   );
 };

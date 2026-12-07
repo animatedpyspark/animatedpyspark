@@ -1,163 +1,212 @@
-import React, { useState, useRef } from 'react';
-import { ParticleCanvas, drawRoundedBox } from './ParticleCanvas';
+import React, { useState } from 'react';
+import { StoryboardFrame, StoryStep } from '../visuals/StoryboardFrame';
+import { useStepAnimation } from '../../hooks/useStepAnimation';
+import { ArrowDown } from 'lucide-react';
 
-interface CatalystPacket {
-  x: number;
-  yOffset: number;
-  speed: number;
-  matchesFilter: boolean;
-}
+const CODE = [
+  'joined = orders.join(users, "user_id")',
+  'filtered = joined.filter(',
+  '  (F.col("country") == "JP") & (F.col("amt") > 500)',
+  ')',
+  'res = filtered.select("order_id", "amt")',
+];
+
+const STEPS: StoryStep[] = [
+  {
+    title: 'Phase 1: Unresolved AST (Types & Columns Unknown)',
+    caption:
+      'Catalyst parses your code as unresolved symbols ("?"). It has not checked Parquet schemas yet.',
+    activeLines: [0, 1, 2, 4],
+  },
+  {
+    title: 'Phase 2: Analyzer Binds Schemas Against Catalog',
+    caption:
+      'Catalog resolves orders (50 cols) and users (20 cols), verifying types and column names.',
+    activeLines: [0],
+  },
+  {
+    title: 'Phase 3: PushDownPredicate + ColumnPruning Rewrites Tree!',
+    caption:
+      'Catalyst pushes filters BELOW the Join onto leaf scans and drops 66 unused columns—cutting join rows by 90%!',
+    activeLines: [1, 2, 4],
+    deepNote: 'Toggle PushDownPredicate OFF below to see why wrapping predicates inside a Python @udf forces all 1B orders through the Join first!',
+  },
+  {
+    title: 'Phase 4: Physical Strategy & *(1) Janino CodeGen',
+    caption:
+      'Because filtered users shrinks to 2 MB, CBO selects BroadcastHashJoin instead of SortMergeJoin and compiles Java bytecode!',
+    activeLines: [0, 4],
+  },
+];
+
+const SAMPLE_ROWS = [
+  { id: 1, country: 'JP', amt: 850, keep: true },
+  { id: 2, country: 'US', amt: 920, keep: false },
+  { id: 3, country: 'JP', amt: 120, keep: false },
+];
 
 export const CatalystOptimizerSim: React.FC = () => {
+  const anim = useStepAnimation(STEPS.length, 2300);
   const [pushdownOn, setPushdownOn] = useState(true);
   const [pruningOn, setPruningOn] = useState(true);
 
-  const packetsRef = useRef<CatalystPacket[]>([]);
-  if (packetsRef.current.length === 0) {
-    for (let i = 0; i < 70; i++) {
-      packetsRef.current.push({
-        x: Math.random(),
-        yOffset: ((i % 7) - 3) * 7,
-        speed: 0.14 + (i % 4) * 0.02,
-        matchesFilter: i % 6 === 0, // ~16% match filter country == "JP"
-      });
-    }
-  }
-
-  const draw = ({
-    ctx,
-    width,
-    height,
-    dtSec,
-  }: {
-    ctx: CanvasRenderingContext2D;
-    width: number;
-    height: number;
-    dtSec: number;
-  }) => {
-    const midY = height * 0.52;
-    const filterX = pushdownOn ? 0.25 : 0.78;
-    const joinX = 0.52;
-
-    // Pipeline track
-    ctx.beginPath();
-    ctx.moveTo(width * 0.06, midY);
-    ctx.lineTo(width * 0.94, midY);
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
-    ctx.lineWidth = pushdownOn ? 4 : 10;
-    ctx.stroke();
-
-    // Parquet Scan Box
-    drawRoundedBox(ctx, width * 0.04, midY - 46, width * 0.14, 92, 10, '#0f172a', '#f59e0b');
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = 'bold 11px JetBrains Mono, monospace';
-    ctx.fillText('FileScan', width * 0.06, midY - 12);
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '10px JetBrains Mono, monospace';
-    ctx.fillText(pruningOn ? '3/70 cols' : '70/70 cols!', width * 0.06, midY + 8);
-
-    // Filter Gate (Moves dynamically!)
-    drawRoundedBox(
-      ctx,
-      width * filterX - 42,
-      midY - 52,
-      84,
-      104,
-      10,
-      'rgba(16, 185, 129, 0.12)',
-      '#10b981'
-    );
-    ctx.fillStyle = '#34d399';
-    ctx.font = 'bold 10px JetBrains Mono, monospace';
-    ctx.fillText('Filter Gate', width * filterX - 32, midY - 26);
-    ctx.fillStyle = '#a7f3d0';
-    ctx.fillText('drops 84%', width * filterX - 30, midY + 38);
-
-    // Expensive Join Box
-    drawRoundedBox(
-      ctx,
-      width * joinX - 48,
-      midY - 46,
-      96,
-      92,
-      10,
-      pushdownOn ? 'rgba(6, 182, 212, 0.14)' : 'rgba(244, 63, 94, 0.18)',
-      pushdownOn ? '#06b6d4' : '#f43f5e'
-    );
-    ctx.fillStyle = pushdownOn ? '#22d3ee' : '#fb7185';
-    ctx.font = 'bold 11px JetBrains Mono, monospace';
-    ctx.fillText(pushdownOn ? 'BHJ (2 MB)' : 'SMJ (48 GB!)', width * joinX - 36, midY - 8);
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '9.5px JetBrains Mono, monospace';
-    ctx.fillText(pushdownOn ? 'Clean & Fast' : 'Heavy Shuffle!', width * joinX - 36, midY + 14);
-
-    // Output Box
-    drawRoundedBox(ctx, width * 0.86, midY - 36, width * 0.1, 72, 10, '#0f172a', '#334155');
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = 'bold 10px JetBrains Mono, monospace';
-    ctx.fillText('Output', width * 0.88, midY + 4);
-
-    // Animate particles through filter & join
-    for (const p of packetsRef.current) {
-      p.x += p.speed * dtSec;
-      if (p.x > 0.92) p.x = 0.08;
-
-      // Drop non-matching rows right at filterX
-      if (!p.matchesFilter && p.x > filterX) {
-        const fade = 1 - Math.min(1, (p.x - filterX) / 0.08);
-        if (fade <= 0) continue;
-        ctx.globalAlpha = fade;
-        ctx.beginPath();
-        ctx.arc(p.x * width, midY + p.yOffset + (1 - fade) * 28, 3, 0, Math.PI * 2);
-        ctx.fillStyle = '#f43f5e';
-        ctx.fill();
-        continue;
-      }
-
-      ctx.globalAlpha = 0.95;
-      const r = pruningOn ? 3 : 4.8;
-      ctx.beginPath();
-      ctx.arc(p.x * width, midY + p.yOffset * (pushdownOn ? 0.6 : 1), r, 0, Math.PI * 2);
-      ctx.fillStyle = p.matchesFilter ? '#34d399' : '#fb7185';
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  };
-
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-2">
+    <StoryboardFrame
+      codeLines={CODE}
+      steps={STEPS}
+      step={anim.step}
+      onSelectStep={(i) => {
+        anim.setIsPlaying(false);
+        anim.setStep(i);
+      }}
+      isPlaying={anim.isPlaying}
+      onTogglePlay={anim.togglePlay}
+      onStepBack={anim.stepBack}
+      onStepForward={anim.stepForward}
+      onReset={anim.reset}
+      speed={anim.speed}
+      onCycleSpeed={anim.cycleSpeed}
+      controls={
+        <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
             onClick={() => setPushdownOn((v) => !v)}
-            className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold transition ${
+            className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
               pushdownOn
-                ? 'border-emerald-500 bg-emerald-500/15 text-emerald-400'
-                : 'border-rose-500 bg-rose-500/15 text-rose-400'
+                ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
+                : 'border-rose-500 bg-rose-500/20 text-rose-300'
             }`}
           >
-            PushDownPredicate: {pushdownOn ? 'ON (Filter Before Join)' : 'OFF (Filter Late!)'}
+            PushDown: {pushdownOn ? 'ON' : 'OFF (UDF Blocked!)'}
           </button>
           <button
             type="button"
             onClick={() => setPruningOn((v) => !v)}
-            className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold transition ${
+            className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
               pruningOn
-                ? 'border-cyan-500 bg-cyan-500/15 text-cyan-400'
-                : 'border-amber-500 bg-amber-500/15 text-amber-400'
+                ? 'border-cyan-500 bg-cyan-500/20 text-cyan-300'
+                : 'border-amber-500 bg-amber-500/20 text-amber-300'
             }`}
           >
-            ColumnPruning: {pruningOn ? 'ON (Thin Rows)' : 'OFF (70 Wide Cols)'}
+            ColumnPruning: {pruningOn ? 'ON (4 cols)' : 'OFF (70 cols)'}
           </button>
         </div>
+      }
+    >
+      <div className="grid gap-4 lg:grid-cols-12 items-start">
+        {/* AST Morph */}
+        <div className="lg:col-span-7 flex flex-col items-center space-y-2 font-mono text-xs">
+          <div className="w-full rounded-xl border border-cyan-500/50 bg-cyan-950/20 p-2.5 text-center">
+            <div className="font-bold text-cyan-300">
+              {anim.step === 0
+                ? 'Project [order_id?, amt?]'
+                : pruningOn && anim.step >= 2
+                  ? 'Project [order_id#1L, amt#4] (Pruned 66 cols!)'
+                  : 'Project [all 70 columns]'}
+            </div>
+          </div>
 
-        <span className="font-mono text-xs font-bold text-cyan-400">
-          Shuffle Volume: {pushdownOn && pruningOn ? '2.4 MB' : pushdownOn ? '180 MB' : '48.0 GB'}
-        </span>
+          {(anim.step < 2 || !pushdownOn) && (
+            <>
+              <ArrowDown className="h-3.5 w-3.5 text-slate-500" />
+              <div className="w-full rounded-xl border border-amber-500/60 bg-amber-500/10 p-2 text-center text-amber-200">
+                Filter (country == "JP" &amp; amt &gt; 500) —{' '}
+                {anim.step >= 2 ? 'STUCK ABOVE JOIN!' : 'Top of AST'}
+              </div>
+            </>
+          )}
+
+          <ArrowDown className="h-3.5 w-3.5 text-slate-500" />
+
+          <div
+            className={`w-full rounded-xl border p-2.5 text-center transition ${
+              anim.step >= 3
+                ? pushdownOn
+                  ? 'border-emerald-400 bg-emerald-500/15 text-emerald-200'
+                  : 'border-rose-500 bg-rose-500/15 text-rose-200'
+                : 'border-slate-700 bg-slate-900'
+            }`}
+          >
+            <div className="font-bold">
+              {anim.step >= 3
+                ? pushdownOn
+                  ? 'BroadcastHashJoin *(2) — 2 MB!'
+                  : 'SortMergeJoin — 48 GB Shuffle!'
+                : 'Join Inner (user_id)'}
+            </div>
+          </div>
+
+          <div className="grid w-full grid-cols-2 gap-2 pt-1 text-[10.5px]">
+            <div className="space-y-1.5">
+              {anim.step >= 2 && pushdownOn && (
+                <div className="rounded-lg border border-emerald-500/50 bg-emerald-500/15 p-1.5 text-center text-emerald-200">
+                  Pushed: amt &gt; 500
+                </div>
+              )}
+              <div className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-center">
+                <div className="font-bold text-orange-300">
+                  {anim.step === 0 ? 'orders?' : 'FileScan orders'}
+                </div>
+                <div className="text-[9.5px] text-slate-400">
+                  {pruningOn && anim.step >= 2 ? '3 / 50 cols' : '50 / 50 cols'}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              {anim.step >= 2 && pushdownOn && (
+                <div className="rounded-lg border border-emerald-500/50 bg-emerald-500/15 p-1.5 text-center text-emerald-200">
+                  Pushed: country = 'JP'
+                </div>
+              )}
+              <div className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-center">
+                <div className="font-bold text-cyan-300">
+                  {anim.step === 0 ? 'users?' : 'FileScan users'}
+                </div>
+                <div className="text-[9.5px] text-slate-400">
+                  {pruningOn && anim.step >= 2 ? '1 / 20 cols' : '20 / 20 cols'}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Live Data Rows Entering Join */}
+        <div className="lg:col-span-5 rounded-xl border border-slate-800 bg-slate-950/75 p-3.5 space-y-2.5 font-mono text-[11px]">
+          <div className="font-bold text-slate-300">Rows Crossing the Join:</div>
+          {SAMPLE_ROWS.map((r) => {
+            const droppedEarly = anim.step >= 2 && pushdownOn && !r.keep;
+            return (
+              <div
+                key={r.id}
+                className={`flex items-center justify-between rounded-lg border px-2.5 py-2 transition-all duration-500 ${
+                  droppedEarly
+                    ? 'border-rose-500/30 bg-rose-950/20 text-rose-400/50 line-through opacity-45'
+                    : 'border-emerald-500/40 bg-slate-900 text-slate-100'
+                }`}
+              >
+                <span>
+                  Row({r.id}, "{r.country}", ${r.amt})
+                </span>
+                <span className="text-[10px]">
+                  {droppedEarly ? 'Dropped @ Scan!' : 'Enters Join'}
+                </span>
+              </div>
+            );
+          })}
+
+          <div className="border-t border-slate-800 pt-2 text-[11px] font-bold">
+            Network Volume:{' '}
+            <span className={pushdownOn && pruningOn ? 'text-emerald-400' : 'text-rose-400'}>
+              {pushdownOn && pruningOn
+                ? '2.4 MB (Optimal)'
+                : pushdownOn
+                  ? '180 MB (Wide Cols)'
+                  : '48.0 GB (Unfiltered!)'}
+            </span>
+          </div>
+        </div>
       </div>
-
-      <ParticleCanvas height={240} onFrame={draw} />
-    </div>
+    </StoryboardFrame>
   );
 };
