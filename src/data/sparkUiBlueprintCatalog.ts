@@ -92,7 +92,7 @@ export const SPARK_UI_TAB_SUMMARY: {
   },
 ];
 
-export const SPARK_UI_POINTS: SparkUiPointSpec[] = [
+const RAW_SPARK_UI_POINTS: SparkUiPointSpec[] = [
   // ================= GLOBAL CHROME =================
   {
     id: 'global-app-header',
@@ -274,6 +274,26 @@ export const SPARK_UI_POINTS: SparkUiPointSpec[] = [
       { kind: 'ui', layer: 'Progress Widget', component: 'CSS Multi-Segment Bar', detail: 'Paints Blue completed + Emerald active + Red failed' },
     ],
     connectedTab: { label: 'Inspect Stuck Stage #2 Detail', tab: 'stages', targetPointId: 'stages-percentiles' },
+  },
+  {
+    id: 'jobs-stage-dag',
+    pin: 'UI-10',
+    tab: 'jobs',
+    groupLabel: 'Jobs Tab · DAG Visualization',
+    title: 'Multi-Stage Job DAG (Stage Boundaries + Shuffle Cuts + Skipped Stage)',
+    uiPath: 'Jobs → Job #1 DAG Visualization (/jobs/job/?id=1)',
+    simpleMeaning:
+      'Draws the whole cluster execution plan for ONE Spark Action (`df.write()`): Stage 0 reads & broadcasts lookup rows, Stage 1 is skipped/reused from an earlier Shuffle/cache, and both feed across the purple Shuffle Boundary into Stage 2!',
+    healthyBenchmark: 'Fewer Shuffle Cuts, Stage 1 reused/skipped cleanly, and parallel upstream branches converging smoothly.',
+    incidentWarning: 'Dozens of chained Shuffle Cuts in one Job (repeated unnecessary `.repartition()`) or huge stalled Stage 2 after narrow Stage 0.',
+    fixSnippet: 'Cut multi-minute recursive Job DAGs with df.localCheckpoint(eager=True) or filter rows before joining.',
+    chain: [
+      { kind: 'code', layer: 'Action Trigger', component: 'orders.join(cust).write()', detail: 'DAGScheduler walks lineage backward from write sink' },
+      { kind: 'engine', layer: 'DAGScheduler', component: 'createShuffleDependencyTree()', detail: 'Breaks narrow chains at every Shuffle into Stages 0, 1, 2' },
+      { kind: 'listener', layer: 'Stage Graph Bus', component: 'SparkListenerJobStart.stageInfos', detail: 'Exports parentStageIds + RDD operation scopes' },
+      { kind: 'ui', layer: 'Job Page DAG', component: 'Multi-Stage DAG Graph', detail: 'Draws blue active stages, grey skipped stages & arrows' },
+    ],
+    connectedTab: { label: 'Drill Into Stage #2 DAG Detail', tab: 'stages', targetPointId: 'dag-dark-blue-codegen' },
   },
 
   // ================= 2. STAGES TAB & STAGE DETAIL =================
@@ -1002,6 +1022,11 @@ export const SPARK_UI_POINTS: SparkUiPointSpec[] = [
     ],
   },
 ];
+
+export const SPARK_UI_POINTS: SparkUiPointSpec[] = RAW_SPARK_UI_POINTS.map((p, idx) => ({
+  ...p,
+  pin: `UI-${String(idx + 1).padStart(2, '0')}`,
+}));
 
 export const SPARK_UI_POINT_MAP: Record<string, SparkUiPointSpec> = Object.fromEntries(
   SPARK_UI_POINTS.map((p) => [p.id, p]),

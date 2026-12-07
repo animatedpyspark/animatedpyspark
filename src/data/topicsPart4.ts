@@ -865,10 +865,10 @@ query = (
     number: 21,
     trackId: 'streaming-forensics',
     simulatorId: 'spark-ui-anatomy',
-    title: 'Spark UI Complete Anatomy: All 46 Parts, Blueprint Connections & Colors',
+    title: 'Spark UI Complete Anatomy: All 47 Parts, DAGs, Blueprint Connections & Colors',
     shortTitle: 'Spark UI Blueprint Guide',
     tagline:
-      'Interactive CSS Spark UI simulator covering all 8 sections & 46 clickable elements (Global Header, Jobs, Stages + Stage Detail, Storage, Environment, Executors, SQL/DataFrame, Streaming & History Server) with live architectural blueprint wiring.',
+      'Interactive CSS Spark UI simulator covering all 8 sections, 3 DAG graphs (Job DAG, Stage Codegen DAG, SQL Operator Tree), and 47 clickable elements with live architectural blueprint wiring.',
     difficulty: 'Deep Internals',
     experienceBand: 'Level 0 → Year 40',
     readMinutes: 22,

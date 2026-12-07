@@ -361,6 +361,46 @@ export const SparkUiAnatomySim: React.FC = () => {
             {sickMode ? 'Incident Mode: Skew + GC + Spill' : 'Cluster State: Healthy Run'}
           </button>
         </div>
+
+        {/* Direct DAG Quick-Jump Bar */}
+        <div className="flex w-full flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-2 font-mono text-[10.5px]">
+          <span className="font-bold text-indigo-600 dark:text-indigo-300">
+            Jump directly to Spark UI DAGs:
+          </span>
+          <button
+            type="button"
+            onClick={() => handleJumpConnection('jobs', 'jobs-stage-dag')}
+            className={`rounded-lg border px-2.5 py-1 font-semibold transition ${
+              tab === 'jobs' && selectedPointId === 'jobs-stage-dag'
+                ? 'border-cyan-500 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-indigo-500/40'
+            }`}
+          >
+            1. Jobs Stage DAG
+          </button>
+          <button
+            type="button"
+            onClick={() => handleJumpConnection('stages', 'dag-dark-blue-codegen')}
+            className={`rounded-lg border px-2.5 py-1 font-semibold transition ${
+              tab === 'stages' && selectedPointId.startsWith('dag-')
+                ? 'border-cyan-500 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-indigo-500/40'
+            }`}
+          >
+            2. Stage #2 Codegen &amp; Cache DAG
+          </button>
+          <button
+            type="button"
+            onClick={() => handleJumpConnection('sql', 'sql-join-codegen')}
+            className={`rounded-lg border px-2.5 py-1 font-semibold transition ${
+              tab === 'sql'
+                ? 'border-cyan-500 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-indigo-500/40'
+            }`}
+          >
+            3. SQL Operator Tree DAG
+          </button>
+        </div>
       </div>
 
       {/* Expandable Full Spark UI Map Index */}
@@ -710,6 +750,74 @@ export const SparkUiAnatomySim: React.FC = () => {
                   </tbody>
                 </table>
               </div>
+
+              {/* Multi-Stage Job #1 DAG Visualization */}
+              <BlueprintHotspot
+                pointId="jobs-stage-dag"
+                activeId={selectedPointId}
+                showPins={showPins}
+                onSelect={handleSelectPoint}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-3.5 space-y-2.5 font-mono text-[11px]"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-indigo-600 dark:text-indigo-300">
+                    DAG Visualization — Job #1 (Stages 0, 1 → Shuffle Cut → Stage 2)
+                  </span>
+                  <span className="text-[10px] text-[var(--text-muted)]">
+                    Click any stage or shuffle boundary to trace blueprint wiring
+                  </span>
+                </div>
+
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="rounded-lg border border-sky-400/50 bg-sky-50/75 p-2.5 text-center dark:bg-sky-950/25">
+                    <div className="font-bold text-sky-700 dark:text-sky-300">
+                      Stage 0 (Completed · 1.8 s)
+                    </div>
+                    <div className="mt-0.5 text-[10px] text-[var(--text-secondary)]">
+                      Scan parquet customers → BroadcastExchange
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border-2 border-dashed border-amber-500/50 bg-amber-50/70 p-2.5 text-center dark:bg-amber-950/20">
+                    <div className="font-bold text-amber-700 dark:text-amber-300">
+                      Stage 1 (SKIPPED · Blocks Reused!)
+                    </div>
+                    <div className="mt-0.5 text-[10px] text-[var(--text-secondary)]">
+                      Scan orders → Saved Shuffle Write / InMemory Cache
+                    </div>
+                  </div>
+                </div>
+
+                <div className="spark-dag-shuffle-cut">
+                  <span className="relative z-10 rounded-full border border-violet-400/50 bg-[var(--bg-surface)] px-3 py-0.5 text-[9.5px] font-bold text-violet-700 dark:text-violet-300">
+                    Shuffle Dependency Boundary (Network Exchange)
+                  </span>
+                </div>
+
+                <div className="spark-dag-merge-top" />
+                <div className="spark-dag-arrow" />
+
+                <div
+                  className={`mx-auto max-w-lg rounded-lg border-2 p-2.5 text-center ${
+                    sickMode
+                      ? 'border-rose-500/60 bg-rose-50/80 dark:bg-rose-950/25'
+                      : 'border-emerald-500/50 bg-emerald-50/75 dark:bg-emerald-950/25'
+                  }`}
+                >
+                  <div
+                    className={`font-bold ${
+                      sickMode
+                        ? 'text-rose-700 dark:text-rose-300'
+                        : 'text-emerald-700 dark:text-emerald-300'
+                    }`}
+                  >
+                    Stage 2 ({sickMode ? 'Active Straggler 1999/2000 · 44m' : 'ResultStage Completed · 200/200'})
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-[var(--text-secondary)]">
+                    WholeStageCodegen *(2): BroadcastHashJoin + HashAggregate → Save Parquet
+                  </div>
+                </div>
+              </BlueprintHotspot>
             </div>
           )}
 
@@ -827,43 +935,35 @@ export const SparkUiAnatomySim: React.FC = () => {
                 </BlueprintHotspot>
               ) : (
                 <div className="space-y-4">
-                  {/* Stage #2 DAG Visualization Panel (CSS Operators + Codegen + Green Cache Circle) */}
-                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-3.5 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
-                      <span className="font-bold">DAG Visualization (Stage #2 Operator Scope Tree)</span>
+                  {/* Stage #2 DAG Visualization Panel (Connected Parent Branches -> WholeStageCodegen) */}
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-3.5 space-y-2 font-mono text-[11px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-indigo-600 dark:text-indigo-300">
+                        DAG Visualization — Stage #2 Internal Operator Graph
+                      </span>
                       <span className="text-[10px] text-[var(--text-muted)]">
-                        Click Light Blue Box, Dark Blue Codegen Box, or Green Cache Dot
+                        Click Light Blue Box, Green Cache Circle, or Dark Blue Codegen Box
                       </span>
                     </div>
 
-                    <div className="grid gap-3 md:grid-cols-3 items-center font-mono text-[11px]">
+                    {/* Top Two Converging Parent Lineage Paths */}
+                    <div className="grid gap-3 md:grid-cols-2 items-stretch">
                       <BlueprintHotspot
                         pointId="dag-light-blue-rdd"
                         activeId={selectedPointId}
                         showPins={showPins}
                         onSelect={handleSelectPoint}
-                        className="rounded-lg border-2 border-sky-400 bg-sky-50 p-2.5 text-center dark:bg-sky-950/30"
+                        className="rounded-lg border-2 border-sky-400 bg-sky-50/85 p-2.5 text-center dark:bg-sky-950/30 space-y-1.5"
                       >
-                        <div className="mt-1 font-bold text-sky-700 dark:text-sky-300">
-                          Scan parquet orders + AQEShuffleRead
+                        <div className="font-bold text-sky-700 dark:text-sky-300">
+                          Light Blue RDD Scope (Parent Shuffle Read)
                         </div>
-                        <div className="text-[10px] text-[var(--text-muted)]">
-                          Light Blue Scope: Unfused Stage Boundary
+                        <div className="rounded bg-white/85 px-2 py-1 text-[10px] dark:bg-slate-900/70">
+                          Scan parquet orders
                         </div>
-                      </BlueprintHotspot>
-
-                      <BlueprintHotspot
-                        pointId="dag-dark-blue-codegen"
-                        activeId={selectedPointId}
-                        showPins={showPins}
-                        onSelect={handleSelectPoint}
-                        className="spark-dag-codegen-box text-center"
-                      >
-                        <div className="mt-1 font-bold text-blue-800 dark:text-blue-200">
-                          WholeStageCodegen *(2)
-                        </div>
-                        <div className="mt-1 rounded bg-white/80 px-2 py-1 text-[10px] text-slate-800 dark:bg-slate-900/70 dark:text-slate-200">
-                          Filter → Project → BroadcastHashJoin
+                        <div className="spark-dag-arrow" />
+                        <div className="rounded bg-white/85 px-2 py-1 text-[10px] dark:bg-slate-900/70">
+                          Exchange → AQEShuffleRead (2000 → 28)
                         </div>
                       </BlueprintHotspot>
 
@@ -872,19 +972,42 @@ export const SparkUiAnatomySim: React.FC = () => {
                         activeId={selectedPointId}
                         showPins={showPins}
                         onSelect={handleSelectPoint}
-                        className="flex items-center justify-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-50/75 p-2.5 dark:bg-emerald-950/25"
+                        className="flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-emerald-500/45 bg-emerald-50/80 p-2.5 text-center dark:bg-emerald-950/25"
                       >
-                        <span className="h-4 w-4 shrink-0 rounded-full bg-emerald-500 ring-2 ring-emerald-300" />
-                        <div className="text-left">
-                          <div className="font-bold text-emerald-700 dark:text-emerald-300">
-                            InMemoryTableScan
-                          </div>
-                          <div className="text-[10px] text-[var(--text-muted)]">
-                            Green Dot: Cached Partition Hit
-                          </div>
+                        <div className="flex items-center gap-2">
+                          <span className="h-4 w-4 shrink-0 rounded-full bg-emerald-500 ring-2 ring-emerald-300" />
+                          <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                            Green Cache Shortcut Node
+                          </span>
+                        </div>
+                        <div className="rounded bg-white/85 px-2.5 py-1 text-[10px] dark:bg-slate-900/70">
+                          InMemoryTableScan customers (RAM Hit)
                         </div>
                       </BlueprintHotspot>
                     </div>
+
+                    <div className="spark-dag-merge-top" />
+                    <div className="spark-dag-arrow" />
+
+                    {/* Fused Downstream WholeStageCodegen *(2) Container */}
+                    <BlueprintHotspot
+                      pointId="dag-dark-blue-codegen"
+                      activeId={selectedPointId}
+                      showPins={showPins}
+                      onSelect={handleSelectPoint}
+                      className="spark-dag-codegen-box mx-auto max-w-xl text-center space-y-1.5"
+                    >
+                      <div className="font-bold text-blue-800 dark:text-blue-200">
+                        Dark Blue Scope: WholeStageCodegen *(2) (Fused Bytecode Pipeline)
+                      </div>
+                      <div className="mx-auto max-w-sm rounded border border-blue-400/40 bg-white/90 px-2.5 py-1 text-[10px] text-slate-800 dark:bg-slate-900/80 dark:text-slate-200">
+                        Filter → Project → BroadcastHashJoin
+                      </div>
+                      <div className="spark-dag-arrow" />
+                      <div className="mx-auto max-w-sm rounded border border-blue-400/40 bg-white/90 px-2.5 py-1 text-[10px] text-slate-800 dark:bg-slate-900/80 dark:text-slate-200">
+                        HashAggregate (sum(amount)) → Write Parquet
+                      </div>
+                    </BlueprintHotspot>
                   </div>
 
                   {/* Interactive 8-Color Task Event Timeline Breakdown */}
@@ -1023,7 +1146,9 @@ export const SparkUiAnatomySim: React.FC = () => {
                         >
                           <td className="py-2 pr-3 font-medium flex items-center gap-1.5">
                             {(showPins || selectedPointId === 'stages-spill-metrics') && (
-                              <span className="ui-bp-badge">UI-21</span>
+                              <span className="ui-bp-badge">
+                                {SPARK_UI_POINT_MAP['stages-spill-metrics']?.pin}
+                              </span>
                             )}
                             <span>Spill (Memory / Disk)</span>
                           </td>
@@ -1393,60 +1518,102 @@ export const SparkUiAnatomySim: React.FC = () => {
                 </div>
               </BlueprintHotspot>
 
-              {/* Connected CSS SQL Physical Operator DAG */}
-              <div className="flex flex-col lg:flex-row lg:items-center gap-2">
-                <BlueprintHotspot
-                  pointId="sql-filescan-pruning"
-                  activeId={selectedPointId}
-                  showPins={showPins}
-                  onSelect={handleSelectPoint}
-                  className="flex-1 rounded-xl border border-amber-500/40 bg-amber-50/75 p-3 dark:bg-amber-500/10"
-                >
-                  <div className="font-bold text-amber-700 dark:text-amber-300">
-                    Scan parquet orders
-                  </div>
-                  <div className="mt-1">output rows: 42,100,000</div>
-                  <div>files read: 312</div>
-                  <div className="text-emerald-700 dark:text-emerald-300">
-                    files pruned: 4,188 (93%!)
-                  </div>
-                </BlueprintHotspot>
+              {/* Connected Two-Branch Spark SQL Physical Operator DAG */}
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-3.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-indigo-600 dark:text-indigo-300">
+                    SQL Execution Graph DAG (Left Fact Branch + Right Broadcast Branch → Join)
+                  </span>
+                  <span className="text-[10px] text-[var(--text-muted)]">
+                    Live accumulator numbers along DAG edges
+                  </span>
+                </div>
 
-                <div className="hidden lg:flex items-center text-indigo-500 font-bold">──▶</div>
+                <div className="grid gap-3 md:grid-cols-2 items-start">
+                  {/* Left Fact Branch: Scan parquet -> Filter -> Exchange AQE */}
+                  <div className="space-y-1">
+                    <BlueprintHotspot
+                      pointId="sql-filescan-pruning"
+                      activeId={selectedPointId}
+                      showPins={showPins}
+                      onSelect={handleSelectPoint}
+                      className="rounded-xl border border-amber-500/40 bg-amber-50/75 p-3 dark:bg-amber-500/10"
+                    >
+                      <div className="font-bold text-amber-700 dark:text-amber-300">
+                        Scan parquet orders
+                      </div>
+                      <div className="mt-1">files read: 312 · output: 42,100,000 rows</div>
+                      <div className="text-emerald-700 dark:text-emerald-300">
+                        files pruned: 4,188 (93%!)
+                      </div>
+                    </BlueprintHotspot>
 
-                <BlueprintHotspot
-                  pointId="sql-exchange-aqe"
-                  activeId={selectedPointId}
-                  showPins={showPins}
-                  onSelect={handleSelectPoint}
-                  className="flex-1 rounded-xl border border-violet-500/40 bg-violet-50/75 p-3 dark:bg-violet-500/10"
-                >
-                  <div className="font-bold text-violet-700 dark:text-violet-300">
-                    Exchange + AQEShuffleRead
-                  </div>
-                  <div className="mt-1">shuffle written: 1.8 GB</div>
-                  <div>write time: 4.2 s</div>
-                  <div className="text-indigo-600 dark:text-indigo-300 font-bold">
-                    AQE Coalesced: 2000 → 28
-                  </div>
-                </BlueprintHotspot>
+                    <div className="text-center text-[9.5px] text-indigo-600 dark:text-indigo-300 font-bold">
+                      42.1M rows
+                    </div>
+                    <div className="spark-dag-arrow" />
 
-                <div className="hidden lg:flex items-center text-indigo-500 font-bold">──▶</div>
+                    <BlueprintHotspot
+                      pointId="sql-exchange-aqe"
+                      activeId={selectedPointId}
+                      showPins={showPins}
+                      onSelect={handleSelectPoint}
+                      className="rounded-xl border border-violet-500/40 bg-violet-50/75 p-3 dark:bg-violet-500/10"
+                    >
+                      <div className="font-bold text-violet-700 dark:text-violet-300">
+                        Filter *(1) → Exchange + AQEShuffleRead
+                      </div>
+                      <div className="mt-1">shuffle written: 1.8 GB · write time: 4.2 s</div>
+                      <div className="text-indigo-600 dark:text-indigo-300 font-bold">
+                        AQE Coalesced: 2000 → 28 partitions
+                      </div>
+                    </BlueprintHotspot>
+                  </div>
+
+                  {/* Right Lookup Branch: Scan delta -> BroadcastExchange */}
+                  <div className="space-y-1">
+                    <div className="rounded-xl border border-sky-500/35 bg-sky-50/75 p-3 dark:bg-sky-500/10">
+                      <div className="font-bold text-sky-700 dark:text-sky-300">
+                        Scan delta customers
+                      </div>
+                      <div className="mt-1">output rows: 48,000 rows</div>
+                      <div className="text-[10px] text-[var(--text-muted)]">
+                        Small lookup table selected by AQE
+                      </div>
+                    </div>
+
+                    <div className="text-center text-[9.5px] text-indigo-600 dark:text-indigo-300 font-bold">
+                      4.8 MB hash input
+                    </div>
+                    <div className="spark-dag-arrow" />
+
+                    <div className="rounded-xl border border-sky-500/35 bg-sky-50/75 p-3 dark:bg-sky-500/10">
+                      <div className="font-bold text-sky-700 dark:text-sky-300">
+                        BroadcastExchange (BuildRight)
+                      </div>
+                      <div className="mt-1">data size: 4.8 MB · build time: 180 ms</div>
+                      <div className="text-[10px] text-[var(--text-muted)]">
+                        Sent to all Executors via Netty RPC
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="spark-dag-merge-top" />
+                <div className="spark-dag-arrow" />
 
                 <BlueprintHotspot
                   pointId="sql-join-codegen"
                   activeId={selectedPointId}
                   showPins={showPins}
                   onSelect={handleSelectPoint}
-                  className="flex-1 rounded-xl border border-emerald-500/40 bg-emerald-50/75 p-3 dark:bg-emerald-500/10"
+                  className="mx-auto max-w-lg rounded-xl border border-emerald-500/45 bg-emerald-50/80 p-3 text-center dark:bg-emerald-500/10"
                 >
                   <div className="font-bold text-emerald-700 dark:text-emerald-300">
-                    BroadcastHashJoin *(2)
+                    WholeStageCodegen *(2): BroadcastHashJoin → HashAggregate
                   </div>
-                  <div className="mt-1">output rows: 18,450,000</div>
-                  <div>hash size: 4.8 MB</div>
-                  <div className="text-emerald-700 dark:text-emerald-300 font-bold">
-                    WholeStageCodegen *(2)
+                  <div className="mt-1">
+                    output rows: 18,450,000 · hash size: 4.8 MB · isFinalPlan=true
                   </div>
                 </BlueprintHotspot>
               </div>
