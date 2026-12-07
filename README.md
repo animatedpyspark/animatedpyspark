@@ -1,35 +1,22 @@
 # AnimatedPySpark
 
-An interactive, topic-by-topic animated PySpark tutorial covering staff-level execution internals across 14 modules and 5 tracks—built for **GitHub Pages (`github.io`)**.
+An interactive, topic-by-topic animated Apache Spark & PySpark curriculum taking learners from **absolute zero to 40-year Principal Systems Engineer depth**—covering **21 interactive simulators** across **7 progressive tracks** and **4 experience depth layers** (`From Zero`, `Practitioner`, `Engine Internals`, `Principal`).
 
-## Curriculum (14 Interactive Simulators)
+## Curriculum (21 Interactive Modules · 7 Tracks)
 
-1. **Cluster Anatomy**: Driver JVM, Py4J local socket, Cluster Manager, Executor task slots & `memoryOverhead` Python workers.
-2. **Lazy Evaluation & Lineage DAG**: Narrow pipelining vs Wide Exchange stage cuts & lost-partition lineage recomputation.
-3. **Catalyst Optimizer**: Unresolved → Analyzed → Optimized Logical (Pushdown, Pruning, Constant Folding) → Physical Plan.
-4. **Tungsten Engine**: `UnsafeRow` binary byte layout inspector & Volcano Iterator vs Whole-Stage Java CodeGen (`*(1)`).
-5. **Shuffle Internals**: `SortShuffleManager`, `.data` + `.index` files, map-side `partial_sum` vs `collect_list`, Netty fetch bounds.
-6. **Partitioning & Skew Salting**: `coalesce()` upstream parallelism trap, Murmur3 skew, and 2-Phase Key Salting.
-7. **Join Strategies**: Broadcast Hash (BHJ), Sort-Merge (SMJ), Shuffle Hash (SHJ), and Nested Loop (BNLJ) cost comparison.
-8. **Adaptive Query Execution (AQE)**: Runtime `QueryStage` barriers, coalescing sparse partitions, SMJ → BHJ upgrade, and auto skew splits.
-9. **Unified Memory & Disk Spill**: Reserved 300 MB, User 40%, Unified 60%, asymmetric eviction, and `UnsafeExternalSorter` spill.
-10. **Caching & Checkpointing**: `MEMORY_ONLY` vs `MEMORY_AND_DISK_SER` vs `checkpoint()` Catalyst tree truncation.
-11. **UDFs vs Apache Arrow Pandas UDFs**: Pickle row serialization vs Arrow 10K-row columnar IPC vs native Tungsten SQL.
-12. **Window Functions**: `WindowExec` shuffle/sort, `SinglePartition` bottleneck, and `ROWS` vs `RANGE` duplicate-key tie behavior.
-13. **Parquet Internals & Z-Ordering**: Partition pruning, Footer Min/Max row-group skipping, column projection, and DPP.
-14. **Structured Streaming & Watermarks**: Micro-batch WAL, `maxEventTime - delay` watermark math, `Append` vs `Update`, and RocksDB state eviction.
+* **Track 00 — Zero to Distributed Thinking**: Single-Node vs Distributed Partitions (`FileSplit` & `.gz` trap); RDDs vs DataFrames vs Spark SQL.
+* **Track 01 — Cluster Anatomy, DAGs & Spark Connect**: Driver/Executors/Py4J IPC & Compressed Oops; Lazy Evaluation, Stage Cuts & Lineage Recovery; Spark Connect (3.4/4.0 gRPC), Dynamic Allocation & Spot Decommissioning.
+* **Track 02 — Catalyst, Tungsten & Nested Data**: Catalyst Optimizer AST Rules & CBO; Tungsten `UnsafeRow` Bytes & Whole-Stage CodeGen; Nested Types, `explode()` Blowups & Higher-Order Functions.
+* **Track 03 — Shuffles, Salting, Joins & AQE**: `SortShuffleManager`, `.data`/`.index` & Push-Based Shuffle; `repartition()` vs `coalesce()` & 2-Phase Key Salting; Join Strategies (`BHJ`/`SMJ`/`SHJ`/`BNLJ`); Adaptive Query Execution (AQE).
+* **Track 04 — Memory Spill, Caching & Correctness**: Unified Memory Pool, Eviction & Disk Spill; `persist()` vs `checkpoint()`; 3-Valued `NULL` Logic, `NOT IN` Traps, Schema Evolution & `Decimal` Math.
+* **Track 05 — Arrow, Windows, Parquet & Lakehouse ACID**: Standard `@udf` vs Arrow `@pandas_udf` & Python UDTFs; Window Functions (`ROWS` vs `RANGE` & `SinglePartition`); Parquet Pruning & Z-Ordering; Lakehouse ACID (`_delta_log` MVCC, `MERGE INTO`, Deletion Vectors & Liquid Clustering).
+* **Track 06 — Streaming & UI Forensics**: Structured Streaming Watermarks & RocksDB State Store; Spark UI Timeline Forensics & G1GC JVM Tuning.
 
-## GitHub Pages Deployment
+## GitHub Pages Deployment (`animatedpyspark.github.io`)
 
-* Current repo URL: `https://animatedpyspark.github.io/animatedpyspark/`
-* Tip: If you rename this repository inside the `animatedpyspark` organization to `animatedpyspark.github.io`, GitHub Pages serves it directly at `https://animatedpyspark.github.io/`.
-
-Because `vite.config.ts` sets `base: './'` and hash routing (`#/topic/...`), the build works cleanly at both URLs.
-
-### Enable Publishing
-1. Open **Settings → Pages** in this repository.
-2. Set **Build and deployment → Source** to **GitHub Actions**.
-3. The workflow in `.github/workflows/deploy.yml` builds and deploys `dist/` automatically on every push to `main`.
+1. Ensure the repository inside the `animatedpyspark` org is named **`animatedpyspark.github.io`** (or rename in **Settings → General**) for the root URL **`https://animatedpyspark.github.io/`**.
+2. In **Settings → Pages**, set **Source** to **GitHub Actions**.
+3. [deploy.yml](.github/workflows/deploy.yml) automatically builds and publishes `./dist` on every push to `main`.
 
 ## Local Development
 

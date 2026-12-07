@@ -1,51 +1,125 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { SimulatorId } from '../../types/curriculum';
-import { ClusterAnatomySim } from './ClusterAnatomySim';
-import { DagLineageSim } from './DagLineageSim';
-import { CatalystOptimizerSim } from './CatalystOptimizerSim';
-import { TungstenCodegenSim } from './TungstenCodegenSim';
-import { ShuffleMechanicsSim } from './ShuffleMechanicsSim';
-import { PartitionSaltingSim } from './PartitionSaltingSim';
-import { JoinStrategiesSim } from './JoinStrategiesSim';
-import { AqeRuntimeSim } from './AqeRuntimeSim';
-import { MemorySpillSim } from './MemorySpillSim';
-import { CachingCheckpointSim } from './CachingCheckpointSim';
-import { ArrowUdfSim } from './ArrowUdfSim';
-import { WindowFramesSim } from './WindowFramesSim';
-import { ParquetPruningSim } from './ParquetPruningSim';
-import { StructuredStreamingSim } from './StructuredStreamingSim';
+
+const SingleVsDistributedSim = lazy(() =>
+  import('./SingleVsDistributedSim').then((m) => ({ default: m.SingleVsDistributedSim }))
+);
+const RddVsDataFrameSim = lazy(() =>
+  import('./RddVsDataFrameSim').then((m) => ({ default: m.RddVsDataFrameSim }))
+);
+const ClusterAnatomySim = lazy(() =>
+  import('./ClusterAnatomySim').then((m) => ({ default: m.ClusterAnatomySim }))
+);
+const DagLineageSim = lazy(() =>
+  import('./DagLineageSim').then((m) => ({ default: m.DagLineageSim }))
+);
+const SparkConnectSim = lazy(() =>
+  import('./SparkConnectSim').then((m) => ({ default: m.SparkConnectSim }))
+);
+const CatalystOptimizerSim = lazy(() =>
+  import('./CatalystOptimizerSim').then((m) => ({ default: m.CatalystOptimizerSim }))
+);
+const TungstenCodegenSim = lazy(() =>
+  import('./TungstenCodegenSim').then((m) => ({ default: m.TungstenCodegenSim }))
+);
+const ComplexTypesSim = lazy(() =>
+  import('./ComplexTypesSim').then((m) => ({ default: m.ComplexTypesSim }))
+);
+const ShuffleMechanicsSim = lazy(() =>
+  import('./ShuffleMechanicsSim').then((m) => ({ default: m.ShuffleMechanicsSim }))
+);
+const PartitionSaltingSim = lazy(() =>
+  import('./PartitionSaltingSim').then((m) => ({ default: m.PartitionSaltingSim }))
+);
+const JoinStrategiesSim = lazy(() =>
+  import('./JoinStrategiesSim').then((m) => ({ default: m.JoinStrategiesSim }))
+);
+const AqeRuntimeSim = lazy(() =>
+  import('./AqeRuntimeSim').then((m) => ({ default: m.AqeRuntimeSim }))
+);
+const MemorySpillSim = lazy(() =>
+  import('./MemorySpillSim').then((m) => ({ default: m.MemorySpillSim }))
+);
+const CachingCheckpointSim = lazy(() =>
+  import('./CachingCheckpointSim').then((m) => ({ default: m.CachingCheckpointSim }))
+);
+const NullLogicSim = lazy(() =>
+  import('./NullLogicSim').then((m) => ({ default: m.NullLogicSim }))
+);
+const ArrowUdfSim = lazy(() =>
+  import('./ArrowUdfSim').then((m) => ({ default: m.ArrowUdfSim }))
+);
+const WindowFramesSim = lazy(() =>
+  import('./WindowFramesSim').then((m) => ({ default: m.WindowFramesSim }))
+);
+const ParquetPruningSim = lazy(() =>
+  import('./ParquetPruningSim').then((m) => ({ default: m.ParquetPruningSim }))
+);
+const LakehouseAcidSim = lazy(() =>
+  import('./LakehouseAcidSim').then((m) => ({ default: m.LakehouseAcidSim }))
+);
+const StructuredStreamingSim = lazy(() =>
+  import('./StructuredStreamingSim').then((m) => ({ default: m.StructuredStreamingSim }))
+);
+const SparkUiForensicsSim = lazy(() =>
+  import('./SparkUiForensicsSim').then((m) => ({ default: m.SparkUiForensicsSim }))
+);
+
+const SimulatorFallback = () => (
+  <div className="flex h-48 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[#080d18] font-mono text-xs text-cyan-400">
+    Loading interactive simulator...
+  </div>
+);
 
 export const SimulatorRegistry: React.FC<{ simulatorId: SimulatorId }> = ({
   simulatorId,
 }) => {
-  switch (simulatorId) {
-    case 'cluster-anatomy':
-      return <ClusterAnatomySim />;
-    case 'dag-lineage':
-      return <DagLineageSim />;
-    case 'catalyst-optimizer':
-      return <CatalystOptimizerSim />;
-    case 'tungsten-codegen':
-      return <TungstenCodegenSim />;
-    case 'shuffle-mechanics':
-      return <ShuffleMechanicsSim />;
-    case 'partition-salting':
-      return <PartitionSaltingSim />;
-    case 'join-strategies':
-      return <JoinStrategiesSim />;
-    case 'aqe-runtime':
-      return <AqeRuntimeSim />;
-    case 'memory-spill':
-      return <MemorySpillSim />;
-    case 'caching-checkpoint':
-      return <CachingCheckpointSim />;
-    case 'arrow-udf':
-      return <ArrowUdfSim />;
-    case 'window-frames':
-      return <WindowFramesSim />;
-    case 'parquet-pruning':
-      return <ParquetPruningSim />;
-    case 'structured-streaming':
-      return <StructuredStreamingSim />;
-  }
+  const renderSim = () => {
+    switch (simulatorId) {
+      case 'single-vs-distributed':
+        return <SingleVsDistributedSim />;
+      case 'rdd-vs-dataframe':
+        return <RddVsDataFrameSim />;
+      case 'cluster-anatomy':
+        return <ClusterAnatomySim />;
+      case 'dag-lineage':
+        return <DagLineageSim />;
+      case 'spark-connect':
+        return <SparkConnectSim />;
+      case 'catalyst-optimizer':
+        return <CatalystOptimizerSim />;
+      case 'tungsten-codegen':
+        return <TungstenCodegenSim />;
+      case 'complex-types':
+        return <ComplexTypesSim />;
+      case 'shuffle-mechanics':
+        return <ShuffleMechanicsSim />;
+      case 'partition-salting':
+        return <PartitionSaltingSim />;
+      case 'join-strategies':
+        return <JoinStrategiesSim />;
+      case 'aqe-runtime':
+        return <AqeRuntimeSim />;
+      case 'memory-spill':
+        return <MemorySpillSim />;
+      case 'caching-checkpoint':
+        return <CachingCheckpointSim />;
+      case 'null-logic':
+        return <NullLogicSim />;
+      case 'arrow-udf':
+        return <ArrowUdfSim />;
+      case 'window-frames':
+        return <WindowFramesSim />;
+      case 'parquet-pruning':
+        return <ParquetPruningSim />;
+      case 'lakehouse-acid':
+        return <LakehouseAcidSim />;
+      case 'structured-streaming':
+        return <StructuredStreamingSim />;
+      case 'spark-ui-forensics':
+        return <SparkUiForensicsSim />;
+    }
+  };
+
+  return <Suspense fallback={<SimulatorFallback />}>{renderSim()}</Suspense>;
 };

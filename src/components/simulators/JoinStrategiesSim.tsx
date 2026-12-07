@@ -1,328 +1,187 @@
-import React, { useState } from 'react';
-import { SimulatorControls } from '../SimulatorControls';
-import { useStepAnimation } from '../../hooks/useStepAnimation';
+import React, { useState, useRef } from 'react';
+import { ParticleCanvas, drawRoundedBox } from './ParticleCanvas';
 
 type JoinType = 'BHJ' | 'SMJ' | 'SHJ' | 'BNLJ';
 
-const STRATEGY_INFO: Record<
-  JoinType,
-  {
-    name: string;
-    shuffleBig: string;
-    shuffleSmall: string;
-    cpuCost: string;
-    oomRisk: string;
-    steps: { title: string; narrative: string }[];
-  }
-> = {
-  BHJ: {
-    name: 'Broadcast Hash Join (BHJ)',
-    shuffleBig: '0 GB (Stays Local!)',
-    shuffleSmall: '8 MB -> Driver -> TorrentBroadcast',
-    cpuCost: 'O(N) — O(1) Hash Probe',
-    oomRisk: 'Driver OOM if small table > heap',
-    steps: [
-      {
-        title: '1. Collect Small Table to Driver (BroadcastExchange)',
-        narrative:
-          'Stage 0 reads the small 8 MB dimension table and sends partitions to the Driver to construct a read-only HashedRelation.',
-      },
-      {
-        title: '2. TorrentBroadcast Ships HashedRelation to All Executors',
-        narrative:
-          'Driver chunks and broadcasts the hash map P2P across executors. The 500 GB Fact table NEVER crosses the network!',
-      },
-      {
-        title: '3. Local O(1) Hash Probe Inside Executor Slots',
-        narrative:
-          'Each partition of the 500 GB Fact table streams straight through Tungsten and probes the local hash table in memory. Fastest join possible!',
-      },
-    ],
-  },
-  SMJ: {
-    name: 'Sort-Merge Join (SMJ)',
-    shuffleBig: '500 GB Network Exchange',
-    shuffleSmall: '200 GB Network Exchange',
-    cpuCost: 'O(N log N + M log M) — Radix Sort + Zip',
-    oomRisk: 'Lowest (ExternalSorter spills safely)',
-    steps: [
-      {
-        title: '1. Hash Shuffle BOTH Tables by Join Key',
-        narrative:
-          'EnsureRequirements inserts Exchange hashpartitioning(key, 200) on BOTH 500 GB and 200 GB tables so matching keys land on the same task ID.',
-      },
-      {
-        title: '2. Tungsten Cache-Aware Radix Sort per Partition',
-        narrative:
-          'Each partition sorts both streams by join key. If memory fills, ExternalSorter cleanly spills sorted runs to local NVMe instead of crashing!',
-      },
-      {
-        title: '3. Two-Pointer Streaming Zip Merge',
-        narrative:
-          'Sorted cursors advance in lockstep emitting matched tuples with minimal memory—scaling effortlessly to multi-terabyte joins.',
-      },
-    ],
-  },
-  SHJ: {
-    name: 'Shuffle Hash Join (SHJ)',
-    shuffleBig: '500 GB Network Exchange',
-    shuffleSmall: '100 GB Network Exchange',
-    cpuCost: 'O(N + M) — Skips Full Sort!',
-    oomRisk: 'High if small partition > Execution RAM',
-    steps: [
-      {
-        title: '1. Hash Shuffle BOTH Tables by Join Key',
-        narrative:
-          'Like SMJ, both sides shuffle across the network by hash(key) % N so matching keys colocate per partition.',
-      },
-      {
-        title: '2. Build In-Memory Hash Table on Smaller Partition',
-        narrative:
-          'Instead of sorting both sides, each task inserts its entire smaller partition into a local BytesToBytesMap hash table.',
-      },
-      {
-        title: '3. Stream Larger Partition Against Local Hash Map',
-        narrative:
-          'The larger partition streams rows probing the hash map in O(1)—faster than SMJ ONLY when the build partition comfortably fits in Execution RAM.',
-      },
-    ],
-  },
-  BNLJ: {
-    name: 'Broadcast Nested Loop Join (BNLJ)',
-    shuffleBig: '0 GB Shuffle (CPU Catastrophe!)',
-    shuffleSmall: 'Broadcasted to all Executors',
-    cpuCost: 'O(N × M) Cartesian Loops!',
-    oomRisk: 'Extreme Latency / Timeout',
-    steps: [
-      {
-        title: '1. Non-Equi / Cross Condition Detected (e.g. a.id != b.id)',
-        narrative:
-          'Because there is no equality key, Spark cannot hash or sort-merge! It broadcasts one side to all executors.',
-      },
-      {
-        title: '2. Nested For-Loop: Every Row Scans Entire Broadcast Table',
-        narrative:
-          'For 10M × 1M rows, executors evaluate 10 TRILLION condition checks inside nested loops!',
-      },
-      {
-        title: '3. Production Alert: Rewrite to Equi-Join + Filter or Range Bucket',
-        narrative:
-          'Always refactor OR / inequality joins into equi-joins or salted/binned range buckets whenever possible.',
-      },
-    ],
-  },
-};
+interface JoinDot {
+  x: number;
+  side: 'big' | 'small';
+  lane: number;
+  speed: number;
+}
 
 export const JoinStrategiesSim: React.FC = () => {
   const [strategy, setStrategy] = useState<JoinType>('BHJ');
-  const info = STRATEGY_INFO[strategy];
-  const anim = useStepAnimation(info.steps.length, 2000);
+
+  const dotsRef = useRef<JoinDot[]>([]);
+  if (dotsRef.current.length === 0) {
+    for (let i = 0; i < 60; i++) {
+      dotsRef.current.push({
+        x: Math.random(),
+        side: i % 3 === 0 ? 'small' : 'big',
+        lane: i % 3,
+        speed: 0.14 + (i % 4) * 0.02,
+      });
+    }
+  }
+
+  const draw = ({
+    ctx,
+    width,
+    height,
+    timeSec,
+    dtSec,
+  }: {
+    ctx: CanvasRenderingContext2D;
+    width: number;
+    height: number;
+    timeSec: number;
+    dtSec: number;
+  }) => {
+    const laneYs = [0.24, 0.5, 0.76].map((p) => p * height);
+
+    // Input Boxes
+    drawRoundedBox(ctx, 14, height * 0.14, width * 0.19, height * 0.34, 8, '#0f172a', '#fb923c');
+    ctx.fillStyle = '#fb923c';
+    ctx.font = 'bold 10.5px JetBrains Mono, monospace';
+    ctx.fillText('Table A (500 GB)', 24, height * 0.29);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '9.5px JetBrains Mono, monospace';
+    ctx.fillText(strategy === 'BHJ' || strategy === 'BNLJ' ? '0 GB Shuffled!' : 'Shuffles 500 GB', 24, height * 0.4);
+
+    drawRoundedBox(ctx, 14, height * 0.54, width * 0.19, height * 0.32, 8, '#0f172a', '#22d3ee');
+    ctx.fillStyle = '#22d3ee';
+    ctx.font = 'bold 10.5px JetBrains Mono, monospace';
+    ctx.fillText(strategy === 'BHJ' || strategy === 'BNLJ' ? 'Table B (8 MB)' : 'Table B (200 GB)', 24, height * 0.68);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '9.5px JetBrains Mono, monospace';
+    ctx.fillText(strategy === 'BHJ' || strategy === 'BNLJ' ? 'Broadcast P2P' : 'Shuffles 200 GB', 24, height * 0.78);
+
+    // Executor Task Boxes
+    laneYs.forEach((ly, i) => {
+      drawRoundedBox(
+        ctx,
+        width * 0.68,
+        ly - 22,
+        width * 0.28,
+        44,
+        8,
+        '#0f172a',
+        strategy === 'BNLJ' ? '#f43f5e' : '#10b981'
+      );
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 10px JetBrains Mono, monospace';
+      ctx.fillText(
+        strategy === 'BHJ'
+          ? `Exec ${i}: Local Hash Probe`
+          : strategy === 'SMJ'
+            ? `Exec ${i}: Sort + Zip Merge`
+            : strategy === 'SHJ'
+              ? `Exec ${i}: Build Hash + Stream`
+              : `Exec ${i}: O(N×M) Nested Loop!`,
+        width * 0.7,
+        ly + 4
+      );
+    });
+
+    // Draw connecting flow paths
+    laneYs.forEach((ly) => {
+      ctx.beginPath();
+      ctx.moveTo(width * 0.21, ly);
+      ctx.lineTo(width * 0.68, ly);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    });
+
+    // Broadcast Driver node for BHJ / BNLJ
+    if (strategy === 'BHJ' || strategy === 'BNLJ') {
+      drawRoundedBox(ctx, width * 0.36, height * 0.58, 92, 46, 8, 'rgba(6, 182, 212, 0.15)', '#22d3ee');
+      ctx.fillStyle = '#67e8f9';
+      ctx.font = 'bold 10px JetBrains Mono, monospace';
+      ctx.fillText('Driver Broad.', width * 0.37, height * 0.66);
+      ctx.fillText('castExchange', width * 0.37, height * 0.72);
+    }
+
+    // Update particles
+    for (const d of dotsRef.current) {
+      const slowFactor = strategy === 'BNLJ' ? 0.25 : strategy === 'SMJ' && d.x > 0.55 ? 0.65 : 1;
+      d.x += d.speed * slowFactor * dtSec;
+      if (d.x > 0.94) d.x = 0.21;
+
+      let px = d.x * width;
+      let py = laneYs[d.lane];
+
+      if ((strategy === 'BHJ' || strategy === 'BNLJ') && d.side === 'small') {
+        // Small table goes from bottom-left -> Driver Broadcast -> fans out to all 3 lanes!
+        if (d.x < 0.45) {
+          const t = (d.x - 0.21) / 0.24;
+          py = height * 0.7 + (height * 0.64 - height * 0.7) * Math.max(0, t);
+        } else {
+          const t = Math.min(1, (d.x - 0.45) / 0.23);
+          py = height * 0.64 + (laneYs[d.lane] - height * 0.64) * t;
+        }
+      } else if (strategy === 'SMJ' || strategy === 'SHJ') {
+        const startY = d.side === 'big' ? height * 0.3 : height * 0.7;
+        const endY = laneYs[d.lane];
+        const t = Math.max(0, Math.min(1, (d.x - 0.22) / 0.44));
+        const smooth = t * t * (3 - 2 * t);
+        py = startY + (endY - startY) * smooth;
+      } else {
+        // Big table in BHJ/BNLJ stays straight in its own lane!
+        if (strategy === 'BNLJ' && d.x > 0.72) {
+          py += Math.sin(timeSec * 12 + d.lane) * 6; // Visual spin in nested loop
+        }
+      }
+
+      ctx.beginPath();
+      ctx.arc(px, py, d.side === 'small' ? 3 : 3.6, 0, Math.PI * 2);
+      ctx.fillStyle = d.side === 'small' ? '#22d3ee' : strategy === 'BNLJ' ? '#f43f5e' : '#fb923c';
+      ctx.fill();
+    }
+  };
 
   return (
     <div className="space-y-4">
-      <SimulatorControls
-        isPlaying={anim.isPlaying}
-        onTogglePlay={anim.togglePlay}
-        onStepBack={anim.stepBack}
-        onStepForward={anim.stepForward}
-        onReset={anim.reset}
-        step={anim.step}
-        totalSteps={info.steps.length}
-        stepTitle={info.steps[anim.step].title}
-        stepNarrative={info.steps[anim.step].narrative}
-        speed={anim.speed}
-        onCycleSpeed={anim.cycleSpeed}
-        extraControls={
-          <div className="flex flex-wrap gap-1.5">
-            {(['BHJ', 'SMJ', 'SHJ', 'BNLJ'] as JoinType[]).map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => {
-                  setStrategy(s);
-                  anim.reset();
-                }}
-                className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-bold transition ${
-                  strategy === s
-                    ? s === 'BNLJ'
-                      ? 'border-rose-500 bg-rose-500/20 text-rose-300'
-                      : 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
-                }`}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-        }
-      />
-
-      <div className="sim-grid-bg rounded-xl border border-[var(--border-subtle)] bg-[#080d18] p-4 sm:p-5 text-slate-100 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-          <div className="font-mono text-sm font-bold text-cyan-300">{info.name}</div>
-          <div className="flex flex-wrap gap-3 font-mono text-[11px]">
-            <span>
-              Big Table Net: <strong className="text-orange-300">{info.shuffleBig}</strong>
-            </span>
-            <span>
-              CPU: <strong className="text-emerald-300">{info.cpuCost}</strong>
-            </span>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              ['BHJ', 'Broadcast Hash (BHJ)'],
+              ['SMJ', 'Sort-Merge (SMJ)'],
+              ['SHJ', 'Shuffle Hash (SHJ)'],
+              ['BNLJ', 'Nested Loop (BNLJ)'],
+            ] as [JoinType, string][]
+          ).map(([s, label]) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setStrategy(s)}
+              className={`rounded-lg border px-2.5 py-1.5 font-mono text-xs font-semibold transition ${
+                strategy === s
+                  ? s === 'BNLJ'
+                    ? 'border-rose-500 bg-rose-500/15 text-rose-400'
+                    : 'border-emerald-500 bg-emerald-500/15 text-emerald-400'
+                  : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
-        {/* Visual Dataflow Stage */}
-        <div className="grid gap-4 md:grid-cols-3 items-center">
-          {/* Left + Right Inputs */}
-          <div className="space-y-3">
-            <div className="rounded-xl border border-orange-500/40 bg-orange-950/20 p-3 font-mono text-xs">
-              <div className="font-bold text-orange-300">Table A (500 GB Fact)</div>
-              <div className="mt-1 text-[10px] text-slate-400">
-                {strategy === 'BHJ' || strategy === 'BNLJ'
-                  ? 'Stays local inside Executor partitions (0 shuffle!)'
-                  : anim.step === 0
-                    ? 'Shuffling all 500 GB across network by hash(key)...'
-                    : 'Shuffled into 200 aligned partitions'}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-cyan-500/40 bg-cyan-950/20 p-3 font-mono text-xs">
-              <div className="font-bold text-cyan-300">
-                Table B ({strategy === 'BHJ' || strategy === 'BNLJ' ? '8 MB Dim' : '200 GB Table'})
-              </div>
-              <div className="mt-1 text-[10px] text-slate-400">
-                {strategy === 'BHJ' || strategy === 'BNLJ'
-                  ? anim.step === 0
-                    ? 'Collecting -> Driver builds HashedRelation'
-                    : 'Broadcasted P2P to EVERY Executor!'
-                  : anim.step === 0
-                    ? 'Shuffling 200 GB across network by hash(key)...'
-                    : 'Shuffled into 200 aligned partitions'}
-              </div>
-            </div>
-          </div>
-
-          {/* Center Network / Driver Pipe */}
-          <div className="flex flex-col items-center justify-center p-2 text-center">
-            <svg className="h-20 w-full max-w-[180px]" viewBox="0 0 160 72">
-              {strategy === 'BHJ' || strategy === 'BNLJ' ? (
-                <>
-                  <line
-                    x1="10"
-                    y1="18"
-                    x2="150"
-                    y2="36"
-                    stroke="#fb923c"
-                    strokeWidth="2"
-                  />
-                  <line
-                    x1="10"
-                    y1="54"
-                    x2="150"
-                    y2="36"
-                    stroke="#22d3ee"
-                    strokeWidth="2.5"
-                    className={anim.step <= 1 ? 'animate-flow' : ''}
-                  />
-                  <text x="80" y="68" textAnchor="middle" fill="#34d399" fontSize="9">
-                    Broadcast Small Side Only
-                  </text>
-                </>
-              ) : (
-                <>
-                  <line
-                    x1="10"
-                    y1="16"
-                    x2="150"
-                    y2="54"
-                    stroke="#a855f7"
-                    strokeWidth="2.5"
-                    className={anim.step === 0 ? 'animate-flow' : ''}
-                  />
-                  <line
-                    x1="10"
-                    y1="54"
-                    x2="150"
-                    y2="16"
-                    stroke="#c084fc"
-                    strokeWidth="2.5"
-                    className={anim.step === 0 ? 'animate-flow' : ''}
-                  />
-                  <text x="80" y="68" textAnchor="middle" fill="#c084fc" fontSize="9">
-                    All-to-All Dual Shuffle
-                  </text>
-                </>
-              )}
-            </svg>
-          </div>
-
-          {/* Executor Task Execution */}
-          <div
-            className={`rounded-xl border p-4 font-mono text-xs transition ${
-              strategy === 'BNLJ'
-                ? 'border-rose-500 bg-rose-950/25'
-                : 'border-emerald-500/50 bg-emerald-950/15'
-            }`}
-          >
-            <div className="font-bold text-slate-100">Inside Executor Task Slot</div>
-            <div className="mt-2 space-y-1.5 text-[11px]">
-              {strategy === 'BHJ' && (
-                <>
-                  <div className="rounded bg-slate-950/80 p-2 text-emerald-300">
-                    Probe local HashedRelation[row.key] → O(1)
-                  </div>
-                  <div className="text-[10px] text-slate-400">No sort, no shuffle on 500 GB!</div>
-                </>
-              )}
-              {strategy === 'SMJ' && (
-                <>
-                  <div
-                    className={`rounded p-2 ${
-                      anim.step === 1
-                        ? 'bg-amber-500/20 text-amber-200 border border-amber-400/50'
-                        : 'bg-slate-950/80 text-slate-300'
-                    }`}
-                  >
-                    1. Radix Sort A & B (Spill-Safe)
-                  </div>
-                  <div
-                    className={`rounded p-2 ${
-                      anim.step >= 2
-                        ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/50'
-                        : 'bg-slate-950/80 text-slate-300'
-                    }`}
-                  >
-                    2. Zip Merge: while(cursorA == cursorB)
-                  </div>
-                </>
-              )}
-              {strategy === 'SHJ' && (
-                <>
-                  <div className="rounded bg-cyan-500/15 p-2 text-cyan-200">
-                    1. Build BytesToBytesMap on smaller partition
-                  </div>
-                  <div className="rounded bg-emerald-500/15 p-2 text-emerald-200">
-                    2. Stream larger partition (O(1) lookup, no sort!)
-                  </div>
-                </>
-              )}
-              {strategy === 'BNLJ' && (
-                <>
-                  <div className="rounded bg-rose-500/20 p-2 text-rose-200 animate-pulse">
-                    for rowA in Big: for rowB in Broadcast: check(cond)
-                  </div>
-                  <div className="text-[10px] text-rose-300">
-                    O(N × M) quadratic blowup! Avoid in production.
-                  </div>
-                </>
-              )}
-            </div>
-
-            <div className="mt-3 border-t border-slate-800 pt-2 text-[10px] text-amber-300">
-              Risk Profile: {info.oomRisk}
-            </div>
-          </div>
-        </div>
+        <span className="font-mono text-xs text-[var(--text-muted)]">
+          {strategy === 'BHJ'
+            ? 'Big Table Shuffle: 0 GB · O(1) Probe'
+            : strategy === 'SMJ'
+              ? 'Spill-Safe Terabyte Default · Sort + Zip'
+              : strategy === 'SHJ'
+                ? 'Skips Sort · High Hash OOM Risk'
+                : 'O(N × M) Non-Equi Catastrophe!'}
+        </span>
       </div>
+
+      <ParticleCanvas height={250} onFrame={draw} />
     </div>
   );
 };

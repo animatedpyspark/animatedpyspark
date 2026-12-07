@@ -2,88 +2,529 @@ import { Topic } from '../types/curriculum';
 
 export const TOPICS_PART_1: Topic[] = [
   {
-    id: 'cluster-anatomy',
+    id: 'single-vs-distributed',
     number: 1,
+    trackId: 'zero-foundations',
+    simulatorId: 'single-vs-distributed',
+    title: 'From Zero to Distributed: Why Single-Node Python Fails & How Partitions Work',
+    shortTitle: 'Zero → Distributed Partitions',
+    tagline:
+      'Start from zero: why Pandas crashes at 100 GB, how Spark slices files into immutable Partitions across machines, and your first DataFrame pipeline.',
+    difficulty: 'Zero → Foundation',
+    experienceBand: 'Level 0 → Year 40',
+    readMinutes: 14,
+    sparkVersions: 'Spark 1.x – 4.0',
+    zeroAnalogy:
+      'Imagine counting 10 million playing cards alone at one desk (Pandas): your desk overflows and takes hours. Spark puts 100 friends at 100 desks, hands each friend 100,000 cards (a Partition), asks everyone to count locally in parallel, and adds up the 100 subtotals.',
+    mentalModel:
+      'A Spark DataFrame is NOT stored in one machine’s RAM—it is a logical blueprint describing N distributed Partitions scattered across worker servers. Transformations create immutable child blueprints lazily; only Actions compute.',
+    scaleImpact:
+      'Choosing distributed partitioning turns an impossible single-node MemoryError into predictable horizontal scaling—simply add nodes to handle 10 GB, 10 TB, or 1 PB.',
+    deepSections: [
+      {
+        title: 'Level 0 (From Scratch): Why Pandas Crashes & What a DataFrame Really Is',
+        level: 'zero',
+        badge: 'Start From Zero',
+        summary:
+          'In standard Python/Pandas, `pd.read_csv("sales.csv")` tries to load the entire uncompressed file into ONE computer’s RAM using 1 CPU core.',
+        bullets: [
+          {
+            label: 'Memory Wall & 3x–5x Pandas Inflation',
+            detail:
+              'A 20 GB CSV file on disk often consumes 70–100 GB in Pandas RAM because Python strings and object pointers add massive overhead—crashing laptops and single VMs instantly.',
+          },
+          {
+            label: 'Spark’s Solution: Split Into Partitions',
+            detail:
+              'Spark cuts that 20 GB dataset into e.g. 160 chunks of 128 MB called Partitions. Four worker nodes with 4 cores each read and filter 16 chunks simultaneously without ever holding all 20 GB on one machine!',
+          },
+          {
+            label: 'Schemas & Columns (`StructType`)',
+            detail:
+              'Every DataFrame enforces a strict typed table schema (`user_id: long`, `price: double`, `ts: timestamp`) unlike schemaless Python dicts, enabling C-speed columnar execution.',
+          },
+        ],
+      },
+      {
+        title: 'Level 1 (Practitioner): Transformations vs Actions & Immutability',
+        level: 'practitioner',
+        badge: 'Core API Habits',
+        summary:
+          'You never mutate a Spark DataFrame in place. Every `.filter()` or `.withColumn()` returns a brand-new immutable DataFrame recipe.',
+        bullets: [
+          {
+            label: 'Read → Transform → Write Pattern',
+            detail:
+              'Always specify explicit schemas (avoid `inferSchema=True` on billion-row CSVs, which scans the whole file twice!). Chain `select`, `filter`, `withColumn`, `groupBy`, then write distributed Parquet/Delta.',
+          },
+          {
+            label: 'Never Loop `df.withColumn()` 100 Times!',
+            detail:
+              'Chaining `withColumn` inside a loop builds deeply nested Catalyst Project trees. Prefer a single `df.select([expr1, expr2, ...])` or `df.withColumns({...})` in Spark 3.3+!',
+          },
+        ],
+      },
+      {
+        title: 'Level 2 (Internals): How `FileSplit` & Partition Sizing Work on Disk',
+        level: 'internals',
+        badge: 'Input Splitting',
+        summary:
+          'Spark does not physically pre-copy files to create partitions—`FilePartition` maps logical byte ranges directly onto cloud object ranges.',
+        bullets: [
+          {
+            label: 'Byte-Range Splitting (`maxPartitionBytes = 128 MB`)',
+            detail:
+              'For splittable formats (Parquet, uncompressed CSV, JSON lines), Spark groups small files together or slices huge 10 GB files into 128 MB logical byte ranges (`FileSplit`), assigning 1 Task per slice.',
+          },
+          {
+            label: 'Unsplittable Gzip Trap!',
+            detail:
+              'A single 20 GB `.csv.gz` file CANNOT be split mid-stream—Spark launches ONE single task on ONE executor to decompress all 20 GB, starving 99% of your cluster!',
+          },
+        ],
+        callout: {
+          type: 'warning',
+          title: 'Never Use `inferSchema=True` or `.gz` for Large Lakes',
+          body: 'Reading 500 GB of `.csv.gz` with `inferSchema=True` forces two passes over single-threaded gzip streams. Always use splittable Parquet/Zstd/Snappy with explicit `StructType` schemas.',
+        },
+      },
+      {
+        title: 'Level 3 (Principal / 40-Yr Systems): Amdahl’s Law, Data Locality & Serialization',
+        level: 'principal',
+        badge: '40-Yr Systems Depth',
+        summary:
+          'Distributed compute is bounded by the slowest serial fraction (Driver bottlenecks, skew, network) and I/O bandwidth rather than CPU clock speed.',
+        bullets: [
+          {
+            label: 'Compute Moves to Storage vs Storage-Compute Disaggregation',
+            detail:
+              'In classic HDFS, Spark used `PROCESS_LOCAL` / `NODE_LOCAL` / `RACK_LOCAL` delay scheduling (`spark.locality.wait=3s`). On modern S3/GCS/ADLS cloud lakes, all storage is remote network I/O, making columnar projection and HTTP Range GET coalescing (`spark.hadoop.fs.s3a.readahead.range`) far more important than rack locality!',
+          },
+          {
+            label: 'Task Scheduling Overhead Floor (~5–15ms per Task)',
+            detail:
+              'If you split 100 MB into 10,000 tiny 10 KB partitions, Driver RPC dispatch + Task deserialization dominates runtime (`10,000 * 10ms = 100s` doing zero actual math). Target 100–256 MB uncompressed per task!',
+          },
+        ],
+      },
+    ],
+    codeExample: {
+      title: 'Your First Scalable PySpark Pipeline vs Single-Node Traps',
+      subtitle: 'Explicit schemas + single `withColumns()` projection instead of Pandas/loops',
+      badCode: {
+        label: 'Anti-Pattern: Pandas OOM + inferSchema + 50x withColumn Loop',
+        code: `import pandas as pd
+# 1) Crashes with MemoryError on 80 GB CSV:
+pdf = pd.read_csv("s3://bucket/80gb_events.csv")
+
+# 2) Even in Spark, inferSchema=True scans 80 GB TWICE, and loop bloats Catalyst!
+df = spark.read.option("inferSchema", "true").csv("s3a://bucket/80gb_events.csv")
+for i in range(50):
+    df = df.withColumn(f"flag_{i}", F.col("val") > i)`,
+        whySlow:
+          'Pandas pulls everything into single-node RAM; `inferSchema` forces an extra full-scan job; 50 chained `withColumn` calls create 50 nested Project nodes.',
+      },
+      goodCode: {
+        label: 'Production Pattern: Explicit StructType + Distributed Spark + Batch Select',
+        code: `from pyspark.sql import SparkSession, functions as F
+from pyspark.sql.types import StructType, StructField, LongType, DoubleType, StringType
+
+spark = SparkSession.builder.appName("SalesPipeline").getOrCreate()
+
+schema = StructType([
+    StructField("user_id", LongType(), False),
+    StructField("country", StringType(), True),
+    StructField("amount", DoubleType(), True),
+])
+
+df = spark.read.schema(schema).parquet("s3a://bucket/events_parquet/")
+
+# Single Project node with all derived columns at once:
+clean = (
+    df.filter(F.col("amount") > 0)
+      .withColumns({f"flag_{i}": F.col("amount") > i for i in range(50)})
+)
+clean.write.mode("overwrite").parquet("s3a://bucket/events_clean/")`,
+        whyFast:
+          'Streams 128 MB Parquet partitions in parallel across all workers with zero extra schema scan and a single flat Catalyst projection.',
+      },
+    },
+    physicalPlan: {
+      queryContext: 'Distributed 128 MB Parquet partition scan across parallel executor slots',
+      lines: [
+        {
+          indent: 0,
+          operator: '*(1) Project [user_id#0L, country#1, amount#2, (amount#2 > 0.0) AS flag_0#5, ...]',
+          annotation: 'All 50 columns computed in 1 single fused Java loop per partition',
+          highlight: 'codegen',
+        },
+        {
+          indent: 1,
+          operator: '+- *(1) Filter (isnotnull(amount#2) AND (amount#2 > 0.0))',
+          annotation: 'Runs inside the exact same task thread right after reading each 128MB slice',
+          highlight: 'codegen',
+        },
+        {
+          indent: 2,
+          operator: '+- FileScan parquet [user_id#0L,country#1,amount#2]',
+          annotation: 'Spark slices files into ~128 MB FilePartitions -> 1 Task per partition',
+          highlight: 'scan',
+        },
+      ],
+    },
+    tuningKnobs: [
+      {
+        key: 'spark.sql.files.maxPartitionBytes',
+        defaultVal: '134217728 (128 MB)',
+        recommended: '128m–256m',
+        impact: 'Target byte size per input FileScan partition.',
+      },
+      {
+        key: 'spark.sql.files.openCostInBytes',
+        defaultVal: '4194304 (4 MB)',
+        recommended: '4m–16m',
+        impact:
+          'Virtual padding added per file when packing tiny files together into 128 MB partitions.',
+      },
+    ],
+    quiz: [
+      {
+        id: 'q01-1',
+        scenario:
+          'You upload a single 40 GB `.csv.gz` file to S3 and run Spark on a 100-core cluster, yet Spark UI shows only 1 Task running for 45 minutes while 99 cores sit idle. Why?',
+        options: [
+          'S3 throttled 99 cores',
+          'Gzip (.gz) is NOT splittable, so Spark must assign the entire 40 GB file to 1 single partition/task',
+          'CSV files cannot run in parallel in Spark',
+          'You forgot to call .cache()',
+        ],
+        correctIndex: 1,
+        explanation:
+          'Standard gzip streams cannot be seeked to arbitrary byte offsets mid-file. Always convert or ingest large files as Parquet (with Snappy/Zstd blocks) or split into multiple files.',
+      },
+      {
+        id: 'q01-2',
+        scenario:
+          'Why is `df.withColumns({...})` (or a single `.select(...)`) strongly preferred over calling `df = df.withColumn(...)` inside a 200-iteration Python loop?',
+        options: [
+          'Loops do not work with PySpark DataFrames',
+          'Each `withColumn` wraps the LogicalPlan in a new nested Project node, causing Catalyst optimization time & Driver memory to grow quadratically',
+          'withColumns disables lazy evaluation',
+          'withColumn always triggers a network shuffle',
+        ],
+        correctIndex: 1,
+        explanation:
+          'Every individual `withColumn` adds another Project wrapper onto Catalyst’s immutable tree, slowing rule resolution exponentially once depth hits 100–300.',
+      },
+    ],
+  },
+  {
+    id: 'rdd-vs-dataframe',
+    number: 2,
+    trackId: 'zero-foundations',
+    simulatorId: 'rdd-vs-dataframe',
+    title: 'RDDs vs DataFrames vs Spark SQL: Evolution of Spark APIs',
+    shortTitle: 'RDD vs DataFrame vs SQL',
+    tagline:
+      'From Spark 1.x unstructured Java/Python RDDs to typed/Catalyst DataFrames—and the rare cases where RDDs still matter.',
+    difficulty: 'Zero → Foundation',
+    experienceBand: 'Level 0 → Year 40',
+    readMinutes: 13,
+    sparkVersions: 'Spark 1.x – 4.0',
+    zeroAnalogy:
+      'An RDD is like sending opaque sealed boxes by mail: the postal service (Spark) cannot look inside the boxes to sort or optimize them. A DataFrame is an itemized transparent manifest: Catalyst reads every column name and type, throws out unused columns, and compiles native C-like machine loops!',
+    mentalModel:
+      'DataFrames and Spark SQL compile to the EXACT same Catalyst Logical/Physical Plan and Tungsten `UnsafeRow` bytecode. Python RDDs bypass Catalyst completely and pay heavy Pickle + Python interpreter costs per row.',
+    scaleImpact:
+      'Rewriting legacy `.rdd.map().filter()` logic into DataFrame/SQL typically cuts runtime 10x–30x and slashes Executor RAM usage 4x.',
+    deepSections: [
+      {
+        title: 'Level 0 (From Scratch): What Are RDDs, DataFrames, Datasets, and SQL?',
+        level: 'zero',
+        badge: 'API Mental Map',
+        summary:
+          'Spark evolved across three generations so developers get both raw distributed control and automatic SQL-speed optimization.',
+        bullets: [
+          {
+            label: 'RDD (Resilient Distributed Dataset — Spark 1.0)',
+            detail:
+              'An immutable distributed collection of arbitrary Python/JVM objects. Great for unstructured binary streams or custom graph algorithms, zero awareness of schemas or columns.',
+          },
+          {
+            label: 'DataFrame & Spark SQL (Spark 1.3+ — The Standard)',
+            detail:
+              'Data arranged into named typed columns. Whether you write `df.filter("age > 30").groupBy("dept").count()` or `spark.sql("SELECT dept, COUNT(*) FROM t WHERE age > 30 GROUP BY dept")`, BOTH generate identical execution speed!',
+          },
+          {
+            label: 'Dataset[T] (Scala/Java Only)',
+            detail:
+              'Gives JVM languages compile-time static type checking on top of Catalyst; because Python is dynamically typed, PySpark’s `DataFrame` IS essentially `Dataset[Row]`.',
+          },
+        ],
+      },
+      {
+        title: 'Level 1 (Practitioner): Choosing SQL vs PySpark DataFrame API',
+        level: 'practitioner',
+        badge: 'Clean Ergonomics',
+        summary:
+          'Zero performance difference exists between Spark SQL strings and PySpark DataFrame method calls—pick based on readability and composability.',
+        bullets: [
+          {
+            label: 'PySpark DataFrame API Excels At...',
+            detail:
+              'Programmatic dynamic column generation, modular testable Python helper functions, unit testing, and IDE type hints.',
+          },
+          {
+            label: 'Spark SQL (`spark.sql(...)`) Excels At...',
+            detail:
+              'Complex multi-CTE analytics, `MERGE INTO`, DDL statements, window analytics, and sharing readable logic with SQL analysts. Notice Spark 3.4+ parameterized SQL: `spark.sql("SELECT * FROM t WHERE id = :uid", args={"uid": 42})` prevents SQL injection!',
+          },
+        ],
+      },
+      {
+        title: 'Level 2 (Internals): Why Python RDDs Are 10x–30x Slower Than DataFrames',
+        level: 'internals',
+        badge: 'Catalyst + Tungsten Bypass',
+        summary:
+          'Calling `.rdd` on a DataFrame forces Spark to eject rows from Tungsten off-heap `UnsafeRow` into JVM objects, Pickle them to Python, and run opaque lambdas.',
+        bullets: [
+          {
+            label: 'No Predicate Pushdown or Column Pruning',
+            detail:
+              '`rdd.map(lambda r: r.name).filter(...)` cannot tell Parquet to read only `name`, nor can it push filters down before reading disk.',
+          },
+          {
+            label: 'Python `groupByKey()` vs `reduceByKey()` History',
+            detail:
+              'In RDDs, `groupByKey()` shuffles EVERY raw value over the network, whereas `reduceByKey()` combines locally first. DataFrame `groupBy().sum()` does `reduceByKey`-style partial aggregation automatically!',
+          },
+        ],
+      },
+      {
+        title: 'Level 3 (Principal / 40-Yr Systems): When Low-Level RDDs Are Still Irreplaceable',
+        level: 'principal',
+        badge: 'Systems Escape Hatch',
+        summary:
+          'DataFrames assume relational tabular structure; a Principal Engineer drops to RDDs or `mapInPandas` only for specific physical control.',
+        bullets: [
+          {
+            label: '`sc.parallelize` / `mapPartitionsWithIndex`',
+            detail:
+              'Needed when you must inspect exact physical `partitionId` (`index`), manage expensive per-partition network connections (e.g. initializing 1 ML model or gRPC pool per partition instead of per row), or parse malformed multi-line binary blobs.',
+          },
+          {
+            label: 'Exact Custom `Partitioner` Control',
+            detail:
+              'DataFrames only expose `HashPartitioning` and `RangePartitioning`. RDD `.partitionBy(customPartitioner)` lets you implement custom domain-aware routing or `zipWithIndex()` / `zipPartitions()` lockstep partition pairing with zero shuffle!',
+          },
+        ],
+      },
+    ],
+    codeExample: {
+      title: 'Converting Opaque Python RDD Logic to Catalyst DataFrames (and Safe `mapPartitions`)',
+      subtitle: 'Identical results, 15x faster execution, zero Pickle bottleneck',
+      badCode: {
+        label: 'Anti-Pattern: Python RDD groupByKey + Opaque Lambdas',
+        code: `# Every row leaves Tungsten -> Pickled -> Python -> Shuffled raw -> Unpickled!
+totals = (
+    df.rdd
+      .filter(lambda r: r.status == "PAID")
+      .map(lambda r: (r.acct_id, r.amount))
+      .groupByKey()  # Shuffles ALL raw values with zero map-side combine!
+      .mapValues(sum)
+      .toDF(["acct_id", "total"])
+)`,
+        whySlow:
+          'Zero Parquet column pruning, zero Catalyst pushdown, Pickle serialization on every row, and `groupByKey` floods the network with raw tuples.',
+      },
+      goodCode: {
+        label: 'Production Pattern: DataFrame / Parameterized Spark SQL',
+        code: `from pyspark.sql import functions as F
+
+# Identical plan whether written in DataFrame API or Spark SQL:
+totals = (
+    df.filter(F.col("status") == "PAID")
+      .groupBy("acct_id")
+      .agg(F.sum("amount").alias("total"))
+)
+
+# Or using safe Spark 3.4+ parameterized SQL:
+df.createOrReplaceTempView("orders")
+totals_sql = spark.sql(
+    "SELECT acct_id, SUM(amount) AS total FROM orders WHERE status = :st GROUP BY acct_id",
+    args={"st": "PAID"}
+)`,
+        whyFast:
+          'Catalyst prunes unused columns, pushes `status = "PAID"` into Parquet min/max stats, compiles Tungsten CodeGen, and runs `partial_sum` before shuffling.',
+      },
+    },
+    physicalPlan: {
+      queryContext: 'DataFrame API and Spark SQL compile into this exact same Physical Plan',
+      lines: [
+        {
+          indent: 0,
+          operator: '*(2) HashAggregate(keys=[acct_id#1], functions=[sum(amount#2)])',
+          annotation: 'Final merge in Tungsten registers',
+          highlight: 'codegen',
+        },
+        {
+          indent: 1,
+          operator: '+- Exchange hashpartitioning(acct_id#1, 200)',
+          annotation: 'Only partial sums cross the network',
+          highlight: 'shuffle',
+        },
+        {
+          indent: 2,
+          operator: '+- *(1) HashAggregate(keys=[acct_id#1], functions=[partial_sum(amount#2)])',
+          annotation: 'Map-side combine (like reduceByKey automatically!)',
+          highlight: 'codegen',
+        },
+        {
+          indent: 3,
+          operator: '+- FileScan parquet [acct_id#1,amount#2,status#3] PushedFilters: [EqualTo(status,PAID)]',
+          annotation: 'Reads only 3 columns and skips non-PAID Parquet row groups!',
+          highlight: 'scan',
+        },
+      ],
+    },
+    tuningKnobs: [
+      {
+        key: 'spark.serializer',
+        defaultVal: 'org.apache.spark.serializer.JavaSerializer',
+        recommended: 'org.apache.spark.serializer.KryoSerializer (for RDD / custom objects)',
+        impact:
+          'DataFrames use Tungsten binary encoders automatically, but if you use RDDs or broadcast Scala/Java objects, Kryo is 5x–10x faster and smaller.',
+      },
+    ],
+    quiz: [
+      {
+        id: 'q02-1',
+        scenario:
+          'Two engineers implement the exact same filter + aggregation: Engineer A uses PySpark DataFrame calls (`df.filter(...).groupBy(...).sum()`), Engineer B uses `spark.sql(...)`. Which runs faster?',
+        options: [
+          'Spark SQL runs 2x faster because SQL skips Python',
+          'DataFrame API runs faster because it skips SQL parsing',
+          'Identical speed — both produce the exact same Catalyst LogicalPlan, Physical Plan, and Tungsten bytecode',
+          'DataFrame API runs inside Python workers while SQL runs on JVM',
+        ],
+        correctIndex: 2,
+        explanation:
+          'Both DataFrame API and Spark SQL compile into identical Catalyst `TreeNode` trees and execute the exact same Tungsten Whole-Stage generated Java code.',
+      },
+      {
+        id: 'q02-2',
+        scenario:
+          'Why does `rdd.map(fn)` bypass Catalyst Column Pruning even if `fn` only accesses `row.user_id`?',
+        options: [
+          'Because `fn` is an opaque Python bytecode function — Catalyst cannot inspect what fields inside `Row` the lambda reads',
+          'Parquet does not work with RDDs',
+          'RDDs disable lazy evaluation',
+          'Python lambdas run on the Driver',
+        ],
+        correctIndex: 0,
+        explanation:
+          'Spark treats Python functions in RDD transformations as opaque blobs, forcing `FileScan` to deserialize all columns before passing `Row` objects to Python.',
+      },
+    ],
+  },
+  {
+    id: 'cluster-anatomy',
+    number: 3,
     trackId: 'core-architecture',
     simulatorId: 'cluster-anatomy',
     title: 'Cluster Anatomy: Driver, Executors, Slots & Py4J IPC',
     shortTitle: 'Cluster & Py4J IPC',
     tagline:
       'What physically runs inside the Driver JVM, Executor JVMs, and Python worker daemons when you call df.count().',
-    difficulty: 'Foundational Deep',
-    readMinutes: 14,
-    sparkVersions: 'Spark 3.x / 4.0',
+    difficulty: 'Zero → Foundation',
+    experienceBand: 'Level 0 → Year 40',
+    readMinutes: 15,
+    sparkVersions: 'Spark 2.x – 4.0',
+    zeroAnalogy:
+      'Think of a restaurant kitchen: the Driver is the Head Chef holding the recipe and assigning orders; Executors are kitchen stations; CPU cores are burners on each stove (task slots); Python UDFs are having to walk across the street to translate every ingredient into another language before cooking.',
     mentalModel:
-      'PySpark is NOT a pure-Python engine. Your Python driver script controls a JVM Driver over a local socket (Py4J). The JVM Driver distributes serialized bytecode and Spark SQL execution plans to Executor JVMs, which only spawn Python worker processes when non-JVM Python UDFs are needed.',
+      'PySpark is NOT a pure-Python engine. Your Python driver script controls a JVM Driver over a local socket (Py4J). The JVM Driver distributes serialized tasks to Executor JVMs, which only spawn Python worker processes when non-JVM Python UDFs are needed.',
     scaleImpact:
       'Mis-sizing executor cores vs memory triggers massive GC pauses or idle CPU slots, while accidentally invoking Python UDFs forces every single row through socket serialization between JVM and Python.',
     deepSections: [
       {
-        title: '1. The Two-Process Driver & Py4J Bridge',
-        badge: 'Control Plane',
+        title: 'Level 0 (From Scratch): Driver vs Executors — Who Does the Work?',
+        level: 'zero',
+        badge: 'Beginner Clarity',
         summary:
-          'When you execute SparkSession.builder.getOrCreate(), your Python process starts a child JVM via Py4J GatewayServer on localhost.',
+          'Beginners often think Python loops or `df.collect()` run distributed—actually, your Driver is ONE single machine that coordinates Executors.',
         bullets: [
           {
-            label: 'Python Driver Process',
+            label: 'Driver = Brain (1 Machine)',
             detail:
-              'Holds your Python AST, variables, and PySpark wrapper objects (DataFrame, Column). Every method call like df.filter(...) sends a lightweight RPC command over the Py4J socket to construct an equivalent Java/Scala Dataset object inside the JVM.',
+              'Runs your Python `main.py`, creates `SparkSession`, plans the query, and tracks which worker handles which partition. Should NEVER hold gigabytes of table rows.',
           },
           {
-            label: 'JVM Driver (SparkContext + SparkSession)',
+            label: 'Executors = Muscle (Many Machines)',
             detail:
-              'The true brain of the cluster. Houses the Catalyst Optimizer, DAGScheduler, TaskSchedulerImpl, BlockManagerMaster, and RPC Endpoint (Netty). It NEVER processes bulk data unless you call collect() or toPandas().',
+              'Worker processes scattered across the cluster. Each Executor has CPU slots (`cores`) and RAM (`memory`) that actually read Parquet files, filter rows, join tables, and write output.',
+          },
+        ],
+      },
+      {
+        title: 'Level 1 (Practitioner): Sizing Executors (`cores` vs `memory` vs `memoryOverhead`)',
+        level: 'practitioner',
+        badge: 'Cluster Sizing',
+        summary:
+          'On a 10-node cluster (16 cores, 64 GB RAM per node), you get vastly better throughput with 3 Executors per node (5 cores, 19 GB each) than 1 giant 16-core executor or 16 tiny 1-core executors.',
+        bullets: [
+          {
+            label: 'Optimal Cores-per-Executor Sweet Spot (4–5 cores)',
+            detail:
+              '1-core executors waste RAM duplicating Broadcast tables & JVM metaspace. 16+ core executors trigger HDFS/S3 client contention and multi-second Stop-The-World GC pauses.',
           },
           {
-            label: 'Cluster Manager (YARN / Kubernetes / Standalone)',
+            label: 'Container Overhead (`spark.executor.memoryOverhead`)',
             detail:
-              'Purely a resource negotiator. Once containers/pods are granted and Executor JVMs register back with the Driver via CoarseGrainedSchedulerBackend, the Driver schedules tasks directly onto Executors without going through the Cluster Manager per task.',
+              'Total Kubernetes Pod / YARN container RAM = JVM Heap (`spark.executor.memory`) + `memoryOverhead` (`max(384MB, 10% of heap)`). Python workers, Netty direct buffers, and RocksDB live in `memoryOverhead`!',
+          },
+        ],
+      },
+      {
+        title: 'Level 2 (Internals): Py4J Gateway & `pyspark.daemon` Forking',
+        level: 'internals',
+        badge: 'JVM ↔ Python IPC',
+        summary:
+          'When you run `SparkSession.builder.getOrCreate()`, Python forks a JVM process running `py4j.GatewayServer` on a localhost socket.',
+        bullets: [
+          {
+            label: 'Control Plane Only vs Data Plane Escape',
+            detail:
+              'Built-in `F.col`, `F.sum`, `F.when` only send tiny AST RPCs over Py4J during planning—Executors run 100% pure JVM bytecode with ZERO Python workers! Only `@udf` or `@pandas_udf` forks `pyspark.daemon` inside Executors.',
+          },
+          {
+            label: 'CoarseGrainedExecutorBackend & Netty RPC',
+            detail:
+              'Once the Cluster Manager (K8s/YARN) starts Executor containers, Executors register straight back with the Driver and stay alive for the entire app, accepting tasks over persistent Netty TCP connections.',
           },
         ],
         callout: {
           type: 'warning',
-          title: 'Driver OOM Trap',
-          body: 'Calling df.collect(), df.toPandas(), or broadcasting a 4 GB table forces all partition results over Netty into the single Driver JVM heap. Always inspect row counts or use .take(N) / .limit(N) before collecting.',
+          title: 'Kubernetes Exit Code 137 (OOMKilled) vs Java Heap OOM',
+          body: 'If your Executor dies with Exit Code 137 while Spark UI shows JVM Heap at 40%, your off-heap `memoryOverhead` (Python Pandas UDFs, Arrow buffers, or Netty off-heap) exceeded the container cgroup limit!',
         },
       },
       {
-        title: '2. Inside an Executor JVM: Cores = Task Slots & Memory Pools',
-        badge: 'Compute Plane',
+        title: 'Level 3 (Principal / 40-Yr Systems): Compressed Oops, NUMA & K8s Pod Limits',
+        level: 'principal',
+        badge: 'Hardware & JVM Physics',
         summary:
-          'An Executor is a dedicated long-lived JVM process launched on a worker node with fixed CPU cores and RAM.',
+          'At >32 GB JVM heap, the JVM disables Compressed Oops (`-XX:+UseCompressedOops`), jumping every object reference from 32 bits to 64 bits and silently wasting ~15–20% heap!',
         bullets: [
           {
-            label: 'Task Slots vs Threads',
+            label: 'The 32 GB Heap Cliff',
             detail:
-              'If --executor-cores 4 is configured, the Executor maintains a thread pool capable of running 4 concurrent tasks simultaneously—each operating on 1 data partition in parallel.',
+              'Never size a single Executor JVM heap between 32 GB and 48 GB—if a node has 128 GB RAM, prefer multiple 20–28 GB executors (`< 31 GB` heap) so Compressed Oops stays active and GC pause time stays sub-200ms.',
           },
           {
-            label: 'Optimal Cores-per-Executor Sweet Spot (4–5 cores)',
+            label: 'Leaving 1 Core + OS Buffer Reserve Per Node',
             detail:
-              '1-core executors waste memory because broadcast variables and JVM overhead are duplicated per executor. 16+ core executors suffer HDFS/S3 client I/O contention and long Stop-The-World JVM Garbage Collection pauses. 4–5 cores per executor balances shared broadcast memory with clean I/O throughput.',
-          },
-          {
-            label: 'Overhead Memory (spark.executor.memoryOverhead)',
-            detail:
-              'Container RAM = spark.executor.memory (JVM Heap) + memoryOverhead (max(384MB, 10% of heap)) + optional PySpark worker memory. Python processes live OUTSIDE the JVM heap inside container overhead!',
-          },
-        ],
-      },
-      {
-        title: '3. Native Spark SQL vs Python Worker Forking',
-        badge: 'Zero-Python Fast Path',
-        summary:
-          'Built-in PySpark DataFrame APIs (F.col, F.sum, F.regexp_extract) compile to JVM Catalyst trees—no Python workers execute on executors.',
-        bullets: [
-          {
-            label: 'Pure JVM Path',
-            detail:
-              'Executors read Parquet/Delta directly into Tungsten off-heap memory and execute compiled Java bytecode. Zero Python overhead.',
-          },
-          {
-            label: 'Python UDF / RDD Path',
-            detail:
-              'Each Executor spawns a long-lived pyspark.daemon which forks Python worker processes (1 per active task slot). Data must leave Tungsten off-heap -> JVM heap -> Pickle/Arrow buffer -> Unix pipe/socket -> Python worker -> back again!',
+              'Always reserve ~1 core and ~2–4 GB RAM per host for OS page cache, kubelet/YARN NodeManager, and daemonsets—oversubscribing 100% of host RAM causes Linux OOM killer to shoot Executor JVMs randomly.',
           },
         ],
       },
@@ -173,13 +614,13 @@ top_df.write.mode("overwrite").parquet("s3a://lake/silver/high_spend/")`,
           'You allocate 1 huge Executor with 32 cores and 128 GB RAM on a node instead of 6 Executors with 5 cores and 20 GB RAM each. What breaks first at scale?',
         options: [
           'Py4J refuses connections above 16 cores',
-          'Massive JVM Garbage Collection pauses + HDFS/S3 I/O client lock contention on 32 concurrent threads',
+          'Massive JVM Garbage Collection pauses + lost Compressed Oops (>32GB heap) + HDFS/S3 I/O contention across 32 threads',
           'Spark cannot run shuffle stages on single executors',
           'Python workers refuse to fork above 8 threads',
         ],
         correctIndex: 1,
         explanation:
-          'Large JVM heaps (>32–48 GB) experience long Stop-The-World GC pauses and lose compressed Oops pointer optimization above ~32 GB, while 32 threads fighting over a single executor’s HDFS/S3 client and shuffle buffers cause severe contention.',
+          'Large JVM heaps (>32 GB) lose Compressed Oops pointer optimization and trigger long Stop-The-World GC pauses, while 32 threads fighting over a single executor’s HDFS/S3 client and shuffle buffers cause severe contention.',
       },
       {
         id: 'q1-2',
@@ -189,7 +630,7 @@ top_df.write.mode("overwrite").parquet("s3a://lake/silver/high_spend/")`,
           'Catalyst Optimizer ran out of AST stack depth',
           'Python workers and Arrow buffers reside outside the JVM heap inside container memoryOverhead',
           'The Driver JVM ran out of PermGen space',
-          'broadcast variables are stored inside the Cluster Manager',
+          'Broadcast variables are stored inside the Cluster Manager',
         ],
         correctIndex: 1,
         explanation:
@@ -199,84 +640,109 @@ top_df.write.mode("overwrite").parquet("s3a://lake/silver/high_spend/")`,
   },
   {
     id: 'dag-lineage',
-    number: 2,
+    number: 4,
     trackId: 'core-architecture',
     simulatorId: 'dag-lineage',
     title: 'Lazy Evaluation, Lineage & The DAG (Jobs → Stages → Tasks)',
     shortTitle: 'DAG, Stages & Lineage',
     tagline:
       'How Spark slices a logical query graph at Shuffle boundaries into Stages and Tasks, and recovers lost partitions.',
-    difficulty: 'Foundational Deep',
+    difficulty: 'Practitioner',
+    experienceBand: 'Level 0 → Year 40',
     readMinutes: 15,
-    sparkVersions: 'Spark 2.x – 4.0',
+    sparkVersions: 'Spark 1.x – 4.0',
+    zeroAnalogy:
+      'Writing transformations is like editing a grocery list—no driving happens yet. Calling an Action (.count(), .write()) is actually getting in the car. Spark groups everything you can do inside one aisle (Narrow Stage) before making you push your cart across the whole store (Wide Shuffle Stage).',
     mentalModel:
-      'Transformations merely append immutable nodes to a recipe (Lineage DAG). Only an Action triggers the DAGScheduler to walk backwards from the output, cut the graph at every Shuffle boundary into Stages, and dispatch 1 Task per partition per Stage.',
+      'Transformations merely append immutable nodes to a recipe (Lineage DAG). Only an Action triggers `DAGScheduler` to walk backwards from the output, cut the graph at every Shuffle boundary into Stages, and dispatch 1 Task per partition per Stage.',
     scaleImpact:
       'Understanding stage cuts lets you eliminate accidental extra jobs/shuffles and predict exact task parallelism (Total Tasks = Sum of partitions across all stages).',
     deepSections: [
       {
-        title: '1. Lazy Evaluation: Why Deferring Execution Unlocks 100x Speed',
-        badge: 'Execution Philosophy',
+        title: 'Level 0 (From Scratch): Transformations vs Actions (Why Nothing Runs Immediately)',
+        level: 'zero',
+        badge: 'Lazy Evaluation',
         summary:
-          'Eager engines run filter(), then map(), then select() as separate passes over data. Spark records the entire transformation tree before reading a single byte.',
+          'Newcomers are often puzzled when `df.filter("bad_syntax")` or reading a huge file takes 0.01 seconds—because Spark hasn’t executed it yet!',
         bullets: [
           {
-            label: 'Global Holistic Optimization',
+            label: 'Transformations (Lazy Recipe Builders)',
             detail:
-              'Because Spark waits until an Action (count, write, collect, show), Catalyst sees the final columns and predicates at the end of your pipeline and pushes them backward to the initial file scan.',
+              '`select`, `filter`, `withColumn`, `join`, `groupBy`, `repartition`. They only record steps in the DAG and finish instantaneously.',
           },
           {
-            label: 'Lineage-Based Fault Tolerance',
+            label: 'Actions (Execution Triggers)',
             detail:
-              'Every RDD/Partition stores the deterministic parent dependencies and transform function needed to reconstruct it. No replication of intermediate datasets across nodes is required!',
+              '`count()`, `show()`, `collect()`, `take()`, `write.parquet()`, `foreach()`. Only an Action submits a Spark Job to the cluster.',
           },
         ],
       },
       {
-        title: '2. Narrow vs Wide Dependencies: The Stage Boundary Rule',
-        badge: 'DAGScheduler Algorithm',
+        title: 'Level 1 (Practitioner): Jobs, Stages & Tasks in Spark UI',
+        level: 'practitioner',
+        badge: 'Execution Hierarchy',
         summary:
-          'DAGScheduler walks backwards from the final ResultStage. Whenever it encounters a ShuffleDependency (wide transformation), it cuts a new stage.',
+          'Knowing the 1:N hierarchy makes reading Spark UI effortless.',
         bullets: [
           {
-            label: 'Narrow Dependency (Pipelined in 1 Stage)',
+            label: '1 Action → 1+ Jobs → 1+ Stages → N Tasks',
             detail:
-              'Each child partition depends on at most 1 (or a known bounded subset of) parent partition(s): filter, withColumn, select, map, flatMap, union. All consecutive narrow transforms fuse into a SINGLE stage and execute in-memory on the same thread with zero disk or network I/O.',
+              'Beware hidden extra Jobs! `spark.read.csv(..., inferSchema=True)`, `orderBy()` range sampling, and `AQE` queries can spawn multiple Jobs for a single Action.',
           },
           {
-            label: 'Wide Dependency (Forces Stage Cut)',
+            label: 'Narrow vs Wide Stage Rule',
             detail:
-              'Each child partition depends on rows scattered across ALL parent partitions: groupBy, join, repartition, distinct, orderBy. Parent tasks become a ShuffleMapStage writing sorted shuffle files to local disk; child tasks wait in the next stage to fetch across the network.',
+              'Narrow operations (`filter`, `map`, `withColumn`, `union`) run pipelined in the SAME stage. Wide operations (`groupBy`, `join`, `distinct`, `repartition`) cut a NEW stage across a Shuffle.',
+          },
+        ],
+      },
+      {
+        title: 'Level 2 (Internals): `DAGScheduler` Backward Walk & `ShuffleMapStage`',
+        level: 'internals',
+        badge: 'Scheduler Internals',
+        summary:
+          '`DAGScheduler` walks backwards from the final `ResultStage`. Whenever it hits a `ShuffleDependency`, it splits a parent `ShuffleMapStage`.',
+        bullets: [
+          {
+            label: 'Pipelining Within a Stage (`OneToOneDependency`)',
+            detail:
+              'Inside Stage 0, a single Task reads one input record, filters it, transforms it, and writes its partial aggregate in RAM without saving intermediate files between `filter` and `withColumn`.',
+          },
+          {
+            label: 'Lineage-Based Fault Tolerance (`FetchFailedException`)',
+            detail:
+              'If Executor B crashes mid-Stage 1 and loses 12 of Stage 0’s shuffle output files, `DAGScheduler` checks Lineage and automatically recomputes ONLY those 12 missing Stage 0 tasks—not all 1,000!',
           },
         ],
         callout: {
           type: 'invariant',
           title: 'The Stage-Task Law',
-          body: '1 Action = 1+ Jobs (e.g. schema inference or range sampling can trigger extra hidden jobs!). Inside a Job: Number of Stages = 1 + Number of Shuffle Boundaries. Inside a Stage: Number of Tasks = Number of Output Partitions in that Stage.',
+          body: 'Inside any Job: Number of Stages = 1 + Number of Shuffle Boundaries. Inside any Stage: Number of Tasks = Number of Output Partitions in that Stage.',
         },
       },
       {
-        title: '3. How Spark Recovers From an Executor Crash Mid-Job',
-        badge: 'Fault Tolerance',
+        title: 'Level 3 (Principal / 40-Yr Systems): Speculative Execution & Indeterminism Hazards',
+        level: 'principal',
+        badge: 'Subtle Distributed Bugs',
         summary:
-          'When an executor dies during Stage 1, Spark does NOT restart the whole application from scratch.',
+          'Lineage recomputation assumes every transformation is **deterministic**—when non-determinism sneaks in, silent data corruption occurs!',
         bullets: [
           {
-            label: 'Shuffle Output Persistence',
+            label: 'The `rand()` / `uuid()` Retry Corruption Hazard',
             detail:
-              'Completed ShuffleMapStage 0 wrote its shuffle files to local disks. If Stage 1 loses a task because Executor B crashed, only the lost Stage 1 task is rescheduled onto Executor C, which re-fetches from Stage 0 shuffle files.',
+              'If Task #12 writes half a shuffle, fails, and retries via lineage, calling `F.rand()` or `monotonically_increasing_id()` without a checkpoint/seed can assign different keys on retry—causing duplicate or missing rows across downstream joins!',
           },
           {
-            label: 'Missing Shuffle Map Files (FetchFailedException)',
+            label: 'Speculative Execution (`spark.speculation=true`)',
             detail:
-              'If the crashed Executor B also hosted Stage 0 map outputs needed by Stage 1, Spark detects FetchFailedException, looks at the Lineage DAG, and automatically re-runs ONLY the missing Stage 0 partition tasks—not all 1,000 partitions!',
+              'Launches duplicate backup copies of slow tasks (>75% quantile). Safe ONLY when sinks use atomic/idempotent commits (Parquet `_temporary` staging, Delta `_delta_log`); catastrophic if writing directly to JDBC/REST APIs!',
           },
         ],
       },
     ],
     codeExample: {
       title: 'Hidden Extra Jobs & Stage Boundary Inspection',
-      subtitle: 'Watch how seemingly innocent API calls trigger extra Spark Jobs',
+      subtitle: 'Eliminating duplicate full-DAG scans when branching or logging counts',
       badCode: {
         label: 'Anti-Pattern: Repeated Actions + Uncached Branching',
         code: `base = df.filter("event_type = 'purchase'").groupBy("user_id").sum("amount")
@@ -352,7 +818,7 @@ base.unpersist()`,
       {
         key: 'spark.speculation',
         defaultVal: 'false',
-        recommended: 'true (only for non-idempotent-safe reads with hardware stragglers)',
+        recommended: 'true (only for idempotent sinks on noisy hardware)',
         impact:
           'Launches duplicate backup copies of slow straggler tasks. Dangerous if custom external writers are not idempotent!',
       },
@@ -396,572 +862,214 @@ base.unpersist()`,
     ],
   },
   {
-    id: 'catalyst-optimizer',
-    number: 3,
-    trackId: 'engine-optimizer',
-    simulatorId: 'catalyst-optimizer',
-    title: 'Catalyst Optimizer: Unresolved AST to Physical Plan',
-    shortTitle: 'Catalyst Optimizer',
-    tagline:
-      'Inside the 4-phase tree-rewriting engine that turns declarative PySpark into an optimized execution blueprint.',
-    difficulty: 'Intermediate Internals',
-    readMinutes: 16,
-    sparkVersions: 'Spark 2.x – 4.0',
-    mentalModel:
-      'Whether you write Python DataFrame API or raw SQL, Catalyst builds the exact same immutable Scala TreeNode graph and applies functional pattern-matching rules across 4 phases: Analysis → Logical Optimization → Physical Planning → Code Generation.',
-    scaleImpact:
-      'Catalyst routinely shrinks network shuffles by 10x–100x via Predicate Pushdown and Column Pruning—and understanding when Catalyst CANNOT optimize (opaque UDFs, non-deterministic expressions) saves entire pipelines.',
-    deepSections: [
-      {
-        title: '1. Phase 1 — Analysis (Unresolved → Analyzed Logical Plan)',
-        badge: 'Catalog Binding',
-        summary:
-          'When you write df.filter(F.col("amount") > 100), Spark initially has no idea whether "amount" exists or if it is an integer, string, or invalid typo.',
-        bullets: [
-          {
-            label: 'Unresolved Logical Plan',
-            detail:
-              'Every column reference is an UnresolvedAttribute("amount"), and table references are UnresolvedRelation. Errors are NOT thrown lazily during transformation chaining unless an attribute syntax fails.',
-          },
-          {
-            label: 'Analyzer + SessionCatalog',
-            detail:
-              'Iteratively resolves relations against Hive Metastore / Unity Catalog / Parquet schema, binds column data types, checks type coercion rules (e.g., Int compared to Double), and throws AnalysisException if a column is missing or ambiguous.',
-          },
-        ],
-      },
-      {
-        title: '2. Phase 2 — Logical Optimization (Rule-Based Tree Rewrites)',
-        badge: 'Fixed-Point Rules',
-        summary:
-          'Catalyst applies batches of deterministic Scala pattern-matching rules repeatedly until the tree reaches a fixed point (no more rules fire).',
-        bullets: [
-          {
-            label: 'Predicate Pushdown (PushDownPredicate)',
-            detail:
-              'Moves filter() nodes as close to the leaf FileScan as possible—even pushing filters BELOW Joins so only matching rows enter the expensive shuffle!',
-          },
-          {
-            label: 'Projection / Column Pruning (ColumnPruning)',
-            detail:
-              'Drops unused columns at the root scan so Parquet only reads the 3 columns your query needs out of 200.',
-          },
-          {
-            label: 'Constant Folding & Null Propagation',
-            detail:
-              'Evaluates expressions like 1000 * 60 * 60 once at compile time instead of per row. Eliminates dead branches (WHERE 1 = 0).',
-          },
-        ],
-        callout: {
-          type: 'warning',
-          title: 'What Breaks Catalyst Pushdown?',
-          body: 'Wrapping columns inside Python UDFs, non-deterministic functions (rand(), monotonically_increasing_id()), or casting a column inside a predicate (WHERE year(ts) = 2026 instead of ts >= "2026-01-01") can block pushdown to Parquet/partition metadata!',
-        },
-      },
-      {
-        title: '3. Phase 3 & 4 — Physical Planning, CBO & Janino CodeGen',
-        badge: 'Cost & Execution',
-        summary:
-          'Logical operators ("Join") don’t specify HOW to execute. Catalyst’s SparkStrategies convert one logical plan into multiple candidate Physical Plans.',
-        bullets: [
-          {
-            label: 'Strategy Selection & Cost-Based Optimizer (CBO)',
-            detail:
-              'Chooses between BroadcastHashJoinExec, SortMergeJoinExec, or ShuffledHashJoinExec using table size estimates (or exact column histograms if ANALYZE TABLE COMPUTE STATISTICS ran).',
-          },
-          {
-            label: 'EnsureRequirements Rule',
-            detail:
-              'Automatically injects Shuffle (Exchange) and Sort operators wherever a physical operator demands a specific partitioning or sort order (e.g., SortMergeJoin requires both children sorted by join key!).',
-          },
-        ],
-      },
-    ],
-    codeExample: {
-      title: 'Helping Catalyst Push Filters Through Joins & Scans',
-      subtitle: 'Inspecting why column transforms in predicates block pushdown',
-      badCode: {
-        label: 'Anti-Pattern: Predicate Blocks Parquet / Partition Pushdown',
-        code: `# Wrapping event_date in string substring/UDF prevents partition pruning
-# and forces Spark to scan every Parquet file in the lake!
-df_joined = orders.join(users, "user_id")
-result = df_joined.filter(F.substring(F.col("event_date"), 1, 7) == "2026-12")`,
-        whySlow:
-          'Parquet min/max footer stats and Hive partition pruning understand raw column bounds (event_date >= "2026-12-01"), not arbitrary expression outputs like substring().',
-      },
-      goodCode: {
-        label: 'Production Pattern: SARGable Range Predicate + Clean Column Lineage',
-        code: `df_joined = orders.join(users, "user_id")
-
-# Catalyst pushes this filter THROUGH the Join directly into FileScan!
-result = df_joined.filter(
-    (F.col("event_date") >= "2026-12-01") &
-    (F.col("event_date") <= "2026-12-31")
-)
-result.explain("extended")  # Verify Parsed -> Analyzed -> Optimized -> Physical`,
-        whyFast:
-          'Catalyst pushes the range predicate past the Join into orders FileScan, skips 11 months of partitions, and shuffles 90%+ fewer rows.',
-      },
-    },
-    physicalPlan: {
-      queryContext: 'df.explain("extended") showing pushed filters & pruned columns',
-      lines: [
-        {
-          indent: 0,
-          operator: '*(3) Project [user_id#1, total#8]',
-          annotation: 'ColumnPruning stripped 42 unused columns from both tables',
-          highlight: 'codegen',
-        },
-        {
-          indent: 1,
-          operator: '+- *(3) SortMergeJoin [user_id#1], [user_id#20], Inner',
-          annotation: 'Physical strategy selected after EnsureRequirements added Exchange+Sort',
-          highlight: 'normal',
-        },
-        {
-          indent: 2,
-          operator: ':- *(1) Sort [user_id#1 ASC NULLS FIRST]',
-          annotation: 'Sorts filtered orders inside Stage 1',
-          highlight: 'codegen',
-        },
-        {
-          indent: 3,
-          operator: '+- Exchange hashpartitioning(user_id#1, 200)',
-          annotation: 'Only rows passing the pushed filter cross the network!',
-          highlight: 'shuffle',
-        },
-        {
-          indent: 4,
-          operator: '+- FileScan parquet [user_id#1,total#8] PushedFilters: [GreaterThanOrEqual(event_date,2026-12-01)]',
-          annotation: 'Predicate pushed ALL THE WAY into Parquet row-group reader!',
-          highlight: 'scan',
-        },
-      ],
-    },
-    tuningKnobs: [
-      {
-        key: 'spark.sql.cbo.enabled',
-        defaultVal: 'false',
-        recommended: 'true (when metastore table stats are kept fresh)',
-        impact:
-          'Enables Cost-Based Optimizer to reorder multi-way joins and pick optimal join strategies using row counts and column NDV histograms.',
-      },
-      {
-        key: 'spark.sql.optimizer.maxIterations',
-        defaultVal: '100',
-        recommended: '100 (increase only for huge auto-generated SQL)',
-        impact:
-          'Max fixed-point iterations Catalyst runs per rule batch before stopping.',
-      },
-      {
-        key: 'spark.sql.codegen.wholeStage',
-        defaultVal: 'true',
-        recommended: 'true',
-        impact:
-          'Enables Phase 4 Whole-Stage Java CodeGen. Disabling drops performance 3x–10x.',
-      },
-    ],
-    quiz: [
-      {
-        id: 'q3-1',
-        scenario:
-          'You write `orders.join(users, "id").filter(F.col("country") == "JP")` where `country` comes from `users`. What does Catalyst do during Phase 2?',
-        options: [
-          'Executes the full join first, then filters for JP afterward as written',
-          'Pushes the country == "JP" filter BELOW the Join directly onto the users scan before shuffling',
-          'Broadcasts orders to all executors automatically',
-          'Converts the filter into a Python UDF',
-        ],
-        correctIndex: 1,
-        explanation:
-          'Catalyst’s PushDownPredicate rule identifies that `country` belongs exclusively to `users` and pushes the filter underneath the Join operator, reducing both shuffle volume and join work.',
-      },
-      {
-        id: 'q3-2',
-        scenario:
-          'Which expression prevents Catalyst from optimizing away dead computations or pushing predicates down to Parquet file statistics?',
-        options: [
-          'F.col("price") * F.lit(1.1)',
-          'F.col("created_at") >= F.lit("2026-01-01")',
-          'A standard @udf wrapping Python logic inside .filter()',
-          'F.coalesce(F.col("zip"), F.lit("00000"))',
-        ],
-        correctIndex: 2,
-        explanation:
-          'A standard Python @udf is an opaque black box (PythonUDF) to Catalyst: Catalyst cannot inspect its body for Constant Folding, Null Propagation, or Parquet PushedFilters.',
-      },
-    ],
-  },
-  {
-    id: 'tungsten-codegen',
-    number: 4,
-    trackId: 'engine-optimizer',
-    simulatorId: 'tungsten-codegen',
-    title: 'Tungsten Engine: Off-Heap UnsafeRow & Whole-Stage CodeGen',
-    shortTitle: 'Tungsten & CodeGen',
-    tagline:
-      'Why Spark bypassed JVM Objects and the Volcano Iterator model to hit C-like CPU cache and register speeds.',
-    difficulty: 'Staff / Production',
-    readMinutes: 17,
-    sparkVersions: 'Spark 2.0 – 4.0',
-    mentalModel:
-      'Project Tungsten fixes the two biggest bottlenecks in big-data JVM computing: (1) Java objects waste 2–5x RAM on headers and choke GC, so Tungsten stores rows as raw contiguous byte arrays (`UnsafeRow`); (2) Volcano iterators bounce through virtual `next()` calls per row, so Whole-Stage CodeGen fuses operators into a single tight Java `while` loop compiled on the fly via Janino.',
-    scaleImpact:
-      'Whole-Stage CodeGen + UnsafeRow speeds up CPU-bound scans, filters, projections, and hash joins by 5x–15x while eliminating 90% of Garbage Collection pauses.',
-    deepSections: [
-      {
-        title: '1. The JVM Object Tax vs Tungsten UnsafeRow Binary Layout',
-        badge: 'Memory Efficiency',
-        summary:
-          'A 4-byte UTF-8 string `"abc"` stored as a standard `java.lang.String` consumes ~48 bytes in JVM Heap (Object header, hash, coder, char[] header, padding) and creates millions of objects for GC to trace.',
-        bullets: [
-          {
-            label: 'Region 1: Null Bitset (8-byte words)',
-            detail:
-              '1 bit per column indicating NULL! Checking `isNullAt(col)` is a single bitwise CPU instruction instead of chasing pointer references.',
-          },
-          {
-            label: 'Region 2: Fixed-Width Region (8 bytes per column)',
-            detail:
-              'Every column occupies an exact 8-byte slot (64-bit word aligned). Primitives (Int, Long, Double) live directly inline. Variable-length types (String, Binary, Array) pack `(offset << 32) | length` into their 8-byte slot!',
-          },
-          {
-            label: 'Region 3: Variable-Length Data Region',
-            detail:
-              'Raw UTF-8 bytes or nested UnsafeRows appended contiguously at the tail. Result: zero Java objects allocated, zero GC overhead, and rows can be hashed or compared directly via raw memory bytes!',
-          },
-        ],
-        callout: {
-          type: 'performance',
-          title: 'Cache-Aware Radix Sorting',
-          body: 'When sorting rows for SortMergeJoin or Shuffle, Tungsten does NOT swap giant rows in RAM. It places an 8-byte `(recordPointer, 8-byte key prefix)` tuple per row into a tight cache-friendly array—sorting mostly inside CPU L1/L2 cache!',
-        },
-      },
-      {
-        title: '2. Volcano Iterator Model vs Whole-Stage Code Generation',
-        badge: 'CPU Execution',
-        summary:
-          'Classic SQL engines implement every physical operator (`Filter`, `Project`, `HashAggregate`) as an iterator with a `next()` virtual method.',
-        bullets: [
-          {
-            label: 'Why Volcano Wastes CPU Cycles',
-            detail:
-              'For 1 billion rows across 4 operators, the CPU executes 4 billion virtual function calls (`vtable` lookups), overflows instruction caches, and loads/stores intermediate tuples to RAM between operators.',
-          },
-          {
-            label: 'Whole-Stage CodeGen (Notice the `*(1)` in Physical Plans!)',
-            detail:
-              'Spark inspects adjacent codegen-capable operators (FileScan -> Filter -> Project -> HashAggregate) and dynamically generates raw Java source code using Janino compiler (`BufferedRowIterator`), fusing them into ONE tight `while` loop where fields stay in CPU registers!',
-          },
-        ],
-      },
-      {
-        title: '3. When Whole-Stage CodeGen Falls Back (And How to Spot It)',
-        badge: 'Plan Diagnostics',
-        summary:
-          'Not every operator supports Whole-Stage CodeGen, and overly huge expressions (>64KB JVM bytecode limit) automatically fall back.',
-        bullets: [
-          {
-            label: 'Spot the `*(id)` Prefix',
-            detail:
-              'In `df.explain()`, `*(1) Filter`, `*(1) Project` share stage ID `1`—they are compiled into ONE single Java function. Any operator WITHOUT an asterisk (like `Exchange` or `BatchEvalPython` or `ObjectHashAggregate`) breaks the fused codegen pipeline!',
-          },
-          {
-            label: '64 KB JVM Method Limit (Huge `CASE WHEN` Chains)',
-            detail:
-              'Deeply nested `when().when()...` with 500 branches can exceed the 64KB JVM method bytecode limit (`spark.sql.codegen.maxFields` / `hugeMethodLimit`), causing Spark to emit a warning and fall back to slow interpreted Volcano evaluation.',
-          },
-        ],
-      },
-    ],
-    codeExample: {
-      title: 'Keeping Operators Inside Fused Whole-Stage CodeGen',
-      subtitle: 'Watch how a single UDF or unsupported expression fractures the `*(id)` pipeline',
-      badCode: {
-        label: 'Anti-Pattern: Giant 200-column map/UDF breaks CodeGen',
-        code: `# Using RDD .map() or Python @udf destroys Tungsten UnsafeRow + CodeGen:
-# Every UnsafeRow must be unpacked into JVM objects -> Pickled -> Python -> packed back!
-rdd_res = df.rdd.map(lambda row: (row.id, row.val * 2)).toDF(["id", "doubled"])`,
-        whySlow:
-          'Converting DataFrame -> RDD forces full deserialization of Tungsten UnsafeRow binary bytes into slow Python/JVM objects, losing all Catalyst + CodeGen optimization.',
-      },
-      goodCode: {
-        label: 'Production Pattern: Native Expressions or Spark Higher-Order Functions',
-        code: `from pyspark.sql import functions as F
-
-# Native Catalyst array transform & arithmetic stay 100% inside UnsafeRow + *(1) CodeGen!
-res = df.select(
-    F.col("id"),
-    (F.col("val") * 2).alias("doubled"),
-    F.transform("tags", lambda t: F.upper(t)).alias("upper_tags")
-)
-res.explain()`,
-        whyFast:
-          'F.transform and arithmetic compile directly into Janino Java loops operating on raw UnsafeRow memory offsets without allocating JVM heap objects.',
-      },
-    },
-    physicalPlan: {
-      queryContext: 'Inspecting *(1) WholeStageCodegen boundaries',
-      lines: [
-        {
-          indent: 0,
-          operator: '*(1) Project [id#0L, (val#1L * 2) AS doubled#5L]',
-          annotation: 'Part of CodeGen ID *(1) — variables stay directly in CPU registers',
-          highlight: 'codegen',
-        },
-        {
-          indent: 1,
-          operator: '+- *(1) Filter (isnotnull(val#1L) AND (val#1L > 0))',
-          annotation: 'Fused inside the exact same Java while() loop as Project!',
-          highlight: 'codegen',
-        },
-        {
-          indent: 2,
-          operator: '+- *(1) ColumnarToRow',
-          annotation: 'Converts Parquet Vectorized ColumnarBatch into UnsafeRow bytes',
-          highlight: 'codegen',
-        },
-        {
-          indent: 3,
-          operator: '+- FileScan parquet [id#0L,val#1L]',
-          annotation: 'No asterisk: Parquet reader emits ColumnarBatch feeds to *(1)',
-          highlight: 'scan',
-        },
-      ],
-    },
-    tuningKnobs: [
-      {
-        key: 'spark.sql.codegen.wholeStage',
-        defaultVal: 'true',
-        recommended: 'true',
-        impact: 'Toggles Janino Whole-Stage CodeGen across physical operators.',
-      },
-      {
-        key: 'spark.sql.codegen.maxFields',
-        defaultVal: '100',
-        recommended: '100–200 (careful on wide tables)',
-        impact:
-          'If a schema has more fields than maxFields, WholeStageCodeGen disables itself for that node to avoid exceeding the JVM 64KB bytecode limit.',
-      },
-      {
-        key: 'spark.memory.offHeap.enabled',
-        defaultVal: 'false',
-        recommended: 'true (with offHeap.size tuned on memory-heavy workloads)',
-        impact:
-          'Allows Tungsten to allocate UnsafeRow execution/storage buffers outside JVM heap using sun.misc.Unsafe, drastically cutting GC pauses.',
-      },
-    ],
-    quiz: [
-      {
-        id: 'q4-1',
-        scenario:
-          'In `df.explain()`, you see `*(1) HashAggregate`, `*(1) Project`, `*(1) Filter`. What does the shared `*(1)` prefix mean?',
-        options: [
-          'They run on 1 single core on Executor 1',
-          'All three operators were compiled into a single fused Java loop via Janino Whole-Stage CodeGen',
-          'Spark is running with 1 partition',
-          'Adaptive Query Execution merged 1 shuffle',
-        ],
-        correctIndex: 1,
-        explanation:
-          'The `*(N)` prefix marks operators belonging to WholeStageCodegen stage N, meaning Spark generated and compiled unified Java bytecode without Volcano virtual `next()` call overhead between them.',
-      },
-      {
-        id: 'q4-2',
-        scenario:
-          'How does Tungsten’s `UnsafeRow` store a String column so row scanning avoids chasing Java heap pointers?',
-        options: [
-          'As a compressed JSON string per row',
-          'Fixed 8-byte slot holding (offset << 32 | length) pointing into a contiguous variable-length tail region in the same byte buffer',
-          'As a Java HashMap inside Executor Storage memory',
-          'Strings are always stored on local NVMe disk outside UnsafeRow',
-        ],
-        correctIndex: 1,
-        explanation:
-          'UnsafeRow packs all fixed-width values and `(offset, length)` descriptors in contiguous 8-byte words right after the null bitset, with UTF-8 string bytes appended immediately afterward in one flat memory block.',
-      },
-    ],
-  },
-  {
-    id: 'shuffle-mechanics',
+    id: 'spark-connect',
     number: 5,
-    trackId: 'shuffles-partitioning',
-    simulatorId: 'shuffle-mechanics',
-    title: 'Narrow vs Wide Transforms & Sort-Based Shuffle Internals',
-    shortTitle: 'Shuffle Internals',
+    trackId: 'core-architecture',
+    simulatorId: 'spark-connect',
+    title: 'Spark Connect (Spark 3.4/4.0 gRPC), Dynamic Allocation & Spot Nodes',
+    shortTitle: 'Spark Connect & Scaling',
     tagline:
-      'Every byte traced from Mapper sort buffer to local SSD `.data`/`.index` files across Netty sockets to Reducer fetch.',
-    difficulty: 'Intermediate Internals',
-    readMinutes: 16,
-    sparkVersions: 'Spark 2.x – 4.0',
+      'Decoupling the thin Python client from the remote Driver via Protobuf over gRPC—plus elastic autoscaling and shuffle decommissioning.',
+    difficulty: 'Deep Internals',
+    experienceBand: 'Level 1 → Year 40',
+    readMinutes: 15,
+    sparkVersions: 'Spark 3.4 – 4.0',
+    zeroAnalogy:
+      'Classic Py4J requires sitting inside the factory floor control room with a heavy JVM installed on your laptop. Spark Connect turns Spark into a remote cloud web API: your ultra-thin laptop (with zero Java!) sends a tiny JSON/Protobuf recipe over HTTP/2 gRPC to the cluster, which builds and runs it remotely!',
     mentalModel:
-      'A Shuffle is an all-to-all disk-and-network barrier. Map tasks do NOT stream records straight to reducers over TCP; instead, Spark’s SortShuffleManager sorts/groups outgoing records by target partition ID into a single sorted `.data` file + `.index` offset file on the Mapper’s local disk, which Reducers later pull over Netty.',
+      'Spark Connect splits the Python client completely from the JVM Driver using unresolved `Relation` Protobuf plans over gRPC (`sc://<host>:15002`). Meanwhile, Dynamic Allocation + Executor Decommissioning let clusters scale smoothly from 2 to 500 nodes—even on preemptible Spot VMs!',
     scaleImpact:
-      'Shuffles are the #1 bottleneck in production Spark jobs (Disk I/O + Serialization + Network + GC). Eliminating one unnecessary shuffle or enabling map-side aggregation often cuts runtime by 60%+.',
+      'Unlocks lightweight serverless clients (IDEs, microservices, notebooks with 50 MB RAM, Spark 4.0 `pyspark-client` with zero JVM!) while cutting cloud cluster cost 50%–75% via Dynamic Allocation & Spot decommissioning.',
     deepSections: [
       {
-        title: '1. Why Sort-Based Shuffle Replaced Hash-Based Shuffle',
-        badge: 'SortShuffleManager',
+        title: 'Level 0 (From Scratch): Why Classic PySpark Needed Java on Your Laptop',
+        level: 'zero',
+        badge: 'Client Revolution',
         summary:
-          'Early Spark created `M × R` separate files (10,000 mappers × 2,000 reducers = 20 MILLION files!), exhausting OS file descriptors and destroying random disk I/O.',
+          'Before Spark 3.4, running `pip install pyspark` installed a 350 MB Java package and forced your local IDE to share memory/versions with the Driver JVM.',
         bullets: [
           {
-            label: 'One `.data` + One `.index` File Per Map Task',
+            label: 'Classic Py4J Coupling',
             detail:
-              'Each Map task buffers outgoing records in `PartitionedAppendOnlyMap` / `PartitionedPairBuffer`, sorts by `(targetPartitionId, key)`, and writes ONE contiguous `.data` file ordered by target reducer partition—plus a tiny `.index` file mapping `partitionId -> byteOffset`.',
+              'Your Python code couldn’t easily upgrade Python libraries independently, debug remotely from VS Code smoothly, or embed Spark in small Docker web APIs without shipping a full JVM.',
           },
           {
-            label: 'BypassMergeSortShuffleWriter Fast Path',
+            label: 'Spark Connect Thin Client (`pyspark-connect`)',
             detail:
-              'When there is no map-side combine AND target partitions <= `spark.shuffle.sort.bypassMergeThreshold` (default 200), Spark skips sorting, writes temp partition files, and concatenates them into `.data` + `.index`.',
+              'Pure lightweight Python (~10 MB, zero JVM needed on client!). Connects cleanly from your laptop, Airflow pod, or FastAPI backend via `SparkSession.builder.remote("sc://cluster:15002")`.',
           },
         ],
       },
       {
-        title: '2. Map-Side Partial Aggregation vs `groupByKey` Disaster',
-        badge: 'Network Reduction',
+        title: 'Level 1 (Practitioner): Dynamic Allocation (`minExecutors` ↔ `maxExecutors`)',
+        level: 'practitioner',
+        badge: 'Elastic Cloud Cost',
         summary:
-          'Think about `groupBy().sum()` vs `collect_list()` or RDD `groupByKey()`.',
+          'Keeping 100 Executors idling while a notebook user thinks wastes thousands of dollars. Dynamic Allocation scales Executors up when tasks queue and shrinks them down when idle.',
         bullets: [
           {
-            label: 'Algebraic Aggregations (`sum`, `count`, `min`, `max`, `avg`)',
+            label: 'Scale-Up Policy',
             detail:
-              'Spark inserts a `partial_sum` HashAggregate BEFORE `Exchange`! If 100 million rows have 50,000 distinct keys per mapper, only 50,000 partial sums hit the network instead of 100 million raw rows.',
+              'If tasks stay queued in `pending` for `spark.dynamicAllocation.schedulerBacklogTimeout` (1s), Spark requests executors exponentially (1 → 2 → 4 → 8 ... up to `maxExecutors`).',
           },
           {
-            label: 'Non-Combinable Aggregations (`collect_list`, `countDistinct` without approx)',
+            label: 'Scale-Down Trap Without Shuffle Tracking',
             detail:
-              'Cannot compress rows before the shuffle (or force expensive `Expand` explosions), forcing raw tuples onto disk and network.',
+              'Executors holding completed Shuffle files or `.cache()` blocks MUST NOT be killed blindly! Enable `spark.dynamicAllocation.shuffleTracking.enabled=true` (K8s) or External Shuffle Service (YARN) so Spark protects active shuffle hosts.',
+          },
+        ],
+      },
+      {
+        title: 'Level 2 (Internals): Unresolved Protobuf Plans Over gRPC HTTP/2',
+        level: 'internals',
+        badge: 'Spark 4.0 Protocol',
+        summary:
+          'Instead of calling JVM methods row-by-row over Py4J sockets, Spark Connect builds a language-agnostic **Protobuf `Plan` tree** locally.',
+        bullets: [
+          {
+            label: 'Zero Local JVM State',
+            detail:
+              'Every `.filter()` or `.join()` only appends a Protobuf `Relation` message in Python RAM. When `.collect()` or `.write()` runs, one gRPC `ExecutePlan` request streams the binary Protobuf plan to the Spark Connect Server inside the remote Driver.',
+          },
+          {
+            label: 'Arrow Streaming Back to Client',
+            detail:
+              'When `.toPandas()` or `.show()` returns rows to your thin client, the Spark Connect server streams Apache Arrow batches back over gRPC—dramatically faster than legacy Py4J socket pickling!',
+          },
+        ],
+      },
+      {
+        title: 'Level 3 (Principal / 40-Yr Systems): Spot Decommissioning & Push-Based Shuffle',
+        level: 'principal',
+        badge: 'Cloud-Native Resilience',
+        summary:
+          'Cloud Spot/Preemptible VMs give 120-second eviction notices (`SIGTERM`). Modern Spark turns potential Stage retries into zero-loss graceful migrations!',
+        bullets: [
+          {
+            label: 'Graceful Executor Decommissioning (`spark.decommission.enabled=true`)',
+            detail:
+              'When Kubernetes/YARN signals impending Spot eviction, Spark stops scheduling new tasks onto that Executor AND copies its cached blocks + local `.data`/`.index` shuffle files (`spark.storage.decommission.shuffleBlocks.enabled=true`) to surviving peer Executors or S3 fallback before termination!',
+          },
+          {
+            label: 'Push-Based Shuffle (`spark.shuffle.push.enabled=true`)',
+            detail:
+              'Instead of leaving shuffle files stranded on volatile mappers, mappers proactively push and merge reducer blocks onto remote External Shuffle Services during Stage 0—converting random small network reads into sequential large block reads!',
           },
         ],
         callout: {
-          type: 'warning',
-          title: 'The Default 200 Partitions Trap',
-          body: '`spark.sql.shuffle.partitions` defaults to 200! On a 50 MB dataset, 200 tasks spend more time scheduling overhead and writing tiny 250 KB files than computing. On a 5 TB dataset, 200 partitions = 25 GB PER PARTITION, causing instant Disk Spill & OOM!',
+          type: 'invariant',
+          title: 'Spark Connect API Compatibility Boundary',
+          body: 'Because Spark Connect clients have NO access to JVM `SparkContext` (`sc`) or low-level `df.rdd`, legacy `.rdd` code and `spark.sparkContext.*` calls throw UnsupportedOperationException in Spark Connect—use DataFrames, Spark SQL, `@pandas_udf`, and Spark 3.5+ Python UDTFs instead!',
         },
-      },
-      {
-        title: '3. Shuffle Read, Fetch Limits & External Shuffle Service',
-        badge: 'Reducer Side',
-        summary:
-          'Reducers don’t pull everything blindly—they fetch bounded blocks over Netty to avoid OOM.',
-        bullets: [
-          {
-            label: 'Bounded Concurrent Fetches (`spark.reducer.maxSizeInFlight = 48m`)',
-            detail:
-              'Reducers throttle in-flight shuffle block requests (48 MB default) and max blocks per address to prevent blowing up Executor heap during large all-to-all fetches.',
-          },
-          {
-            label: 'External Shuffle Service (ESS) / Push-Based Shuffle',
-            detail:
-              'With Dynamic Allocation, Executors may scale down while idle. ESS (a node-level daemon) serves `.data` files even after the Mapper Executor terminates, preserving completed Stage outputs!',
-          },
-        ],
       },
     ],
     codeExample: {
-      title: 'Tuning Shuffle Partitions & Eliminating Redundant Exchanges',
-      subtitle: 'Sizing partition targets (~128 MB per partition) and leveraging partial aggregation',
+      title: 'Spark Connect Remote Session + Elastic K8s Spot Configuration',
+      subtitle: 'Zero-JVM client connection + graceful shuffle migration on preemptible nodes',
       badCode: {
-        label: 'Anti-Pattern: Fixed 200 partitions on 2 TB data + distinct count bloat',
-        code: `# 2 TB / 200 partitions = 10 GB per task -> Heavy disk spill & OOM!
-# countDistinct creates an Expand operator multiplying rows before shuffle
-df.groupBy("tenant_id").agg(
-    F.countDistinct("session_id"),
-    F.collect_list("raw_payload")  # Unbounded list per key!
-)`,
+        label: 'Anti-Pattern: Hardcoded Static Executors + Legacy `.rdd` in Connect',
+        code: `# 1) Static 80 executors sit 100% billed while user inspects small samples
+# 2) Fails under Spark Connect because sc/rdd requires local JVM coupling!
+spark = SparkSession.builder.master("local[*]").getOrCreate()
+spark.sparkContext.setLogLevel("INFO")  # Unavailable on Spark Connect!`,
         whySlow:
-          'Each partition tries to absorb ~10 GB in memory, `collect_list` cannot be combined map-side, and `countDistinct` explodes data volume prior to Exchange.',
+          'Burns idle cluster compute when dynamic scaling is disabled and breaks decoupled Spark Connect execution.',
       },
       goodCode: {
-        label: 'Production Pattern: Right-Sized Shuffle Partitions + Approx / Map-Side Combine',
-        code: `# Target ~128 MB - 200 MB per shuffle partition (2 TB -> ~10,000 - 16,000 partitions)
-# Or enable AQE to coalesce small partitions down dynamically!
-spark.conf.set("spark.sql.shuffle.partitions", "2000")
-spark.conf.set("spark.sql.adaptive.enabled", "true")
+        label: 'Production Pattern: Spark Connect Client + Decommission-Safe Dynamic Scaling',
+        code: `from pyspark.sql import SparkSession, functions as F
 
-df.groupBy("tenant_id").agg(
-    F.approx_count_distinct("session_id", rsd=0.02).alias("approx_sessions"),
-    F.sum("bytes").alias("total_bytes")
-)`,
+# Thin client connecting via gRPC (zero JVM required on client!)
+spark = (
+    SparkSession.builder
+    .remote("sc://spark-connect.internal:15002")
+    .config("spark.dynamicAllocation.enabled", "true")
+    .config("spark.dynamicAllocation.shuffleTracking.enabled", "true")
+    .config("spark.decommission.enabled", "true")
+    .config("spark.storage.decommission.shuffleBlocks.enabled", "true")
+    .getOrCreate()
+)
+
+# Parameterized SQL + Arrow-streamed result over gRPC:
+df = spark.sql("SELECT region, SUM(revenue) AS rev FROM lake.sales GROUP BY region")
+df.show()`,
         whyFast:
-          'HyperLogLog (`approx_count_distinct`) and `sum` execute partial map-side aggregation inside Stage 0, shrinking network shuffle bytes by 10x–100x.',
+          'Thin gRPC client decouples Python version/dependencies from cluster, scales workers elastically, and migrates shuffle blocks before Spot node eviction.',
       },
     },
     physicalPlan: {
-      queryContext: 'Two-stage HashAggregate with map-side partial combine across Exchange',
+      queryContext: 'Spark Connect Server translates Protobuf Plan -> Catalyst -> Standard Physical Plan',
       lines: [
         {
           indent: 0,
-          operator: '*(2) HashAggregate(keys=[tenant_id#1], functions=[finalmerge_sum(merge sum#18L)])',
-          annotation: 'Stage 1 Reducer: merges partial states from all mappers',
-          highlight: 'codegen',
+          operator: 'ExecutePlanResponse (ArrowBatch gRPC Stream)',
+          annotation: 'Streams columnar Arrow results back over HTTP/2 to thin Python client',
+          highlight: 'broadcast',
         },
         {
           indent: 1,
-          operator: '+- Exchange hashpartitioning(tenant_id#1, 2000)',
-          annotation: 'SortShuffleWriter writes 1 .data + 1 .index file per mapper; Netty serves slices',
-          highlight: 'shuffle',
+          operator: '+- *(2) HashAggregate(keys=[region#1], functions=[sum(revenue#2)])',
+          annotation: 'Executed identically inside Driver + Executor cluster JVMs',
+          highlight: 'codegen',
         },
         {
           indent: 2,
-          operator: '+- *(1) HashAggregate(keys=[tenant_id#1], functions=[partial_sum(bytes#2L)])',
-          annotation: 'Stage 0 Map-Side Combine: compresses millions of rows before writing shuffle disk',
-          highlight: 'codegen',
+          operator: '+- Exchange hashpartitioning(region#1, 200)',
+          annotation: 'Shuffle blocks protected by shuffleTracking + graceful decommission',
+          highlight: 'shuffle',
         },
       ],
     },
     tuningKnobs: [
       {
-        key: 'spark.sql.shuffle.partitions',
-        defaultVal: '200',
-        recommended: 'ceil(shuffle_input_MB / 128) (with AQE enabled)',
-        impact:
-          'Defines reducer partition count for every SQL shuffle. Aim for 100–200 MB per partition.',
+        key: 'spark.dynamicAllocation.enabled',
+        defaultVal: 'false',
+        recommended: 'true (on shared/multi-step interactive & batch clusters)',
+        impact: 'Automatically scales executors between minExecutors and maxExecutors based on task queue.',
       },
       {
-        key: 'spark.shuffle.file.buffer',
-        defaultVal: '32k',
-        recommended: '1m (on SSD/NVMe clusters with high RAM)',
+        key: 'spark.dynamicAllocation.shuffleTracking.enabled',
+        defaultVal: 'true (Spark 3+)',
+        recommended: 'true (when no External Shuffle Service exists, e.g. Kubernetes)',
         impact:
-          'In-memory buffer per shuffle output stream before flushing to local disk; larger buffer cuts random disk syscalls.',
+          'Tracks active shuffle map partitions so Spark never scales down an executor still holding needed shuffle files.',
       },
       {
-        key: 'spark.reducer.maxSizeInFlight',
-        defaultVal: '48m',
-        recommended: '96m (if network is fast & RAM plenty)',
+        key: 'spark.decommission.enabled',
+        defaultVal: 'false',
+        recommended: 'true (essential on AWS Spot / GCP Preemptible / Azure Spot)',
         impact:
-          'Controls how much shuffle map data a single reducer task pulls simultaneously in flight.',
+          'Migrates shuffle and cached blocks off dying Spot nodes before termination, preventing Stage recomputation.',
       },
     ],
     quiz: [
       {
-        id: 'q5-1',
+        id: 'q05-1',
         scenario:
-          'A job with 500 map tasks and 200 shuffle partitions finishes Stage 0 using SortShuffleManager. How many shuffle `.data` files exist across the cluster at the end of Stage 0?',
+          'You migrate a PySpark microservice to Spark Connect (`sc://...`) and immediately hit an error calling `df.rdd.map(...)`. Why?',
         options: [
-          '100,000 files (500 x 200)',
-          '500 .data files (+ 500 .index files)',
-          '200 .data files (one per reducer)',
-          '1 giant consolidated file on the Driver',
+          'gRPC blocks Python lambdas',
+          'Spark Connect decouples the client from the JVM using unresolved Protobuf DataFrame Plans and intentionally excludes legacy JVM-coupled `SparkContext` / `RDD` APIs',
+          'Spark 4.0 deleted all transformations',
+          'You must enable AQE first',
         ],
         correctIndex: 1,
         explanation:
-          'SortShuffleManager consolidates all 200 reducer slices per map task into ONE `.data` file and ONE `.index` offset file—so 500 map tasks create exactly 500 `.data` and 500 `.index` files.',
+          'Spark Connect strictly runs over the DataFrame/SQL Protobuf protocol; low-level `sc` and `.rdd` APIs depend on tight JVM object serialization and are unsupported.',
       },
       {
-        id: 'q5-2',
+        id: 'q05-2',
         scenario:
-          'Why is `df.groupBy("k").sum("v")` dramatically faster over the network than `df.groupBy("k").agg(F.collect_list("v"))` on 10 billion rows with 100,000 keys?',
+          'You enable `spark.dynamicAllocation.enabled=true` on Kubernetes (no External Shuffle Service) and accidentally set `shuffleTracking.enabled=false`. What breaks during idle periods?',
         options: [
-          'collect_list disables WholeStageCodeGen everywhere in the cluster',
-          'sum() runs partial_sum on each mapper before the shuffle, shrinking 10B rows down to <= 100K tuples per mapper, whereas collect_list must shuffle every raw value',
-          'sum() uses BroadcastHashJoin internally',
-          'collect_list forces 1 single partition',
+          'Executors never scale up',
+          'Executors holding completed Stage 0 shuffle files get killed while idle, triggering FetchFailedException and Stage 0 recomputation!',
+          'Py4J refuses connections',
+          'Parquet compression stops working',
         ],
         correctIndex: 1,
         explanation:
-          'Because addition is associative and commutative, Catalyst executes `partial_sum` inside Stage 0 before Exchange, sending only aggregated partial sums across the network.',
+          'Without an External Shuffle Service or `shuffleTracking`, Spark may scale down an Executor that still holds local `.data`/`.index` files required by downstream stages.',
       },
     ],
   },

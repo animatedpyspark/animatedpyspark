@@ -1,132 +1,76 @@
-import React from 'react';
-import { SimulatorControls } from '../SimulatorControls';
-import { useStepAnimation } from '../../hooks/useStepAnimation';
-import { Zap } from 'lucide-react';
-
-const STEPS = [
-  {
-    title: '1. Data Begins in Executor Tungsten UnsafeRow / ColumnarBatch',
-    narrative:
-      'All three tiers start inside the Executor JVM. Native SQL never leaves Tungsten; Arrow packs 10,000-row columnar blocks; Pickle unpacks row-by-row.',
-  },
-  {
-    title: '2. Crossing the JVM <-> Python Boundary',
-    narrative:
-      'Standard @udf serializes ONE row at a time via Pickle over Unix sockets. @pandas_udf ships a contiguous Apache Arrow buffer with zero-copy C mapping!',
-  },
-  {
-    title: '3. Compute Execution Inside Worker',
-    narrative:
-      'Native SQL runs compiled Janino registers. Pandas UDF runs vectorized NumPy/C SIMD over 10,000 items at once. Standard @udf runs slow Python bytecode per row.',
-  },
-  {
-    title: '4. Benchmark Throughput Result (10M Rows)',
-    narrative:
-      'Native Catalyst finishes in ~0.8s, Arrow @pandas_udf finishes in ~2.6s, while legacy Pickle @udf takes ~68s (85x slower)!',
-  },
-];
+import React, { useRef } from 'react';
+import { ParticleCanvas, drawRoundedBox } from './ParticleCanvas';
 
 export const ArrowUdfSim: React.FC = () => {
-  const anim = useStepAnimation(STEPS.length, 1800);
+  const dotsRef = useRef<{ x: number; tier: 0 | 1 | 2; speed: number }[]>([]);
+  if (dotsRef.current.length === 0) {
+    for (let i = 0; i < 36; i++) {
+      const tier = (i % 3) as 0 | 1 | 2;
+      dotsRef.current.push({
+        x: Math.random(),
+        tier,
+        speed: tier === 0 ? 0.36 : tier === 1 ? 0.24 : 0.065,
+      });
+    }
+  }
 
-  const nativePct = [25, 65, 100, 100][anim.step];
-  const arrowPct = [15, 45, 82, 100][anim.step];
-  const picklePct = [5, 11, 19, 28][anim.step];
+  const draw = ({
+    ctx,
+    width,
+    height,
+    dtSec,
+  }: {
+    ctx: CanvasRenderingContext2D;
+    width: number;
+    height: number;
+    dtSec: number;
+  }) => {
+    const ys = [0.22, 0.52, 0.82].map((p) => p * height);
+    const labels = [
+      { title: '1. Native Catalyst SQL (0.8s)', sub: '100% JVM Tungsten — zero Python IPC', color: '#10b981' },
+      { title: '2. Arrow @pandas_udf (2.6s)', sub: '10,000-row Zero-Copy Columnar Batches + C/NumPy', color: '#06b6d4' },
+      { title: '3. Standard @udf Pickle (68s)', sub: '1 row per socket Pickle round-trip (85x slower!)', color: '#f43f5e' },
+    ];
 
-  return (
-    <div className="space-y-4">
-      <SimulatorControls
-        isPlaying={anim.isPlaying}
-        onTogglePlay={anim.togglePlay}
-        onStepBack={anim.stepBack}
-        onStepForward={anim.stepForward}
-        onReset={anim.reset}
-        step={anim.step}
-        totalSteps={STEPS.length}
-        stepTitle={STEPS[anim.step].title}
-        stepNarrative={STEPS[anim.step].narrative}
-        speed={anim.speed}
-        onCycleSpeed={anim.cycleSpeed}
-      />
+    ys.forEach((y, i) => {
+      drawRoundedBox(ctx, 16, y - 24, width - 32, 48, 8, '#0f172a', labels[i].color);
+      ctx.fillStyle = labels[i].color;
+      ctx.font = 'bold 10.5px JetBrains Mono, monospace';
+      ctx.fillText(labels[i].title, 26, y - 6);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '9.5px JetBrains Mono, monospace';
+      ctx.fillText(labels[i].sub, 26, y + 12);
+    });
 
-      <div className="sim-grid-bg rounded-xl border border-[var(--border-subtle)] bg-[#080d18] p-4 sm:p-5 text-slate-100 space-y-3.5">
-        {/* Tier 1: Native Catalyst */}
-        <div className="rounded-xl border border-emerald-500/45 bg-emerald-950/15 p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
-            <span className="flex items-center gap-1.5 font-bold text-emerald-300">
-              <Zap className="h-3.5 w-3.5 text-amber-400" />
-              Tier 1: Native Catalyst SQL (F.col * ...)
-            </span>
-            <span className="text-[11px] text-emerald-200">
-              0 Python Workers · 100% Tungsten CodeGen (~0.8s)
-            </span>
-          </div>
-          <div className="mt-2 h-3 overflow-hidden rounded-full bg-slate-900">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-500"
-              style={{ width: `${nativePct}%` }}
-            />
-          </div>
-        </div>
+    // Python Boundary Marker at x = 0.52 for Tier 1 and Tier 2
+    ctx.beginPath();
+    ctx.moveTo(width * 0.52, height * 0.36);
+    ctx.lineTo(width * 0.52, height * 0.94);
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '9px JetBrains Mono, monospace';
+    ctx.fillText('JVM <-> Python Boundary', width * 0.52 - 58, height * 0.34);
 
-        {/* Tier 2: Arrow Pandas UDF */}
-        <div className="rounded-xl border border-cyan-500/45 bg-cyan-950/15 p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
-            <span className="font-bold text-cyan-300">
-              Tier 2: Arrow @pandas_udf (ArrowEvalPython)
-            </span>
-            <span className="text-[11px] text-cyan-200">
-              10,000-row Columnar Batch IPC + C/NumPy SIMD (~2.6s)
-            </span>
-          </div>
+    for (const d of dotsRef.current) {
+      d.x += d.speed * dtSec;
+      if (d.x > 0.96) d.x = 0.04;
 
-          <div className="mt-2 flex items-center gap-2 font-mono text-[10px]">
-            <span className="rounded bg-slate-900 px-2 py-1 text-slate-300">JVM ColumnarBatch</span>
-            <span className="text-cyan-400">
-              {anim.step >= 1 ? '══[Arrow 10K Block]══▶' : '──▶'}
-            </span>
-            <span className="rounded bg-cyan-500/20 px-2 py-1 text-cyan-200">
-              pd.Series (Zero-Copy)
-            </span>
-          </div>
+      const py = ys[d.tier] + 10;
+      if (d.tier === 1) {
+        // Draw Arrow unified block of 3 mini columnar cells!
+        drawRoundedBox(ctx, d.x * width - 10, py - 5, 20, 10, 3, '#22d3ee');
+      } else {
+        ctx.beginPath();
+        ctx.arc(d.x * width, py, 3.6, 0, Math.PI * 2);
+        ctx.fillStyle = d.tier === 0 ? '#34d399' : '#fb7185';
+        ctx.fill();
+      }
+    }
+  };
 
-          <div className="mt-2.5 h-3 overflow-hidden rounded-full bg-slate-900">
-            <div
-              className="h-full rounded-full bg-cyan-400 transition-all duration-500"
-              style={{ width: `${arrowPct}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Tier 3: Standard Pickle UDF */}
-        <div className="rounded-xl border border-rose-500/45 bg-rose-950/15 p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
-            <span className="font-bold text-rose-300">
-              Tier 3: Standard Python @udf (BatchEvalPython)
-            </span>
-            <span className="text-[11px] text-rose-200">
-              Row-by-Row Pickle Socket Serialization (~68s — 85x slower!)
-            </span>
-          </div>
-
-          <div className="mt-2 flex items-center gap-2 font-mono text-[10px]">
-            <span className="rounded bg-slate-900 px-2 py-1 text-slate-300">UnsafeRow → Java</span>
-            <span className="text-rose-400">
-              {anim.step >= 1 ? '·[row1]·[row2]·[row3]·▶' : '──▶'}
-            </span>
-            <span className="rounded bg-rose-500/20 px-2 py-1 text-rose-200">
-              Unpickle 1 Row/Call
-            </span>
-          </div>
-
-          <div className="mt-2.5 h-3 overflow-hidden rounded-full bg-slate-900">
-            <div
-              className="h-full rounded-full bg-rose-500 transition-all duration-500"
-              style={{ width: `${picklePct}%` }}
-            />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  return <ParticleCanvas height={235} onFrame={draw} />;
 };

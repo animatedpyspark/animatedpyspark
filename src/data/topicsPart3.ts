@@ -2,74 +2,1151 @@ import { Topic } from '../types/curriculum';
 
 export const TOPICS_PART_3: Topic[] = [
   {
-    id: 'arrow-udf',
+    id: 'join-strategies',
     number: 11,
-    trackId: 'memory-io-streaming',
-    simulatorId: 'arrow-udf',
-    title: 'PySpark UDFs vs Pandas UDFs (Apache Arrow Vectorized IPC)',
-    shortTitle: 'UDFs & Arrow Vectorization',
+    trackId: 'shuffles-joins',
+    simulatorId: 'join-strategies',
+    title: 'Join Strategies: Broadcast Hash, Sort-Merge, Shuffle Hash & BNLJ',
+    shortTitle: 'Join Strategies',
     tagline:
-      'The Pickle row-serialization tax vs Apache Arrow zero-copy columnar batches vs pure Catalyst JVM execution.',
-    difficulty: 'Intermediate Internals',
+      'How Spark chooses between zero-shuffle Broadcast Hash, memory-heavy Shuffle Hash, scalable Sort-Merge, and catastrophic Nested Loop.',
+    difficulty: 'Deep Internals',
+    experienceBand: 'Level 0 → Year 40',
+    readMinutes: 17,
+    sparkVersions: 'Spark 2.x – 4.0',
+    zeroAnalogy:
+      'To match 10 million order slips with a tiny 50-country tax chart (Broadcast Join), you just photocopy the tiny chart and hand a copy to every worker—nobody moves the 10M slips! If both lists are giant phone books (Sort-Merge Join), workers first route matching starting letters to the same desk, sort each stack, and zip-compare them.',
+    mentalModel:
+      'Every Spark join trades off Network Shuffle vs Memory Hash Table vs External Sort. BroadcastHashJoin eliminates shuffling the giant fact table completely; SortMergeJoin scales reliably to multi-terabyte joins; BroadcastNestedLoopJoin is an O(N × M) trap for non-equi joins.',
+    scaleImpact:
+      'Flipping a join from SortMergeJoin to BroadcastHashJoin (or escaping accidental BroadcastNestedLoopJoin) changes runtime from 45 minutes to 25 seconds—or prevents Driver OOM.',
+    deepSections: [
+      {
+        title: 'Level 0 (From Scratch): Joining Big Tables vs Lookup Tables (`F.broadcast`)',
+        level: 'zero',
+        badge: 'Beginner Core',
+        summary:
+          'Joins combine two tables by matching key columns (`orders.user_id == users.id`).',
+        bullets: [
+          {
+            label: 'Small Lookup Table (< 10 MB default)',
+            detail:
+              'If one side is small (countries, product catalog, currency rates), wrap it in `F.broadcast(small_df)` (or let Spark auto-broadcast it) so the huge table never shuffles!',
+          },
+          {
+            label: 'Two Huge Tables',
+            detail:
+              'When both tables are tens or hundreds of gigabytes, Spark shuffles matching keys to the same executors and uses Sort-Merge Join automatically.',
+          },
+        ],
+      },
+      {
+        title: 'Level 1 (Practitioner): Join Hints & Avoiding Accidental `BNLJ` Explosions',
+        level: 'practitioner',
+        badge: 'Production Habits',
+        summary:
+          'Equality joins (`=`) are fast; inequality (`<`, `!=`, `BETWEEN`) or `OR` conditions across tables disable hash/sort-merge strategies!',
+        bullets: [
+          {
+            label: 'Prune Columns BEFORE `F.broadcast()`',
+            detail:
+              'Call `F.broadcast(dim.select("id", "tier"))` rather than broadcasting 80 unused columns—reducing Driver & Executor RAM 10x.',
+          },
+          {
+            label: 'Spot `BroadcastNestedLoopJoin` in `df.explain()`',
+            detail:
+              'If you see `BroadcastNestedLoopJoin` on a big table, refactor `OR` conditions into two equi-joins or bucket time ranges!',
+          },
+        ],
+      },
+      {
+        title: 'Level 2 (Internals): BHJ (`TorrentBroadcast`) vs SMJ (`Sort` + Zip) vs SHJ',
+        level: 'internals',
+        badge: 'Physical Operators',
+        summary:
+          'How Catalyst `JoinSelection` chooses physical operators in Spark.',
+        bullets: [
+          {
+            label: 'BroadcastHashJoinExec (BHJ)',
+            detail:
+              '1) Executors send small table to Driver (`collect`). 2) Driver builds compact `HashedRelation` and chunks it via P2P `TorrentBroadcast`. 3) Big table probes O(1) locally with ZERO big-table shuffle!',
+          },
+          {
+            label: 'SortMergeJoinExec (SMJ)',
+            detail:
+              '1) Both tables `Exchange hashpartitioning(key, N)`. 2) Both partitions run Tungsten radix sort (`SortExec`, spilling cleanly to SSD!). 3) Two sorted cursors walk in lockstep—only buffering duplicate rows of the *current* key!',
+          },
+          {
+            label: 'ShuffledHashJoinExec (SHJ)',
+            detail:
+              'Shuffles both sides, skips O(N log N) sorting, builds a local `BytesToBytesMap` hash table on the smaller partition—faster than SMJ ONLY if the smaller partition fits safely in Execution RAM!',
+          },
+        ],
+      },
+      {
+        title: 'Level 3 (Principal / 40-Yr Systems): Outer-Join Build-Side Constraints & Range Bucketing',
+        level: 'principal',
+        badge: 'Algorithmic Edge Cases',
+        summary:
+          'Even seasoned engineers get surprised by Outer-Join broadcast restrictions and Driver memory inflation.',
+        bullets: [
+          {
+            label: 'Parquet Inflation Factor (`150 MB Disk -> 2.5 GB Driver RAM`)',
+            detail:
+              'Snappy/Zstd + Dictionary encoding compresses strings 10x on disk. Expanding 150 MB of Parquet into JVM `HashedRelation` inside Driver heap can blow a 4 GB Driver with `OutOfMemoryError`!',
+          },
+          {
+            label: 'Outer-Join Build-Side Rule',
+            detail:
+              'In `LeftOuter` join (`big.join(small, "id", "left")`), Spark streams the preserved left side and builds the hash table on the right side (`BuildRight`). You cannot execute standard `BuildLeft` hash probing on a Left Outer join without special matched-bitsets—meaning `small.join(big, "id", "left")` may fall back to `SortMergeJoin`!',
+          },
+        ],
+      },
+    ],
+    codeExample: {
+      title: 'Explicit Join Hints & Escaping Accidental Nested Loop Joins',
+      subtitle: 'Using Spark 3+ Join Hints and pruning broadcast payload columns',
+      badCode: {
+        label: 'Anti-Pattern: OR Condition Forces BroadcastNestedLoopJoin',
+        code: `# Using OR across join keys prevents equi-hash lookup!
+# Spark falls back to O(N * M) BroadcastNestedLoopJoin!
+df = orders.join(
+    customers,
+    (orders.cust_id == customers.id) | (orders.alt_id == customers.id),
+    "left"
+)`,
+        whySlow:
+          'Hash and SortMerge strategies require pure equality (`=`) keys. An `OR` across two columns forces BNLJ, scanning the entire customers table for every single order row.',
+      },
+      goodCode: {
+        label: 'Production Pattern: Split OR / Pruned Broadcast Hint',
+        code: `from pyspark.sql import functions as F
+
+# Select ONLY needed columns before F.broadcast() to protect Driver RAM!
+small_dim = F.broadcast(customers.select("id", "tier"))
+
+df_fast = orders.join(small_dim, orders.cust_id == small_dim.id, "left")`,
+        whyFast:
+          'Selecting only needed columns shrinks the Driver HashedRelation footprint, keeping the join 100% O(1) hash lookup with zero big-table shuffle.',
+      },
+    },
+    physicalPlan: {
+      queryContext: 'BroadcastHashJoin signature in explain()',
+      lines: [
+        {
+          indent: 0,
+          operator: '*(2) BroadcastHashJoin [cust_id#1L], [id#20L], LeftOuter, BuildRight',
+          annotation: 'Big table streams directly into O(1) hash probe — ZERO big-table shuffle!',
+          highlight: 'broadcast',
+        },
+        {
+          indent: 1,
+          operator: ':- *(2) FileScan parquet orders [cust_id#1L,amount#2]',
+          annotation: 'Large fact table stays local inside Stage 1 tasks',
+          highlight: 'scan',
+        },
+        {
+          indent: 1,
+          operator: '+- BroadcastExchange HashedRelationBroadcastMode(List(input[0, bigint]))',
+          annotation: 'Stage 0 collects dim -> Driver builds HashedRelation -> TorrentBroadcast to executors',
+          highlight: 'broadcast',
+        },
+        {
+          indent: 2,
+          operator: '+- *(1) FileScan parquet customers [id#20L,tier#21]',
+          annotation: 'Only 2 pruned columns read & broadcast!',
+          highlight: 'scan',
+        },
+      ],
+    },
+    tuningKnobs: [
+      {
+        key: 'spark.sql.autoBroadcastJoinThreshold',
+        defaultVal: '10485760 (10 MB)',
+        recommended: '20m–100m (monitor Driver memory carefully)',
+        impact: 'Max table size in bytes eligible for automatic BroadcastHashJoin.',
+      },
+      {
+        key: 'spark.sql.join.preferSortMergeJoin',
+        defaultVal: 'true',
+        recommended: 'true (default safe) / false only if small side fits in executor RAM',
+        impact: 'When true, Spark prefers SortMergeJoin over ShuffleHashJoin.',
+      },
+      {
+        key: 'spark.sql.broadcastTimeout',
+        defaultVal: '300 (5 min)',
+        recommended: '600 (if complex upstream compute precedes broadcast)',
+        impact: 'Timeout waiting for Driver to receive and broadcast the small table.',
+      },
+    ],
+    quiz: [
+      {
+        id: 'q7-1',
+        scenario:
+          'A 150 MB Parquet dimension table is joined with a 2 TB fact table, and you force `F.broadcast(dim)` on a cluster with 2 GB Driver RAM (`spark.driver.memory=2g`). The job crashes during Stage 0 with `OutOfMemoryError: Java heap space` on the Driver. Why?',
+        options: [
+          'Parquet cannot be broadcast',
+          '150 MB compressed on disk inflates to >1.5 GB uncompressed JVM HashedRelation objects inside the Driver during BroadcastExchange before shipping to executors',
+          'The 2 TB fact table was accidentally sent to the Driver',
+          'SortMergeJoin ran out of disk space on the Driver',
+        ],
+        correctIndex: 1,
+        explanation:
+          'Parquet uses Snappy/Zstd + dictionary encoding on disk. Expanding into in-memory UnsafeRow/HashedRelation inside the Driver JVM often multiplies size 5x–10x, blowing a 2 GB Driver heap.',
+      },
+      {
+        id: 'q7-2',
+        scenario:
+          'Why is SortMergeJoin Spark’s default choice for two multi-hundred-GB tables instead of ShuffleHashJoin?',
+        options: [
+          'SortMergeJoin does not require a network shuffle',
+          'ShuffleHashJoin requires building an entire partition’s hash map in RAM (high OOM risk), whereas SortMergeJoin can spill sorting cleanly to disk and stream-merge using tiny memory',
+          'SortMergeJoin runs in Python workers',
+          'SortMergeJoin ignores join keys',
+        ],
+        correctIndex: 1,
+        explanation:
+          'Tungsten’s ExternalSorter spills sorted buffers seamlessly when RAM fills, and the final two-pointer merge only holds duplicate rows of the current key in memory.',
+      },
+    ],
+  },
+  {
+    id: 'aqe-runtime',
+    number: 12,
+    trackId: 'shuffles-joins',
+    simulatorId: 'aqe-runtime',
+    title: 'Adaptive Query Execution (AQE) in Spark 3.x & 4.0',
+    shortTitle: 'Adaptive Query (AQE)',
+    tagline:
+      'How Spark pauses at shuffle barriers, measures real partition byte counts, and rewrites the execution plan mid-flight.',
+    difficulty: 'Principal / 40-Yr Master',
+    experienceBand: 'Level 0 → Year 40',
     readMinutes: 15,
-    sparkVersions: 'Spark 3.0+ (Type-Hinted Pandas UDFs)',
+    sparkVersions: 'Spark 3.0+ (Default ON in 3.2+)',
+    zeroAnalogy:
+      'Static planning is like driving cross-country with a route printed yesterday. AQE is GPS live traffic: at every highway checkpoint (Shuffle barrier), Spark checks exact car counts, switches onto an empty express lane (Broadcast Join), bundles half-empty trucks together (Coalesce), and splits overloaded trucks (Skew Join)!',
+    mentalModel:
+      'Static Catalyst guesses blindly from file metadata before filters run. AQE splits execution at `ShuffleQueryStage` barriers, inspects ACTUAL materialized `MapOutputStatistics` on the Driver, and dynamically re-optimizes the remaining DAG before launching the next stage!',
+    scaleImpact:
+      'AQE eliminates manual `shuffle.partitions` guesswork, upgrades SortMergeJoin to BroadcastHashJoin after selective filters, and splits skewed join partitions automatically.',
+    deepSections: [
+      {
+        title: 'Level 0 (From Scratch): Why Static Guessing Fails & What Spark 3.2+ Fixes Automatically',
+        level: 'zero',
+        badge: 'Auto-Tuning Engine',
+        summary:
+          'Suppose Table B is 50 GB on disk, so Spark initially thinks it’s too huge to broadcast. After `WHERE status = "FRAUD"`, only 3 MB survives!',
+        bullets: [
+          {
+            label: 'Spark Watches Real Intermediate Sizes',
+            detail:
+              'Enabled by default in Spark 3.2+, AQE measures the exact size of intermediate data after filters and dynamically adapts the rest of your query.',
+          },
+          {
+            label: 'Three Automatic Superpowers',
+            detail:
+              '1) Shrinks 200 mostly-empty partitions into fewer healthy tasks. 2) Upgrades slow Sort-Merge Joins into fast Broadcast Joins. 3) Splits huge skewed join partitions automatically.',
+          },
+        ],
+      },
+      {
+        title: 'Level 1 (Practitioner): Configuring Initial Partitions Right for AQE',
+        level: 'practitioner',
+        badge: 'Best Practices',
+        summary:
+          'AQE partition coalescing can only merge small partitions DOWN—it relies on starting wide enough so non-skewed partitions aren’t too huge.',
+        bullets: [
+          {
+            label: 'Start High (`shuffle.partitions = 1000–2000`), Let AQE Shrink!',
+            detail:
+              'Because AQE merges sparse partitions down to ~`advisoryPartitionSizeInBytes` (64–128 MB) with zero extra shuffle, setting a generous initial `shuffle.partitions` avoids oversized tasks on heavy stages while keeping light stages super fast!',
+          },
+          {
+            label: 'Verify With `isFinalPlan=true` Post-Run',
+            detail:
+              'Calling `df.explain()` BEFORE running an Action shows `isFinalPlan=false` (initial guess). Check Spark UI SQL tab post-run to see `isFinalPlan=true` and `AQEShuffleRead`.',
+          },
+        ],
+      },
+      {
+        title: 'Level 2 (Internals): `QueryStageExec` Barriers & `MapOutputStatistics`',
+        level: 'internals',
+        badge: 'Runtime Re-Planner',
+        summary:
+          'AQE wraps Shuffle and Broadcast boundaries inside `AdaptiveSparkPlanExec`, materializing leaf stages synchronously.',
+        bullets: [
+          {
+            label: 'Coalesce (`AQEShuffleReadExec`)',
+            detail:
+              'Reads `bytesByPartitionId[]` from `MapOutputTracker` and merges contiguous partition slices (`partition 0..64`) into single reducer tasks—zero extra disk/network write!',
+          },
+          {
+            label: 'Join Downgrade Rescue (`ShuffleQueryStage -> BroadcastQueryStage`)',
+            detail:
+              'When one side’s materialized post-filter shuffle output drops below `spark.sql.adaptive.autoBroadcastJoinThreshold`, AQE reads those already-shuffled bytes into a `BroadcastQueryStage` and upgrades SMJ → BHJ!',
+          },
+        ],
+        callout: {
+          type: 'invariant',
+          title: 'Notice `AdaptiveSparkPlan isFinalPlan=true`',
+          body: 'Before execution, `explain()` shows `isFinalPlan=false`. Only AFTER execution completes does Spark emit `isFinalPlan=true` showing the actual dynamic plan used!',
+        },
+      },
+      {
+        title: 'Level 3 (Principal / 40-Yr Systems): AQE Skew Split Limitations & Custom Rules',
+        level: 'principal',
+        badge: 'AQE Edge Cases',
+        summary:
+          'AQE is magic—until you hit the specific edge cases where AQE Skew Join CANNOT trigger.',
+        bullets: [
+          {
+            label: 'When AQE Skew Join Does NOT Help',
+            detail:
+              '1) **Skewed `groupBy()` Aggregations** (AQE skew optimization currently handles **Joins**, NOT skewed `HashAggregate`—manual 2-phase salting is still mandatory for hot `groupBy` keys!). 2) Outer Join skew on the non-splittable preserved/outer side in specific join types, or when `REPARTITION` hints explicitly lock partitions (`coalescePartitions` skips user-requested `repartition(N)` unless `forceApply=true`).',
+          },
+          {
+            label: 'Broadcast Overhead vs Shuffle Reuse',
+            detail:
+              'If AQE converts a `ShuffleQueryStage` into `BroadcastHashJoin`, the opposing side ALREADY wrote shuffle files—AQE adds a `LocalShuffleReader` (`AQEShuffleRead` local) so tasks read their local/coalesced chunks cleanly without re-shuffling!',
+          },
+        ],
+      },
+    ],
+    codeExample: {
+      title: 'Configuring AQE Properly for Modern PySpark 3.2+ / 4.0',
+      subtitle: 'Setting initial high shuffle partitions so AQE scales DOWN cleanly without OOM',
+      badCode: {
+        label: 'Anti-Pattern: Too-Small Initial Shuffle Partitions (AQE Cannot Split Non-Skew Up)',
+        code: `# If initial shuffle.partitions is too LOW (e.g. 50 on 1 TB),
+# AQE coalescing CANNOT split partitions up!
+spark.conf.set("spark.sql.shuffle.partitions", "50")
+spark.conf.set("spark.sql.adaptive.coalescePartitions.enabled", "true")`,
+        whySlow:
+          'AQE coalescing only merges small partitions downward; starting with too few partitions leaves huge 20 GB tasks on non-join shuffles.',
+      },
+      goodCode: {
+        label: 'Production Pattern: Generous Initial Partitions + Tuned AQE Advisory Target',
+        code: `# Let Spark start wide, then AQE dynamically shrinks small stages to ~128 MB!
+spark.conf.set("spark.sql.adaptive.enabled", "true")
+spark.conf.set("spark.sql.shuffle.partitions", "2000")
+spark.conf.set("spark.sql.adaptive.coalescePartitions.enabled", "true")
+spark.conf.set("spark.sql.adaptive.advisoryPartitionSizeInBytes", "134217728")  # 128 MB
+spark.conf.set("spark.sql.adaptive.skewJoin.enabled", "true")
+spark.conf.set("spark.sql.adaptive.skewJoin.skewedPartitionFactor", "5")
+spark.conf.set("spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes", "268435456")`,
+        whyFast:
+          'Heavy stages keep up to 2000 parallel partitions, sparse stages collapse down to 128 MB tasks, filtered small tables auto-convert to BHJ, and hot join partitions auto-split.',
+      },
+    },
+    physicalPlan: {
+      queryContext: 'Post-execution plan showing AdaptiveSparkPlan isFinalPlan=true',
+      lines: [
+        {
+          indent: 0,
+          operator: 'AdaptiveSparkPlan isFinalPlan=true',
+          annotation: 'Final plan after all QueryStage materializations completed',
+          highlight: 'normal',
+        },
+        {
+          indent: 1,
+          operator: '+- == Final Plan ==',
+          annotation: 'Switched dynamically from initial SortMergeJoin -> BroadcastHashJoin!',
+          highlight: 'broadcast',
+        },
+        {
+          indent: 2,
+          operator: '*(3) BroadcastHashJoin [user_id#1], [user_id#20], Inner, BuildRight',
+          annotation: 'Stage 0 filter shrank users table to 3.2 MB -> upgraded at runtime!',
+          highlight: 'broadcast',
+        },
+        {
+          indent: 3,
+          operator: ':- AQEShuffleRead coalesced (partitions: 2000 -> 14)',
+          annotation: 'AQE merged 2,000 sparse partitions into 14 healthy tasks (no extra shuffle!)',
+          highlight: 'codegen',
+        },
+        {
+          indent: 3,
+          operator: '+- BroadcastQueryStage 1 (converted from ShuffleQueryStage)',
+          annotation: 'Reused already-shuffled small output directly for Broadcast!',
+          highlight: 'broadcast',
+        },
+      ],
+    },
+    tuningKnobs: [
+      {
+        key: 'spark.sql.adaptive.enabled',
+        defaultVal: 'true (Spark 3.2+)',
+        recommended: 'true',
+        impact: 'Master switch enabling all AQE runtime re-optimization features.',
+      },
+      {
+        key: 'spark.sql.adaptive.advisoryPartitionSizeInBytes',
+        defaultVal: '64 MB',
+        recommended: '64 MB – 128 MB',
+        impact: 'Target byte size per post-coalesce reducer partition and split size for skewed join chunks.',
+      },
+      {
+        key: 'spark.sql.adaptive.autoBroadcastJoinThreshold',
+        defaultVal: 'falls back to spark.sql.autoBroadcastJoinThreshold (10m)',
+        recommended: '20m–64m',
+        impact: 'Runtime threshold for upgrading an already-shuffled ShuffleQueryStage into a BroadcastHashJoin.',
+      },
+    ],
+    quiz: [
+      {
+        id: 'q8-1',
+        scenario:
+          'When you call `df.explain()` immediately after defining a join (before calling `.write()` or `.count()`), why does Spark still show `SortMergeJoin` and `AdaptiveSparkPlan isFinalPlan=false` even when AQE is ON?',
+        options: [
+          'AQE only works in Scala, not PySpark',
+          'Because Spark is lazy, no ShuffleQueryStage has materialized yet, so AQE does not yet know actual post-filter partition byte counts',
+          'You forgot to call df.cache()',
+          'SortMergeJoin cannot be converted by AQE',
+        ],
+        correctIndex: 1,
+        explanation:
+          'AQE acts on runtime `MapOutputStatistics` produced when upstream Shuffle stages actually execute. Before an action runs, `explain()` can only display the initial pre-execution guess.',
+      },
+      {
+        id: 'q8-2',
+        scenario:
+          'AQE detects that `TableA` Partition #9 is 1.5 GB (median is 80 MB) during a `SortMergeJoin` with `TableB`. How does AQE Skew Join fix Partition #9?',
+        options: [
+          'Drops rows from Partition #9 randomly',
+          'Splits TableA Partition #9 into smaller sub-partitions (~64–128 MB each) and replicates TableB Partition #9 to match each sub-partition',
+          'Broadcasts all 500 GB of TableA',
+          'Switches the job to Python multiprocessing',
+        ],
+        correctIndex: 1,
+        explanation:
+          'AQE splits the oversized partition into balanced chunks and reads the corresponding partition of the other table multiple times (using `AQEShuffleRead` skew split descriptors), preserving exact join semantics.',
+      },
+    ],
+  },
+  {
+    id: 'memory-spill',
+    number: 13,
+    trackId: 'memory-correctness',
+    simulatorId: 'memory-spill',
+    title: 'Unified Memory Management, Eviction & Disk Spill Internals',
+    shortTitle: 'Memory & Disk Spill',
+    tagline:
+      'Inside the Executor JVM Heap: Reserved 300MB, User 40%, Unified 60% (Execution vs Storage), and why Execution steals from Storage.',
+    difficulty: 'Principal / 40-Yr Master',
+    experienceBand: 'Level 0 → Year 40',
+    readMinutes: 17,
+    sparkVersions: 'Spark 2.x – 4.0',
+    zeroAnalogy:
+      'Think of Executor RAM as a shared warehouse with two tenants: Storage (cached data sitting on shelves) and Execution (active sorting forklifts). If forklifts run out of space, they can kick non-essential boxes off Storage shelves back to the parking lot—but boxes CANNOT evict running forklifts. If even that isn’t enough, forklifts stack crates outside on SSD (Spill)!',
+    mentalModel:
+      'Inside `spark.executor.memory`, Spark reserves 300 MB for engine internals, allocates 40% of the remainder to User Memory (UDFs/custom structures), and puts 60% into a **Unified Memory Pool** shared dynamically by Storage and Execution. Execution can evict Storage down to `storageFraction`, while Storage CANNOT evict active Execution!',
+    scaleImpact:
+      'Knowing exact memory boundaries prevents `Spill` slowdowns (10x slower due to disk serialization) and differentiates JVM Heap OOM from Container Overhead OOMKill (137).',
+    deepSections: [
+      {
+        title: 'Level 0 (From Scratch): Why Spark Jobs Slow Down (Spill) vs Crash (OOM)',
+        level: 'zero',
+        badge: 'Memory Basics',
+        summary:
+          'When an Executor processes a giant sort or join that doesn’t fit in RAM, Spark tries to save the job by temporarily writing sorted chunks to local SSD ("Spill") instead of crashing.',
+        bullets: [
+          {
+            label: 'Spill = Slow, OOM = Crash',
+            detail:
+              'If Spark UI shows `Spill (Disk) > 0`, your job stayed alive by hitting local disk, but ran 5x–15x slower! Adding more partitions (`shuffle.partitions`) or more RAM per core eliminates Spill.',
+          },
+          {
+            label: 'Why Blind `.cache()` Triggers Spill',
+            detail:
+              'Caching huge tables fills up RAM that joins and shuffles desperately need.',
+          },
+        ],
+      },
+      {
+        title: 'Level 1 (Practitioner): Exact Byte Math of `spark.executor.memory`',
+        level: 'practitioner',
+        badge: 'Heap Breakdown',
+        summary:
+          'Given `spark.executor.memory = 10 GB` (10,240 MB) with `fraction = 0.6` and `storageFraction = 0.5`:',
+        bullets: [
+          {
+            label: '1) Reserved = 300 MB (Hardcoded)',
+            detail: 'Usable JVM Heap = `10,240 - 300 = 9,940 MB`.',
+          },
+          {
+            label: '2) User Memory = 40% (`3,976 MB`)',
+            detail:
+              'Holds UDF allocations, custom Scala/Java objects, RDD metadata. Spark CANNOT manage or spill User Memory—overflowing it throws immediate `OutOfMemoryError`!',
+          },
+          {
+            label: '3) Unified Memory = 60% (`5,964 MB`)',
+            detail:
+              'Softly split 50/50 (~`2,982 MB` Storage floor / ~`2,982 MB` Execution baseline). Both pools borrow free space dynamically!',
+          },
+        ],
+      },
+      {
+        title: 'Level 2 (Internals): Asymmetric Eviction & `TaskMemoryManager` Quotas',
+        level: 'internals',
+        badge: 'Eviction Rules',
+        summary:
+          'Unified Memory protects active Computation above cached Data.',
+        bullets: [
+          {
+            label: 'Execution Evicts Storage Down to `storageFraction`',
+            detail:
+              'If `.cache()` borrowed 80% of Unified Memory and a `SortMergeJoin` starts: Execution evicts Storage blocks (to disk if `MEMORY_AND_DISK`, or deletes if `MEMORY_ONLY`) until Storage drops back to `storageFraction` (50%). Storage can NEVER evict active Execution!',
+          },
+          {
+            label: 'Per-Task Execution Fair Share (`1/(2C)` to `1/C`)',
+            detail:
+              'Inside an Executor with `C` active tasks, `ExecutionMemoryPool` guarantees every running task gets at least `1/(2C)` and at most `1/C` of Execution memory. When a task’s `UnsafeExternalSorter` exceeds its quota, it spills!',
+          },
+        ],
+        callout: {
+          type: 'performance',
+          title: 'Two Kinds of Spill in Spark UI',
+          body: '`Spill (Memory)` = size of deserialized structures BEFORE spilling. `Spill (Disk)` = compressed serialized bytes actually written to SSD. Zero spill = optimal memory-to-partition sizing!',
+        },
+      },
+      {
+        title: 'Level 3 (Principal / 40-Yr Systems): Tungsten `MemoryPage` Allocation & Off-Heap Tuning',
+        level: 'principal',
+        badge: 'Allocator Physics',
+        summary:
+          '`TaskMemoryManager` allocates 1 MB–64 MB contiguous memory pages (`pageSizeBytes`) using either On-Heap `long[]` arrays or Off-Heap `Unsafe.allocateMemory`.',
+        bullets: [
+          {
+            label: 'Page-Table Addressing (`[13-bit page# | 51-bit offset]`)',
+            detail:
+              'Tungsten encodes every record pointer in 64 bits: top 13 bits identify the `MemoryBlock` page (up to 8,192 pages per task!), bottom 51 bits store byte offset inside that page—avoiding Java object references completely!',
+          },
+          {
+            label: 'Why `spark.buffer.pageSize` Matters on Wide Rows',
+            detail:
+              'Default page size scales with executor memory (`1m–64m`). If a single giant `UnsafeRow` (e.g., 50 MB array column) exceeds `pageSize`, `TaskMemoryManager` allocates an oversized unpooled page, risking sudden heap fragmentation or OOM.',
+          },
+        ],
+      },
+    ],
+    codeExample: {
+      title: 'Diagnosing & Eliminating Spill vs JVM Heap OOM',
+      subtitle: 'Sizing partition memory per task slot (`Execution RAM / executor_cores`)',
+      badCode: {
+        label: 'Anti-Pattern: Too Many Cores + Tiny Heap + Caching Before Giant Join',
+        code: `# 8 cores sharing 8 GB heap -> Unified Memory = 4.6 GB -> ~575 MB per concurrent task!
+# Caching raw_df eats Storage; SortMergeJoin immediately evicts cache + spills to disk!
+raw_df.cache()
+raw_df.count()
+joined = raw_df.repartition(50, "key").join(big_table, "key")`,
+        whySlow:
+          '50 partitions on a huge table creates multi-GB partitions per task while 8 concurrent cores get < 600 MB execution budget each, triggering severe disk spill.',
+      },
+      goodCode: {
+        label: 'Production Pattern: Balance Cores-to-RAM + Right-Sized Partitions',
+        code: `# Rule of thumb: 4–5 GB Heap per core -> 4 cores + 16–20 GB executor memory
+# -> ~2.5 GB Unified Memory per task slot!
+# Keep partition sizes ~128 MB so UnsafeExternalSorter never spills to disk:
+spark.conf.set("spark.sql.shuffle.partitions", "800")
+spark.conf.set("spark.memory.fraction", "0.7")  # More Unified space if User code is light
+spark.conf.set("spark.memory.storageFraction", "0.3")  # Protect Shuffle/Join Execution`,
+        whyFast:
+          'Giving each task slot ~2.5 GB Execution headroom while keeping partition payloads ~128 MB keeps sorting and hashing 100% in memory with zero disk spill.',
+      },
+    },
+    physicalPlan: {
+      queryContext: 'Operators that allocate from TaskMemoryManager (Execution Memory Pool)',
+      lines: [
+        {
+          indent: 0,
+          operator: '*(2) SortMergeJoin [id#1L], [id#9L], Inner',
+          annotation: 'Reads sorted streams; buffers duplicate-key matches',
+          highlight: 'normal',
+        },
+        {
+          indent: 1,
+          operator: ':- *(2) Sort [id#1L ASC NULLS FIRST]',
+          annotation: 'Allocates pages from TaskMemoryManager -> Spills to disk if Execution full!',
+          highlight: 'skew',
+        },
+        {
+          indent: 2,
+          operator: '+- *(1) HashAggregate(keys=[id#1L], functions=[partial_sum(v#2)])',
+          annotation: 'Uses UnsafeFixedWidthAggregationMap (falls back to Sort-based agg on spill!)',
+          highlight: 'codegen',
+        },
+      ],
+    },
+    tuningKnobs: [
+      {
+        key: 'spark.memory.fraction',
+        defaultVal: '0.6',
+        recommended: '0.6–0.75 (0.6 safe default; higher if no big Python/User objects)',
+        impact: 'Fraction of (Heap - 300MB) assigned to Unified Spark Memory (Storage + Execution).',
+      },
+      {
+        key: 'spark.memory.storageFraction',
+        defaultVal: '0.5',
+        recommended: '0.3–0.5 (lower if workload does heavy Joins without caching)',
+        impact: 'Minimum Storage share protected from Execution eviction.',
+      },
+      {
+        key: 'spark.memory.offHeap.enabled / size',
+        defaultVal: 'false / 0',
+        recommended: 'true + explicit size (deduct from memoryOverhead/container budget)',
+        impact: 'Moves Tungsten execution & storage pages outside JVM heap, bypassing Garbage Collection pauses.',
+      },
+    ],
+    quiz: [
+      {
+        id: 'q9-1',
+        scenario:
+          'An Executor has 10 GB Heap, default `spark.memory.fraction=0.6`, `storageFraction=0.5`. You cache a 4.5 GB DataFrame (`MEMORY_ONLY`), which fits by borrowing idle Execution space. Now a heavy `SortMergeJoin` begins needing 4 GB of Execution RAM. What happens?',
+        options: [
+          'The SortMergeJoin immediately crashes with OutOfMemoryError',
+          'Execution evicts cached blocks from Storage down to the 50% storage floor (~2.98 GB); if Execution still needs more beyond ~2.98 GB, the Shuffle/Sort spills to local disk',
+          'Storage refuses to give back memory and forces Execution to quit',
+          'Spark sends cached blocks to the Driver',
+        ],
+        correctIndex: 1,
+        explanation:
+          'Execution can reclaim any Storage memory ABOVE the `storageFraction` floor (50% of Unified = ~2.98 GB). Once Storage shrinks to that protected floor, Execution cannot evict further and spills its own sort buffers to disk.',
+      },
+      {
+        id: 'q9-2',
+        scenario:
+          'Why does raising `spark.memory.fraction` to `0.95` often crash jobs that use large broadcast maps or heavy UDFs?',
+        options: [
+          'It leaves only 5% for User Memory + JVM internal metadata, causing User Memory OOMs',
+          'Unified memory stops supporting Parquet',
+          'It disables WholeStageCodeGen',
+          'It shrinks Reserved Memory below 300 MB',
+        ],
+        correctIndex: 0,
+        explanation:
+          'User code objects, UDF allocations, and Spark internal metadata live in `(1 - spark.memory.fraction)` User Memory. Squeezing it to 5% starves User allocations.',
+      },
+    ],
+  },
+  {
+    id: 'caching-checkpoint',
+    number: 14,
+    trackId: 'memory-correctness',
+    simulatorId: 'caching-checkpoint',
+    title: 'Caching, persist(), Storage Levels & checkpoint() Lineage Cuts',
+    shortTitle: 'Cache vs Checkpoint',
+    tagline:
+      'MEMORY_AND_DISK_DESER vs MEMORY_ONLY_SER, why cache() is lazy, and when iterative DAGs require checkpoint().',
+    difficulty: 'Deep Internals',
+    experienceBand: 'Level 0 → Year 40',
+    readMinutes: 14,
+    sparkVersions: 'Spark 2.x – 4.0',
+    zeroAnalogy:
+      '`cache()` is keeping a sticky note on your desk while still remembering the whole 50-step recipe in case your desk clears. `checkpoint()` is writing the finished dish cleanly into a permanent freezer box and throwing away the 50-page recipe completely!',
+    mentalModel:
+      '`cache()` / `persist()` stores materialized partitions in `BlockManager` **while keeping the full Lineage DAG** (so lost blocks can be recomputed). `checkpoint()` writes data out to reliable distributed storage (S3/HDFS) and **severs the Lineage graph completely**, resetting DAG depth to 1.',
+    scaleImpact:
+      'Unnecessary `.cache()` blows up Storage memory and evicts Execution buffers; forgetting `checkpoint()` in iterative ML/Graph loops causes `StackOverflowError` in Catalyst/DAGScheduler!',
+    deepSections: [
+      {
+        title: 'Level 0 (From Scratch): When to Use `.cache()` (And When NOT To!)',
+        level: 'zero',
+        badge: 'Beginner Rule',
+        summary:
+          'Only call `.cache()` if you reuse the exact same computed DataFrame in **2 or more downstream Actions** (e.g., writing to Parquet AND counting metrics).',
+        bullets: [
+          {
+            label: 'Single-Use `.cache()` Hurts Performance',
+            detail:
+              'If you call `df.cache(); df.write()`, you spend extra RAM and CPU compressing blocks into memory that nobody ever reads a second time!',
+          },
+          {
+            label: 'Always `.unpersist()` When Done',
+            detail:
+              'Free cached RAM immediately once branching finishes so subsequent stages have full memory.',
+          },
+        ],
+      },
+      {
+        title: 'Level 1 (Practitioner): DataFrame `cache()` Defaults & `StorageLevel` Choices',
+        level: 'practitioner',
+        badge: 'Storage Levels',
+        summary:
+          'Unlike RDDs (which default to `MEMORY_ONLY`), DataFrame `.cache()` defaults to `MEMORY_AND_DISK_DESER` (Spark 3.x)!',
+        bullets: [
+          {
+            label: '`MEMORY_AND_DISK` (Default Safe Choice)',
+            detail:
+              'Stores columnar compressed batches in RAM; spills overflow partitions to local SSD so Spark doesn’t have to recompute them from scratch if evicted.',
+          },
+          {
+            label: '`MEMORY_AND_DISK_SER` (Tight RAM Clusters)',
+            detail:
+              'Compresses cached data 2x–5x tighter using Kryo/Spark serialization, trading minor CPU decode time for far less RAM consumption.',
+          },
+        ],
+      },
+      {
+        title: 'Level 2 (Internals): `InMemoryTableScan`, Lazy Partial Cache & `checkpoint()`',
+        level: 'internals',
+        badge: 'Lineage Truncation',
+        summary:
+          'Calling `df.cache()` does NOTHING until an action triggers computation—and `.show(1)` only caches 1 partition!',
+        bullets: [
+          {
+            label: '`InMemoryRelation` Columnar Batch Compression',
+            detail:
+              'Spark compresses 10,000-row cached batches using Dictionary/RLE/Delta encoding automatically (`inMemoryColumnarStorage.compressed=true`) and even evaluates min/max stats skipping on cached RAM batches!',
+          },
+          {
+            label: '`checkpoint(eager=True)` Breaks Catalyst Explosion',
+            detail:
+              'In 50+ iteration loops (`df = df.join(...).withColumn(...)`), Catalyst optimization time grows exponentially and can throw `StackOverflowError` on the Driver. `checkpoint()` writes to `sc.setCheckpointDir(...)` and cuts lineage back to depth 1!',
+          },
+        ],
+      },
+      {
+        title: 'Level 3 (Principal / 40-Yr Systems): `localCheckpoint()` Risk & `DiskStore` BlockManager',
+        level: 'principal',
+        badge: 'Fault-Tolerance Trade-Off',
+        summary:
+          'Choosing `checkpoint()` vs `localCheckpoint()` vs writing intermediate Parquet explicitly.',
+        bullets: [
+          {
+            label: '`localCheckpoint()` Fast Path Hazard',
+            detail:
+              '`localCheckpoint()` writes to Executor local `BlockManager` disk (skipping slow S3 commits) while STILL cutting lineage! Warning: if an Executor crashes later, Spark CANNOT recompute that partition because lineage was truncated—failing the Job!',
+          },
+          {
+            label: 'Explicit Intermediate Parquet/Delta Write Pattern',
+            detail:
+              'In enterprise ETL pipelines with Spark Connect (where `sc.setCheckpointDir` doesn’t exist), writing an intermediate staging Parquet/Delta table and re-reading it gives BOTH `checkpoint()` lineage truncation AND zero RAM pressure!',
+          },
+        ],
+      },
+    ],
+    codeExample: {
+      title: 'Using persist() for Multi-Branch Reuse vs checkpoint() in Loops',
+      subtitle: 'Preventing Catalyst plan explosion and reclaiming Storage memory explicitly',
+      badCode: {
+        label: 'Anti-Pattern: Unbounded Loop Without Checkpoint + Blind Single-Use Cache',
+        code: `# 1) Single-use cache wastes memory + serialization overhead for zero gain:
+df.cache()
+df.write.parquet("s3a://out/table/")
+
+# 2) 150-iteration transformation loop builds huge Catalyst tree -> Driver OOM / StackOverflow!
+state = init_df
+for i in range(150):
+    state = state.join(updates[i], "id", "left").withColumn("step", F.lit(i))`,
+        whySlow:
+          'Single-use `cache()` writes to RAM even though nothing reads it twice; the 150-join loop creates an exponentially huge Catalyst plan tree.',
+      },
+      goodCode: {
+        label: 'Production Pattern: Fan-Out Persist/Unpersist + Periodic Checkpoint',
+        code: `from pyspark import StorageLevel
+
+# 1) Cache ONLY when reused across >= 2 actions/branches:
+shared = df.filter("status = 'ACTIVE'").persist(StorageLevel.MEMORY_AND_DISK)
+shared.write.parquet("s3a://lake/active/")
+agg_metrics = shared.groupBy("region").count().collect()
+shared.unpersist()  # Free Unified Memory immediately!
+
+# 2) In long iterative pipelines, cut lineage every N iterations:
+spark.sparkContext.setCheckpointDir("s3a://bucket/tmp/checkpoints/")
+state = init_df
+for i in range(150):
+    state = state.join(updates[i], "id", "left")
+    if i % 15 == 0:
+        state = state.checkpoint(eager=True)  # Cuts Catalyst DAG back to depth 1!`,
+        whyFast:
+          'Multi-branch reuse avoids double I/O while explicit `unpersist()` frees RAM; periodic `checkpoint()` keeps Catalyst optimization instant.',
+      },
+    },
+    physicalPlan: {
+      queryContext: 'InMemoryTableScan (Cached) vs LogicalRDD Scan (Checkpointed)',
+      lines: [
+        {
+          indent: 0,
+          operator: '*(1) Filter (region#2 = APAC)',
+          annotation: 'Reads straight from Executor memory/disk cache',
+          highlight: 'codegen',
+        },
+        {
+          indent: 1,
+          operator: '+- InMemoryTableScan [user_id#1, region#2], [isnotnull(region#2)]',
+          annotation: 'Columnar In-Memory Cache supports min/max stats skipping per 10,000-row batch!',
+          highlight: 'broadcast',
+        },
+        {
+          indent: 2,
+          operator: '+- InMemoryRelation [user_id#1, region#2], StorageLevel(disk, memory, deserialized, 1 replicas)',
+          annotation: 'Retains full upstream lineage in case cache blocks are evicted',
+          highlight: 'normal',
+        },
+      ],
+    },
+    tuningKnobs: [
+      {
+        key: 'spark.sql.inMemoryColumnarStorage.compressed',
+        defaultVal: 'true',
+        recommended: 'true',
+        impact: 'Compresses cached DataFrame columns using RLE/Dictionary/Delta encoding inside `InMemoryRelation`.',
+      },
+      {
+        key: 'spark.sql.inMemoryColumnarStorage.batchSize',
+        defaultVal: '10000',
+        recommended: '10000 (lower for ultra-wide 500+ column tables)',
+        impact: 'Number of rows packed per compressed columnar cached batch.',
+      },
+    ],
+    quiz: [
+      {
+        id: 'q10-1',
+        scenario:
+          'Your PySpark pipeline runs a loop of 80 `withColumn` + `join` iterations. Around iteration 45, the Driver freezes for minutes with 100% CPU before throwing `StackOverflowError`—even before any Executor runs a task! Why?',
+        options: [
+          'Executors ran out of disk space',
+          'Catalyst Optimizer’s recursive tree traversal exploded on the 45-join deep LogicalPlan; calling `.checkpoint()` periodically truncates the tree',
+          'Py4J socket timed out',
+          'Parquet footer limit reached',
+        ],
+        correctIndex: 1,
+        explanation:
+          'Unbroken transformation loops accumulate huge Catalyst expression/plan trees. Even calling `.cache()` preserves the full LogicalPlan! Only `.checkpoint()` truncates the plan/lineage.',
+      },
+      {
+        id: 'q10-2',
+        scenario:
+          'What happens if you call `df.cache()` and immediately call `df.show(1)` before writing `df`?',
+        options: [
+          'All 1,000 partitions are guaranteed cached after show(1)',
+          'Spark may only execute & cache the first 1 partition needed to satisfy `.show(1)`',
+          'cache() throws an error unless count() is called first',
+          'show(1) automatically calls unpersist()',
+        ],
+        correctIndex: 1,
+        explanation:
+          'Spark optimizes `limit(1)` / `show(1)` by scanning partitions lazily one by one until 1 row is found, leaving the remaining partitions uncached until a full action runs.',
+      },
+    ],
+  },
+  {
+    id: 'null-logic',
+    number: 15,
+    trackId: 'memory-correctness',
+    simulatorId: 'null-logic',
+    title: 'Correctness Mastery: 3-Valued NULL Logic, Schema Evolution & Decimal Precision',
+    shortTitle: 'NULLs, Schemas & Decimal',
+    tagline:
+      'Why `NULL != "JP"` evaluates to UNKNOWN (dropping rows silently), the `NOT IN (NULL)` 0-row catastrophe, and silent Decimal truncation.',
+    difficulty: 'Deep Internals',
+    experienceBand: 'Level 0 → Year 40',
+    readMinutes: 15,
+    sparkVersions: 'Spark 2.x – 4.0 (ANSI Mode)',
+    zeroAnalogy:
+      'In SQL, `NULL` does NOT mean zero or empty—it means "I have no idea what’s inside this sealed envelope." Asking "Is the unknown number inside Envelope A equal to the unknown number inside Envelope B?" doesn’t say YES or NO—it says UNKNOWN, which `.filter()` drops!',
+    mentalModel:
+      'Spark SQL follows **Three-Valued Logic** (`TRUE`, `FALSE`, `UNKNOWN/NULL`). `.filter()` keeps ONLY `TRUE`—dropping both `FALSE` AND `UNKNOWN`! Meanwhile, non-ANSI arithmetic overflows silently unless `spark.sql.ansi.enabled=true` (default in Spark 4.0!), and multiplying wide `Decimal(38, 18)` columns truncates scale unless carefully managed.',
+    scaleImpact:
+      'Subtle `NULL` join/filter bugs and `DecimalType` rounding silently corrupt billions of dollars of financial metrics without ever throwing an exception!',
+    deepSections: [
+      {
+        title: 'Level 0 (From Scratch): `NULL` Comparisons, `isNull()` & `coalesce()`',
+        level: 'zero',
+        badge: 'SQL Safety Basics',
+        summary:
+          'Writing `df.filter(F.col("country") != "US")` silently deletes every row where `country` is `NULL`!',
+        bullets: [
+          {
+            label: '`NULL == NULL` Is `NULL` (Not True!)',
+            detail:
+              'Never write `F.col("x") == None`. Always use `.isNull()`, `.isNotNull()`, `F.coalesce(col, fallback)`, or null-safe equality `F.col("a").eqNullSafe(F.col("b"))` (`<=>` in SQL)!',
+          },
+          {
+            label: 'Inner Join Drops `NULL` Keys Automatically',
+            detail:
+              'If both `orders` and `users` have `user_id = NULL`, an Inner Join will NOT match them (`NULL = NULL` is UNKNOWN)—use `eqNullSafe` only when you truly intend to match NULLs!',
+          },
+        ],
+      },
+      {
+        title: 'Level 1 (Practitioner): The Deadly `NOT IN (subquery)` Trap & `NaN` vs `NULL`',
+        level: 'practitioner',
+        badge: 'Silent Data-Loss Traps',
+        summary:
+          'Even senior engineers fall victim to `NOT IN` when a single `NULL` sneaks into the subquery list!',
+        bullets: [
+          {
+            label: '`WHERE id NOT IN (1, 2, NULL)` Returns ZERO Rows!',
+            detail:
+              'Because `5 NOT IN (1, 2, NULL)` expands to `5 != 1 AND 5 != 2 AND 5 != NULL` → `TRUE AND TRUE AND UNKNOWN` → `UNKNOWN`! Filter out NULLs or ALWAYS prefer `LEFT ANTI` join (`df.join(bad_ids, "id", "left_anti")`) or `NOT EXISTS`!',
+          },
+          {
+            label: 'IEEE `NaN` != `NULL` in Floating Point!',
+            detail:
+              '`float("nan")` in Spark `DoubleType` is NOT SQL `NULL`! `isNull()` returns FALSE on `NaN`, and `Double.NaN == Double.NaN` evaluates TRUE in Spark sort/groupBy! Use `F.isnan()` + `F.nanvl()` when cleaning scientific/ML floats.',
+          },
+        ],
+        callout: {
+          type: 'warning',
+          title: 'ANSI Mode Default Flip in Spark 4.0!',
+          body: 'In Spark 3.x (`spark.sql.ansi.enabled=false`), casting `"abc"` to Int silently turns into `NULL` and integer overflow wraps silently! In Spark 4.0, ANSI mode defaults to `true`—throwing `SparkNumberFormatException` / `ArithmeticException` immediately unless you explicitly use `try_cast()` / `try_divide()`!',
+        },
+      },
+      {
+        title: 'Level 2 (Internals): Schema Evolution (`mergeSchema`) & Column Resolution Modes',
+        level: 'internals',
+        badge: 'Schema Drift',
+        summary:
+          'Parquet lakes evolve over time (`col_new` added in December, missing in November; `int` promoted to `bigint`).',
+        bullets: [
+          {
+            label: '`unionByName(..., allowMissingColumns=True)` vs Positional `union()`',
+            detail:
+              'Positional `df1.union(df2)` blindly glues Column #2 of `df1` onto Column #2 of `df2` even if names are reversed! Always use `unionByName(..., allowMissingColumns=True)`.',
+          },
+          {
+            label: '`spark.sql.parquet.mergeSchema` Driver Cost',
+            detail:
+              'Enabling `mergeSchema=true` forces the Driver to read Parquet footers from ALL files to compute a unified schema—slow on 100,000 files! Prefer explicit schema or Delta/Iceberg centralized transaction metadata.',
+          },
+        ],
+      },
+      {
+        title: 'Level 3 (Principal / 40-Yr Systems): `Decimal(38, 18)` Precision Overflow & `Broadcast` Join Null Skew',
+        level: 'principal',
+        badge: 'Financial Precision',
+        summary:
+          'When multiplying two `Decimal(38, 10)` columns, Spark calculates required precision `p1 + p2 + 1 = 77 > 38` max precision!',
+        bullets: [
+          {
+            label: 'Silent `Decimal` Scale Truncation → `NULL`!',
+            detail:
+              'When `Decimal` intermediate precision exceeds 38 digits (`spark.sql.decimalOperations.allowPrecisionLoss = true` default), Spark shrinks decimal scale down toward `min(6, scale)`—rounding money values or returning `NULL` on overflow without warning in non-ANSI mode!',
+          },
+          {
+            label: '`Broadcast` Join `HashedRelation` vs Null-Key Partition Skew',
+            detail:
+              'On `SortMergeJoin`, 50 million `NULL` keys ALL hash to Partition #0 (`hash(NULL) == 42`), causing huge single-task skew—even though Inner Join will immediately throw them away! Filter `.isNotNull()` on inner-join keys BEFORE joining, or Spark’s `NullAwareAntiJoin` handles anti-joins!',
+          },
+        ],
+      },
+    ],
+    codeExample: {
+      title: 'Writing Bulletproof Null-Safe, ANSI-Safe & Skew-Safe Spark Logic',
+      subtitle: 'Replacing `NOT IN` traps, unsafe casts, and unpruned NULL join keys',
+      badCode: {
+        label: 'Anti-Pattern: NOT IN Subquery + != Filter Drops NULLs + Positional Union',
+        code: `# 1) If blocked_users contains ANY NULL, returns 0 rows!
+res = users.filter(~F.col("id").isin(blocked_list))  # or SQL NOT IN (subquery)
+
+# 2) Silently drops every row where country is NULL!
+non_us = users.filter(F.col("country") != "US")
+
+# 3) Positional union silently scrambles columns if schemas drift!
+combined = df_nov.union(df_dec)`,
+        whySlow:
+          'Three-valued logic silently drops `NULL` rows in `!=` and collapses `NOT IN` to empty output; positional `union` corrupts shifted columns.',
+      },
+      goodCode: {
+        label: 'Production Pattern: left_anti Join + eqNullSafe + unionByName + try_cast',
+        code: `from pyspark.sql import functions as F
+
+# 1) Immune to NULLs in blocked_df (uses NullAwareAntiJoin / left_anti!):
+res = users.join(blocked_df, on="id", how="left_anti")
+
+# 2) Keeps NULL countries safely via eqNullSafe (<=>) or explicit coalesce:
+non_us = users.filter(~F.col("country").eqNullSafe("US"))
+
+# 3) Safe against missing/reordered columns + Spark 4.0 ANSI safe cast:
+combined = df_nov.unionByName(df_dec, allowMissingColumns=True).withColumn(
+    "amount", F.try_cast(F.col("raw_amount"), "decimal(18, 4)")
+)`,
+        whyFast:
+          'Null-safe operators preserve exact business intent, `left_anti` handles NULL lists properly, and `try_cast` avoids ANSI runtime crashes on dirty strings.',
+      },
+    },
+    physicalPlan: {
+      queryContext: 'BroadcastHashJoin (LeftAnti) + Explicit IsNotNull Pruning',
+      lines: [
+        {
+          indent: 0,
+          operator: '*(2) BroadcastHashJoin [id#1L], [id#9L], LeftAnti, BuildRight, false',
+          annotation: 'LeftAnti safely handles NULLs in blocked_df (unlike naive NOT IN)',
+          highlight: 'broadcast',
+        },
+        {
+          indent: 1,
+          operator: ':- *(2) Filter NOT (country#2 <=> US)',
+          annotation: 'Null-safe equality (<=>) retains rows where country IS NULL!',
+          highlight: 'codegen',
+        },
+        {
+          indent: 2,
+          operator: '+- FileScan parquet [id#1L,country#2]',
+          annotation: 'Reads partitioned user data cleanly',
+          highlight: 'scan',
+        },
+      ],
+    },
+    tuningKnobs: [
+      {
+        key: 'spark.sql.ansi.enabled',
+        defaultVal: 'false (Spark 3.x) / true (Spark 4.0)',
+        recommended: 'true (pair with try_cast / try_divide on dirty inputs)',
+        impact: 'Catches numeric overflows, divide-by-zero, and malformed casts instead of silently turning them into NULL.',
+      },
+      {
+        key: 'spark.sql.decimalOperations.allowPrecisionLoss',
+        defaultVal: 'true',
+        recommended: 'Monitor Decimal(38, s) outputs carefully; cast intermediate types cleanly',
+        impact: 'Determines whether overflowing Decimal arithmetic rounds scale or returns NULL on overflow.',
+      },
+    ],
+    quiz: [
+      {
+        id: 'q15-1',
+        scenario:
+          'You run `SELECT * FROM orders WHERE cust_id NOT IN (SELECT cust_id FROM banned)` where `banned` has `[101, 204, NULL]`. `orders` has 1,000,000 rows with `cust_id = 555`. How many rows are returned?',
+        options: [
+          '999,998 rows',
+          '0 rows — because `555 != NULL` evaluates to UNKNOWN, making the entire AND chain UNKNOWN!',
+          '1,000,000 rows',
+          'Throws AnalysisException',
+        ],
+        correctIndex: 1,
+        explanation:
+          '`NOT IN (a, b, NULL)` expands to `x != a AND x != b AND x != NULL`. Since `x != NULL` is UNKNOWN, `TRUE AND UNKNOWN` is always UNKNOWN—so zero rows pass the filter! Always use `LEFT ANTI JOIN` or `NOT EXISTS`.',
+      },
+      {
+        id: 'q15-2',
+        scenario:
+          'A financial calculation multiplies two `Decimal(38, 18)` columns and stores the result in a Parquet table. Why might the output show `NULL` or suddenly lose decimal digits in Spark?',
+        options: [
+          'Parquet does not support decimals',
+          'Multiplying two Decimal(38, 18) requires 77 precision digits (> Spark’s 38 max), triggering `allowPrecisionLoss` scale truncation or overflow to NULL',
+          'Decimal runs inside Python workers',
+          'Catalyst converts Decimal to Boolean',
+        ],
+        correctIndex: 1,
+        explanation:
+          'Spark caps `DecimalType` precision at 38 digits. Multiplying wide `Decimal(38, 18)` columns forces scale reduction or overflow (`NULL` in non-ANSI mode, exception in ANSI mode).',
+      },
+    ],
+  },
+  {
+    id: 'arrow-udf',
+    number: 16,
+    trackId: 'vectorization-lakehouse',
+    simulatorId: 'arrow-udf',
+    title: 'PySpark UDFs vs Pandas Arrow UDFs & Python UDTFs (Spark 3.5/4.0)',
+    shortTitle: 'UDFs, Arrow & UDTFs',
+    tagline:
+      'The Pickle row-serialization tax vs Apache Arrow zero-copy columnar batches vs pure Catalyst JVM execution and modern Python UDTFs.',
+    difficulty: 'Deep Internals',
+    experienceBand: 'Level 0 → Year 40',
+    readMinutes: 15,
+    sparkVersions: 'Spark 3.0 – 4.0',
+    zeroAnalogy:
+      'Sending rows to a standard Python `@udf` is like mailing 10,000 individual letters one envelope at a time across town. Apache Arrow `@pandas_udf` packs all 10,000 items neatly into one pallet and ships it in a single truck—while built-in Spark SQL never leaves the building at all!',
     mentalModel:
       'Three execution tiers exist in PySpark: (1) **Built-in SQL functions** run 100% inside JVM Tungsten CodeGen (fastest); (2) **Pandas UDFs (`@pandas_udf`)** transfer batches of 10,000 rows in Apache Arrow columnar format to Python for C-speed NumPy/Pandas vector math (10x–50x faster than Pickle); (3) **Standard `@udf`** pickles one row at a time over a socket (slowest).',
     scaleImpact:
       'Replacing a standard Python `@udf` with native `F.*` functions or an Arrow `@pandas_udf` routinely drops execution time from 30 minutes to 30 seconds.',
     deepSections: [
       {
-        title: '1. Why Standard Python `@udf` Kills Performance (`BatchEvalPython`)',
-        badge: 'Pickle Tax',
+        title: 'Level 0 (From Scratch): The Golden Escalation Ladder of PySpark Functions',
+        level: 'zero',
+        badge: 'Beginner Rule #1',
         summary:
-          'Inside the Executor, rows live in Tungsten `UnsafeRow` binary buffers. Python cannot read `UnsafeRow` directly.',
+          'Before writing any Python function for Spark data, climb this strict priority ladder:',
         bullets: [
           {
-            label: 'Row-by-Row Serialization Loop',
+            label: '1st Choice: Built-In `pyspark.sql.functions` (`F.*`)',
             detail:
-              '1) JVM unpacks each `UnsafeRow` into Java objects. 2) Pickles each tuple into Python Pickle byte stream. 3) Pipes over local Unix socket to forked `pyspark.daemon` worker. 4) Python unpickles row, runs your Python function once, pickles result back. 5) JVM unpickles back into `UnsafeRow`.',
+              'Regex, JSON parsing, dates, arrays, math, `F.when()`—runs 100% natively in Java/C-speed with zero Python overhead.',
           },
           {
-            label: 'Zero Catalyst Visibility',
+            label: '2nd Choice: Arrow `@pandas_udf` / `mapInArrow()` / `applyInPandas()`',
             detail:
-              'Catalyst treats `@udf` as an opaque black box—it cannot fold constants, push filters inside, or fuse with Whole-Stage CodeGen (`*(1)` stops right at `BatchEvalPython`).',
+              'When you genuinely need SciPy, scikit-learn, PyTorch, or custom Python libraries—process whole vectorized columns at once!',
+          },
+          {
+            label: 'Last Resort: Standard `@udf` (Avoid at Scale)',
+            detail:
+              'Only acceptable on tiny datasets (<100K rows) where simplicity beats performance.',
           },
         ],
       },
       {
-        title: '2. Apache Arrow & Pandas UDFs (`ArrowEvalPython`)',
-        badge: 'Columnar IPC',
+        title: 'Level 1 (Practitioner): Type-Hinted `@pandas_udf` & Spark 3.5/4.0 Python UDTFs',
+        level: 'practitioner',
+        badge: 'Modern PySpark APIs',
         summary:
-          'Apache Arrow defines a standardized language-independent **in-memory columnar layout** shared by JVM and C++/NumPy.',
+          'Spark 3+ standardized clean Python type hints on Pandas UDFs, and Spark 3.5/4.0 introduced Python User-Defined Table Functions (`@udtf`)!',
         bullets: [
           {
-            label: 'Batch Columnar Transfer (`maxRecordsPerBatch = 10000`)',
+            label: 'Grouped Map (`df.groupBy("store").applyInPandas(...)`)',
             detail:
-              'Instead of 1 row at a time, Spark buffers e.g. 10,000 rows into contiguous Arrow Columnar Arrays (`ArrowBatch`), sends the entire batch block in one shot, and Python maps it zero-copy into a `pandas.Series` / `DataFrame`!',
+              'Passes an entire group as a `pandas.DataFrame` to your Python function—ideal for training 10,000 independent time-series/Prophet/XGBoost models in parallel across the cluster!',
           },
           {
-            label: 'C-Speed Vectorized Execution',
+            label: 'Python UDTFs (`@udtf` — Spark 3.5+ / Arrow UDTF Spark 4.0)',
             detail:
-              'Inside the Pandas UDF, `s * 1.1 + np.log1p(s)` executes in compiled C/SIMD loops over contiguous memory arrays rather than slow Python `for` loops.',
+              'Write Python table-generating functions yielding 0, 1, or N output rows cleanly in SQL (`SELECT * FROM my_udtf(...)`) or `lateral` joins!',
+          },
+        ],
+      },
+      {
+        title: 'Level 2 (Internals): `BatchEvalPython` (Pickle) vs `ArrowEvalPython` (Zero-Copy IPC)',
+        level: 'internals',
+        badge: 'JVM-Python Wire',
+        summary:
+          'Apache Arrow uses a standardized columnar memory layout shared seamlessly by JVM Netty buffers and C++ NumPy arrays.',
+        bullets: [
+          {
+            label: 'Standard `@udf` (`BatchEvalPython`)',
+            detail:
+              'Unpacks `UnsafeRow` -> JVM Objects -> Pickle bytes -> Unix Socket -> `pyspark.daemon` -> unpickles 1 row -> Python eval -> pickles back!',
           },
           {
-            label: 'Spark 3.x Type Hints + `mapInPandas()` / `applyInPandas()`',
+            label: 'Arrow `@pandas_udf` (`ArrowEvalPython`)',
             detail:
-              'Spark 3 standardized type hints: `def fn(s: pd.Series) -> pd.Series:`. For grouped operations (`groupBy().applyInPandas()`), an entire key group arrives as a Pandas DataFrame—ideal for per-group ML inference or SciPy stats!',
+              'Accumulates `maxRecordsPerBatch` (10,000 rows) into Arrow columnar vectors, streams one batch header + contiguous byte buffers over IPC, maps straight into `pandas.Series` with zero per-row Python loop!',
           },
         ],
         callout: {
           type: 'warning',
           title: 'Memory Overhead Warning with Arrow!',
-          body: 'High-cardinality string/nested columns or large `maxRecordsPerBatch` inside Arrow batches + Pandas copies allocate native C/Python RAM OUTSIDE the JVM heap! Increase `spark.executor.memoryOverhead` when running heavy Pandas UDFs or `applyInPandas`.',
+          body: 'High-cardinality string columns or large `maxRecordsPerBatch` inside Arrow batches + Pandas copies allocate native C/Python RAM OUTSIDE the JVM heap! Increase `spark.executor.memoryOverhead` when running heavy Pandas UDFs or `applyInPandas`.',
         },
+      },
+      {
+        title: 'Level 3 (Principal / 40-Yr Systems): Arrow 2GB Buffer Limits, `mapInArrow` & Native `useArrow`',
+        level: 'principal',
+        badge: 'Zero-Copy Physics',
+        summary:
+          'Even Arrow has subtle limits at multi-terabyte scale when columns hold large nested arrays or giant strings.',
+        bullets: [
+          {
+            label: 'Zero-Conversion `df.mapInArrow()` (Spark 3.3+)',
+            detail:
+              'Bypasses Pandas DataFrame object creation overhead altogether—handing your Python code raw `pyarrow.RecordBatch` iterators for DuckDB/Polars/PyTorch zero-copy pipelines!',
+          },
+          {
+            label: 'Arrow-Optimized Python UDFs (`useArrow=True` in Spark 3.5+)',
+            detail:
+              'Allows even scalar Python `@udf(..., useArrow=True)` to ride Arrow IPC batches instead of Pickle, cutting serialization overhead dramatically while keeping scalar Python syntax!',
+          },
+        ],
       },
     ],
     codeExample: {
       title: 'Escalation Ladder: Built-In SQL > Arrow Pandas UDF > Standard UDF',
       subtitle: 'Always climb from left to right; only reach for Python when native SQL cannot express it',
       badCode: {
-        label: 'Anti-Pattern: Row-by-Row Python @udf + Loop Inside @pandas_udf',
+        label: 'Anti-Pattern: Row-by-Row Python @udf',
         code: `from pyspark.sql.functions import udf
 
 @udf("double")
@@ -104,7 +1181,7 @@ def log_zscore_vec(val: pd.Series, mean: pd.Series, std: pd.Series) -> pd.Series
       },
     },
     physicalPlan: {
-      queryContext: 'BatchEvalPython (Pickle) vs ArrowEvalPython (Arrow Columnar Batches)',
+      queryContext: 'ArrowEvalPython (Arrow Columnar Batches) vs BatchEvalPython (Pickle)',
       lines: [
         {
           indent: 0,
@@ -131,15 +1208,13 @@ def log_zscore_vec(val: pd.Series, mean: pd.Series, std: pd.Series) -> pd.Series
         key: 'spark.sql.execution.arrow.pyspark.enabled',
         defaultVal: 'false (for toPandas/createDataFrame; Pandas UDF always uses Arrow)',
         recommended: 'true',
-        impact:
-          'Enables Arrow acceleration for `df.toPandas()` and `spark.createDataFrame(pdf)` transfers.',
+        impact: 'Enables Arrow acceleration for `df.toPandas()` and `spark.createDataFrame(pdf)` transfers.',
       },
       {
         key: 'spark.sql.execution.arrow.maxRecordsPerBatch',
         defaultVal: '10000',
         recommended: '10000 (lower to 1000–2000 for very wide rows or huge strings/arrays)',
-        impact:
-          'Caps rows per Arrow batch; prevents single huge Arrow vector buffers from overflowing `memoryOverhead` or Arrow 2GB buffer limits.',
+        impact: 'Caps rows per Arrow batch; prevents single huge Arrow vector buffers from overflowing `memoryOverhead`.',
       },
     ],
     quiz: [
@@ -170,569 +1245,6 @@ def log_zscore_vec(val: pd.Series, mean: pd.Series, std: pd.Series) -> pd.Series
         correctIndex: 1,
         explanation:
           '`BatchEvalPython` indicates legacy row-by-row Pickle UDF execution, while `ArrowEvalPython` indicates columnar Apache Arrow batch execution.',
-      },
-    ],
-  },
-  {
-    id: 'window-frames',
-    number: 12,
-    trackId: 'memory-io-streaming',
-    simulatorId: 'window-frames',
-    title: 'Window Functions: Exchange, Sort, ROWS vs RANGE & Unpartitioned Traps',
-    shortTitle: 'Window Functions',
-    tagline:
-      'Why Window.orderBy() without partitionBy() collapses your cluster to 1 task, and the subtle ROWS vs RANGE tie bug.',
-    difficulty: 'Intermediate Internals',
-    readMinutes: 15,
-    sparkVersions: 'Spark 2.x – 4.0',
-    mentalModel:
-      'Every `Window.partitionBy(p).orderBy(o)` triggers an `Exchange hashpartitioning(p)` + `Sort(p, o)` + `WindowExec`. Omitting `partitionBy()` forces `Exchange SinglePartition`—dumping your ENTIRE dataset onto 1 single Executor task! And `rangeBetween` groups rows by **value offset** (so tie values merge), whereas `rowsBetween` counts **physical row offsets**.',
-    scaleImpact:
-      'Knowing `WindowExec` frame boundaries prevents silent financial/analytics bugs on tied timestamps and stops `SinglePartition` OOM crashes.',
-    deepSections: [
-      {
-        title: '1. Physical Anatomy of `WindowExec`',
-        badge: 'Execution Pipeline',
-        summary:
-          'Unlike `groupBy` (which collapses rows and supports map-side `partial_sum`), Window functions preserve ALL input rows and CANNOT do map-side combine!',
-        bullets: [
-          {
-            label: 'Mandatory Shuffle + Full Partition Sort',
-            detail:
-              'Every distinct `partitionBy + orderBy` spec generates `Exchange hashpartitioning(partitionCols)` followed by `Sort(partitionCols ASC, orderCols ASC)`. Multiple windows with different `partitionBy` specs cause MULTIPLE shuffles!',
-          },
-          {
-            label: 'The `SinglePartition` Cluster Collapse',
-            detail:
-              'Calling `Window.orderBy("ts")` WITHOUT `.partitionBy(...)` forces `Exchange SinglePartition`: 100% of rows across the cluster funnel into ONE task on ONE executor!',
-          },
-        ],
-        callout: {
-          type: 'warning',
-          title: 'Default Frame Surprise in SQL/PySpark!',
-          body: 'When you specify `Window.partitionBy("u").orderBy("ts")` with `F.sum("amt")` and NO explicit `.rowsBetween()`, Spark defaults to `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`! If two rows share the exact same `ts`, BOTH receive the combined sum of both tied rows—often surprising analysts expecting a strict row-by-row running total (`rowsBetween(unboundedPreceding, currentRow)`)!',
-        },
-      },
-      {
-        title: '2. `rowsBetween` vs `rangeBetween` & Top-N Optimization',
-        badge: 'Frame Semantics',
-        summary:
-          'Picking the right frame changes both correctness on duplicates and internal buffer memory.',
-        bullets: [
-          {
-            label: '`rowsBetween(-1, 1)` (Physical Row Window)',
-            detail:
-              'Includes strictly 1 physical row before, current row, and 1 row after—even if values are identical.',
-          },
-          {
-            label: '`rangeBetween(-3600, 0)` (Logical Value Window)',
-            detail:
-              'Includes all rows whose `orderBy` numeric/timestamp-seconds value falls within `[current_val - 3600, current_val]`! Ideal for true 1-hour sliding event-time windows on irregular timestamps.',
-          },
-          {
-            label: 'Top-N Filtering Optimization (`WindowExec` -> `TakeOrderedAndProject` / Filter Pushdown)',
-            detail:
-              'When doing `row_number() <= K` (deduplication!), Spark’s optimizer inserts a map-side `RankLimit` / partial top-K pruning or `TakeOrdered` optimization in newer versions, drastically cutting shuffle load!',
-          },
-        ],
-      },
-    ],
-    codeExample: {
-      title: 'Safe Running Totals, Sliding Value Ranges & Fast Deduplication',
-      subtitle: 'Distinguishing ROWS vs RANGE on ties and sharing Window specs to prevent extra shuffles',
-      badCode: {
-        label: 'Anti-Pattern: Global Window Without partitionBy + Multiple Differing Specs',
-        code: `# 1) Forces Exchange SinglePartition -> 100% data to 1 executor -> OOM!
-global_w = Window.orderBy("event_ts")
-df = df.withColumn("global_rank", F.row_number().over(global_w))
-
-# 2) Implicit rangeBetween treats duplicate timestamps as a combined lump!
-w_dup = Window.partitionBy("acct").orderBy("event_ts")
-df = df.withColumn("running_bal", F.sum("delta").over(w_dup))`,
-        whySlow:
-          'Unpartitioned `Window.orderBy()` serializes the entire distributed cluster onto 1 single thread; implicit default range frame produces unexpected jumps on identical timestamps.',
-      },
-      goodCode: {
-        label: 'Production Pattern: Explicit rowsBetween + Range Time Windows + Reused Specs',
-        code: `from pyspark.sql import Window, functions as F
-
-# 1) Deterministic row-by-row running sum (use tie-breaker column + explicit rowsBetween!)
-w_running = (
-    Window.partitionBy("acct")
-          .orderBy("event_ts", "tx_id")
-          .rowsBetween(Window.unboundedPreceding, Window.currentRow)
-)
-
-# 2) True 1-hour sliding time window using unix seconds + rangeBetween!
-w_1h = (
-    Window.partitionBy("acct")
-          .orderBy(F.col("event_ts").cast("long"))
-          .rangeBetween(-3600, 0)
-)
-
-res = (
-    df.withColumn("running_bal", F.sum("delta").over(w_running))
-      .withColumn("spend_last_1h", F.sum("spend").over(w_1h))
-)`,
-        whyFast:
-          'Every window stays distributed across `acct` partitions, tie-breaking ensures deterministic order, and explicit frames match exact analytical intent.',
-      },
-    },
-    physicalPlan: {
-      queryContext: 'WindowExec pipeline vs dangerous SinglePartition plan',
-      lines: [
-        {
-          indent: 0,
-          operator: 'Window [sum(delta#3) windowspecdefinition(acct#1, event_ts#2 ASC, tx_id#4 ASC, specifiedwindowframe(RowFrame, unboundedpreceding$(), currentrow$()))]',
-          annotation: 'RowFrame streams across already-sorted partition with O(1) accumulator state!',
-          highlight: 'normal',
-        },
-        {
-          indent: 1,
-          operator: '+- *(2) Sort [acct#1 ASC, event_ts#2 ASC, tx_id#4 ASC]',
-          annotation: 'Local partition sort (may spill if single account partition is massive)',
-          highlight: 'codegen',
-        },
-        {
-          indent: 2,
-          operator: '+- Exchange hashpartitioning(acct#1, 200)',
-          annotation: 'Distributes accounts across 200 partitions (avoiding SinglePartition!)',
-          highlight: 'shuffle',
-        },
-      ],
-    },
-    tuningKnobs: [
-      {
-        key: 'spark.sql.windowExec.buffer.in.memory.threshold',
-        defaultVal: '4096',
-        recommended: '4096–10000',
-        impact:
-          'Max rows buffered in memory inside WindowExec for unbounded/current frame evaluation before spilling to ExternalAppendOnlyUnsafeRowArray.',
-      },
-      {
-        key: 'spark.sql.windowExec.buffer.spill.threshold',
-        defaultVal: 'Integer.MAX_VALUE (or spark.sql.execution.topKSortFallbackThreshold)',
-        recommended: 'Default (tune if Window OOMs on giant unbounded frames)',
-        impact:
-          'Controls when WindowExec’s row buffer spills to local SSD.',
-      },
-    ],
-    quiz: [
-      {
-        id: 'q12-1',
-        scenario:
-          'Account A1 has two transactions at the exact same timestamp `10:00:00`: $50 and $30. You compute `F.sum("amt").over(Window.partitionBy("acct").orderBy("ts"))` with NO `.rowsBetween()`. What values appear for the two rows?',
-        options: [
-          '$50 on row 1, $80 on row 2',
-          '$80 on BOTH row 1 and row 2',
-          '$50 on row 1, $30 on row 2',
-          'Spark throws an AnalysisException for duplicate timestamps',
-        ],
-        correctIndex: 1,
-        explanation:
-          'When `.orderBy()` is present without an explicit frame, Spark defaults to `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`. Because both rows have the same orderBy value (`10:00:00`), both peer rows belong to the same logical range and get `$80`.',
-      },
-      {
-        id: 'q12-2',
-        scenario:
-          'In Spark UI Physical Plan, you spot `Exchange SinglePartition` immediately below `Window`. What caused it?',
-        options: [
-          'You set AQE enabled=true',
-          'Your Window specification omitted `.partitionBy(...)` (only called `Window.orderBy(...)`)',
-          'Your input Parquet file was compressed with Snappy',
-          'You used `dense_rank()` instead of `row_number()`',
-        ],
-        correctIndex: 1,
-        explanation:
-          'Global ordering across the entire dataset without `partitionBy` forces Spark to funnel every row to 1 partition (`SinglePartition`) on 1 task.',
-      },
-    ],
-  },
-  {
-    id: 'parquet-pruning',
-    number: 13,
-    trackId: 'memory-io-streaming',
-    simulatorId: 'parquet-pruning',
-    title: 'Parquet Internals: Columnar Pruning, Row-Group Skipping & Z-Ordering',
-    shortTitle: 'Parquet & Z-Ordering',
-    tagline:
-      'How Partition Pruning, Footer Min/Max Statistics, Dictionary/RLE encoding, and Z-Order curves eliminate 95%+ of Disk I/O.',
-    difficulty: 'Staff / Production',
-    readMinutes: 16,
-    sparkVersions: 'Spark 3.x + Delta/Iceberg',
-    mentalModel:
-      'CSV/JSON forces reading every byte of every row to evaluate a filter. Parquet flips data layout on its head: files are split into **Row Groups (~128 MB)**, stored column-by-column (**Column Chunks** + **Pages**), with a **Footer** holding exact `min`, `max`, and `null_count` per column per Row Group—letting Spark skip entire chunks before reading data bytes!',
-    scaleImpact:
-      'Combining Partition Pruning + Column Projection + Parquet Min/Max Skipping + Z-Ordering routinely cuts S3/ADLS scan volume from 10 TB down to < 50 GB.',
-    deepSections: [
-      {
-        title: '1. Inside a `.parquet` File: Row Groups, Pages & Footer Metadata',
-        badge: 'Storage Anatomy',
-        summary:
-          'A Parquet file is self-describing and optimized for selective I/O (HTTP Range GETs on S3/GCS/ADLS).',
-        bullets: [
-          {
-            label: 'Three-Level Storage Hierarchy',
-            detail:
-              'File → **Row Groups** (horizontal slices, ~128 MB default) → **Column Chunks** (one per column inside a Row Group) → **Pages** (1 MB units encoded with Dictionary, Run-Length Encoding [RLE], Bit-Packing, Snappy/Zstd).',
-          },
-          {
-            label: 'Footer Read First (Seek to End of File)',
-            detail:
-              'Spark reads the last few KB (the Parquet Footer) FIRST: it gets the schema, exact byte offsets of every Column Chunk (so selecting 3 of 200 columns skips 98.5% of bytes!), AND `min`/`max` statistics for every Column Chunk in every Row Group!',
-          },
-        ],
-      },
-      {
-        title: '2. Three Layers of Data Skipping + Dynamic Partition Pruning (DPP)',
-        badge: 'I/O Elimination',
-        summary:
-          'Spark skips data at Directory level, File/Row-Group level, and Join-Time level.',
-        bullets: [
-          {
-            label: 'Layer 1: Static Partition Pruning (`year=2026/month=12/`)',
-            detail:
-              'Directory layout skips entire folders at planning time. Danger: over-partitioning by high-cardinality keys (`user_id=`) creates millions of 10 KB "Small Files", killing S3 listing and Parquet metadata reads!',
-          },
-          {
-            label: 'Layer 2: Parquet Row-Group Min/Max & Bloom Filters (`PushedFilters`)',
-            detail:
-              'If a Row Group footer says `amount: min=10, max=450` and your query asks `WHERE amount > 900`, Spark skips the ENTIRE 128 MB Row Group without decoding a single row! (Works best if data is **sorted** or **Z-ordered** on filter columns!).',
-          },
-          {
-            label: 'Layer 3: Dynamic Partition Pruning (DPP, Spark 3.0+)',
-            detail:
-              'When joining a partitioned Fact table (`event_date`) against a filtered small Dim table (`WHERE quarter = "Q4"`), Spark injects the broadcasted Dim dates dynamically into the Fact `FileScan` to prune Fact partitions at runtime!',
-          },
-        ],
-        callout: {
-          type: 'performance',
-          title: 'Why Z-Ordering / Liquid Clustering Beats Plain Sorting',
-          body: 'Plain `sortBy("colA")` gives tight `[min, max]` ranges for `colA`, leaving `colB` scattered randomly across all files (`[0, 1M]` everywhere!). Space-filling **Z-Order curves** (in Delta Lake / Iceberg) interleave bits of `(colA, colB)` so BOTH columns stay tightly clustered inside adjacent Row Groups/Files!',
-        },
-      },
-    ],
-    codeExample: {
-      title: 'Preventing Small Files & Maximizing Row-Group Data Skipping',
-      subtitle: 'Writing compact sorted/clustered Parquet instead of millions of tiny files',
-      badCode: {
-        label: 'Anti-Pattern: Partitioning by High-Cardinality Column + Unsorted Writes',
-        code: `# Partitioning by user_id or event_id creates 500,000 tiny directories!
-# Listing S3 metadata takes longer than scanning the actual data!
-df.write.partitionBy("user_id", "event_date").parquet("s3a://lake/bad_events/")`,
-        whySlow:
-          'Small-file explosion: Driver spends minutes listing S3 keys and opening millions of tiny Parquet footers, destroying vectorized throughput and blowing S3 API costs.',
-      },
-      goodCode: {
-        label: 'Production Pattern: Coarse Partitioning + sortWithinPartitions / Z-Order',
-        code: `# 1) Partition only on coarse low-cardinality keys (~1 GB+ per partition)
-# 2) Sort within partitions on high-frequency filter keys so Parquet Min/Max tightly skips!
-(
-    df.repartition("event_date")  # Aligns 1 task per date partition (avoiding small files per task)
-      .sortWithinPartitions("merchant_id", "amount")
-      .write
-      .option("compression", "zstd")
-      .partitionBy("event_date")
-      .mode("overwrite")
-      .parquet("s3a://lake/events_optimized/")
-)
-# In Delta Lake: OPTIMIZE events ZORDER BY (merchant_id, customer_id)`,
-        whyFast:
-          'Produces healthy 128 MB–512 MB Parquet files with tight `[min, max]` Row Group bounds on `merchant_id` and `amount`, enabling massive `PushedFilters` skipping.',
-      },
-    },
-    physicalPlan: {
-      queryContext: 'Inspecting PartitionFilters, PushedFilters & ReadSchema in FileScan parquet',
-      lines: [
-        {
-          indent: 0,
-          operator: '*(1) Filter (isnotnull(amount#5) AND (amount#5 > 900.0))',
-          annotation: 'Evaluated in Vectorized memory ONLY on surviving Row Groups',
-          highlight: 'codegen',
-        },
-        {
-          indent: 1,
-          operator: '+- FileScan parquet [tx_id#1,amount#5,event_date#9]',
-          annotation: 'ReadSchema pruned 48 unused columns before issuing HTTP Range GETs!',
-          highlight: 'scan',
-        },
-        {
-          indent: 2,
-          operator: 'PartitionFilters: [isnotnull(event_date#9), (event_date#9 = 2026-12-01), dynamicpruningexpression(event_date#9 IN dynamicpruning#40)]',
-          annotation: 'Static + Dynamic Partition Pruning skips 99% of date folders',
-          highlight: 'broadcast',
-        },
-        {
-          indent: 2,
-          operator: 'PushedFilters: [IsNotNull(amount), GreaterThan(amount,900.0)]',
-          annotation: 'Parquet Reader compares Row Group footer min/max & skips non-matching chunks!',
-          highlight: 'scan',
-        },
-      ],
-    },
-    tuningKnobs: [
-      {
-        key: 'spark.sql.parquet.filterPushdown',
-        defaultVal: 'true',
-        recommended: 'true',
-        impact: 'Pushes filter predicates to Parquet Row Group & Page statistics.',
-      },
-      {
-        key: 'spark.sql.parquet.enableVectorizedReader',
-        defaultVal: 'true',
-        recommended: 'true (auto-falls back for deeply nested structs/maps)',
-        impact:
-          'Reads batches of 4,096 columnar values directly into off-heap `ColumnarBatch` arrays instead of row-by-row.',
-      },
-      {
-        key: 'spark.sql.optimizer.dynamicPartitionPruning.enabled',
-        defaultVal: 'true',
-        recommended: 'true',
-        impact:
-          'Prunes partitioned Fact scans dynamically using filtered dimension keys during Joins.',
-      },
-    ],
-    quiz: [
-      {
-        id: 'q13-1',
-        scenario:
-          'Your 10 TB Parquet table has random unsorted rows across 5,000 files (`min=1, max=99999999` in every file’s footer). You run `WHERE customer_id = 42819`. How many Row Groups can Parquet Min/Max stats skip?',
-        options: [
-          '99.9% of Row Groups',
-          'Almost 0% — because customer_id=42819 falls inside [1, 99999999] in every single Row Group!',
-          '50% automatically via Bloom filters',
-          'All files except 1',
-        ],
-        correctIndex: 1,
-        explanation:
-          'Parquet Min/Max skipping only works when values are clustered/sorted! If every Row Group spans `[1, 99999999]`, `min <= 42819 <= max` evaluates TRUE everywhere, forcing Spark to scan all 5,000 files (unless sorted, Z-ordered, or Parquet Bloom filters are explicitly enabled).',
-      },
-      {
-        id: 'q13-2',
-        scenario:
-          'What is Dynamic Partition Pruning (DPP)?',
-        options: [
-          'Deleting empty partitions from S3 automatically',
-          'Reusing broadcasted filter results from a small Dimension table inside a Join to skip scanning unmatched Partition folders of a large Fact table',
-          'Coalescing partitions after a shuffle',
-          'Compressing Parquet footers with Zstd',
-        ],
-        correctIndex: 1,
-        explanation:
-          'DPP avoids scanning irrelevant date/region folders in a huge Fact table when the filter lives on the Dimension table rather than directly on the Fact query.',
-      },
-    ],
-  },
-  {
-    id: 'structured-streaming',
-    number: 14,
-    trackId: 'memory-io-streaming',
-    simulatorId: 'structured-streaming',
-    title: 'Structured Streaming: Micro-Batch, Watermarks & Stateful Eviction',
-    shortTitle: 'Streaming & Watermarks',
-    tagline:
-      'Event-Time vs Processing-Time, Watermark bounds (`maxEventTime - delay`), RocksDB State Store eviction, and Output Modes.',
-    difficulty: 'Staff / Production',
-    readMinutes: 18,
-    sparkVersions: 'Spark 3.x – 4.0',
-    mentalModel:
-      'Structured Streaming models an endless stream as an **unbounded append-only table** processed via deterministic micro-batches (or Continuous/Real-Time mode). Every stateful aggregation (`groupBy(window("event_time", ...))`, `dropDuplicates`) relies on a **Watermark** (`max_event_time - late_threshold`) to know when late events are dropped and old window buckets can safely be purged from State Store RAM/RocksDB!',
-    scaleImpact:
-      'Forgetting a Watermark on a stateful streaming aggregation leaks state memory indefinitely until every Executor crashes with OOM; picking the wrong Output Mode (`Append` vs `Update`) silently delays emissions or breaks sinks.',
-    deepSections: [
-      {
-        title: '1. Micro-Batch Execution Loop & Exactly-Once Checkpointing',
-        badge: 'Fault Tolerance',
-        summary:
-          'Every trigger (`processingTime="10 seconds"` or `availableNow=True`), Spark runs a small deterministic batch job.',
-        bullets: [
-          {
-            label: 'Offset Log → Execution → State Store → Commit Log',
-            detail:
-              '1) Driver records exact Kafka offsets `[startOffset, endOffset]` to Checkpoint **Offset Log (WAL)** BEFORE executing. 2) Executors process batch, updating partitioned **State Store** (HDFSBackedStateStore or **RocksDB**). 3) Sink commits idempotently, and Driver writes **Commit Log**. On crash, Spark replays exact uncommitted offsets deterministically!',
-          },
-          {
-            label: '`trigger(availableNow=True)` — Cost-Saving Incremental Batch',
-            detail:
-              'Processes all new files/Kafka messages accumulated since the last checkpoint in bounded micro-batches, then **shuts down the cluster**! Combines streaming state tracking with serverless batch costs.',
-          },
-        ],
-      },
-      {
-        title: '2. Event Time vs Processing Time & Watermark Math',
-        badge: 'Late Data Engine',
-        summary:
-          'Events from mobile devices or IoT sensors frequently arrive minutes or hours late and out-of-order.',
-        bullets: [
-          {
-            label: 'Watermark Formula: `W = max(EventTime_seen) - DelayThreshold`',
-            detail:
-              'Spark tracks the global maximum `event_time` observed across Batch `N` and advances the Watermark for Batch `N+1`! Note: Watermark advances **strictly monotonically** based on `event_time` inside the data—NOT wall-clock time!',
-          },
-          {
-            label: 'Two Critical Actions When Watermark Crosses Window End',
-            detail:
-              '1) **Drop Too-Late Events**: Any arriving record with `event_time < Watermark` is silently discarded (no longer updates old state). 2) **Evict & Finalize State**: Any window whose `window_end < Watermark` is purged from State Store memory forever—keeping State Store size O(active_window_duration) instead of infinite!',
-          },
-        ],
-        callout: {
-          type: 'invariant',
-          title: 'Append Mode Latency Surprise!',
-          body: 'In **Update Mode**, Spark emits updated window totals immediately on every micro-batch as new events arrive. In **Append Mode** (required for Parquet/Delta file sinks!), Spark **HOLDS BACK** emitting a window’s output row until `Watermark > window_end`—meaning a 10-minute watermark delays your first output by 10+ minutes of event time!',
-        },
-      },
-      {
-        title: '3. RocksDB State Store & Stream-Stream Joins',
-        badge: 'Production Scale',
-        summary:
-          'Default `HDFSBackedStateStoreProvider` holds ALL active state keys in Executor JVM Heap (`HashMap`), risking massive GC pauses above a few million keys.',
-        bullets: [
-          {
-            label: 'RocksDBStateStoreProvider (Spark 3.2+)',
-            detail:
-              'Stores state off-heap in local native C++ RocksDB SSTables + incremental delta snapshots to S3/HDFS—scaling cleanly to hundreds of millions of active keys (`spark.sql.streaming.stateStore.providerClass`).',
-          },
-          {
-            label: 'Stream-Stream Joins Require Double Watermarks',
-            detail:
-              'Joining `clicks` and `impressions` requires buffering unmatched events from BOTH sides in State Store! You MUST define `.withWatermark()` on BOTH streams AND a bounded time range condition (`click_ts BETWEEN imp_ts AND imp_ts + INTERVAL 15 MINUTES`) so Spark can evict unmatched state.',
-          },
-        ],
-      },
-    ],
-    codeExample: {
-      title: 'Production Stateful Streaming With Watermark & RocksDB State Store',
-      subtitle: 'Handling late events cleanly while bounding Executor memory forever',
-      badCode: {
-        label: 'Anti-Pattern: Stateful Aggregation Without Watermark (Guaranteed State OOM)',
-        code: `# NO withWatermark()! Every 5-minute window bucket since Day 1 stays
-# pinned in Executor State Store memory FOREVER until cluster OOMs!
-agg = (
-    kafka_df.groupBy(F.window("event_time", "5 minutes"), "user_id")
-            .count()
-)
-agg.writeStream.outputMode("update").format("delta").start("s3a://out/counts/")`,
-        whySlow:
-          'Without a watermark, Spark can never know if an event from 6 months ago might still arrive, so it retains 100% of historical window state keys indefinitely.',
-      },
-      goodCode: {
-        label: 'Production Pattern: Bounded Watermark + RocksDB + Checkpointing',
-        code: `from pyspark.sql import functions as F
-
-spark.conf.set(
-    "spark.sql.streaming.stateStore.providerClass",
-    "org.apache.spark.sql.execution.streaming.state.RocksDBStateStoreProvider"
-)
-spark.conf.set("spark.sql.shuffle.partitions", "200")
-
-windowed_counts = (
-    kafka_df
-    .withWatermark("event_time", "10 minutes")  # Bounds late data + enables state eviction!
-    .groupBy(
-        F.window("event_time", "5 minutes", "1 minute"),  # Sliding 5m window every 1m
-        F.col("service_name")
-    )
-    .agg(F.count("*").alias("req_count"))
-)
-
-query = (
-    windowed_counts.writeStream
-    .outputMode("append")  # Emits finalized row once Watermark > window.end
-    .option("checkpointLocation", "s3a://checkpoints/req_counts_v1/")
-    .trigger(processingTime="30 seconds")
-    .format("parquet")
-    .start("s3a://lake/req_counts/")
-)`,
-        whyFast:
-          'Watermark drops events older than `max(event_time) - 10m` and purges finalized windows from RocksDB off-heap state, giving bounded memory and exactly-once guarantees.',
-      },
-    },
-    physicalPlan: {
-      queryContext: 'Streaming StatefulOperator (`StateStoreSave` -> `StateStoreRestore`)',
-      lines: [
-        {
-          indent: 0,
-          operator: 'StateStoreSave [window#14, service_name#2], state info [checkpoint=..., ver=42]',
-          annotation: 'Writes updated buckets & EVICTS windows where window.end < Watermark!',
-          highlight: 'broadcast',
-        },
-        {
-          indent: 1,
-          operator: '+- *(2) HashAggregate(keys=[window#14, service_name#2], functions=[merge_count(...)])',
-          annotation: 'Combines incoming micro-batch partial sums with existing state',
-          highlight: 'codegen',
-        },
-        {
-          indent: 2,
-          operator: '+- StateStoreRestore [window#14, service_name#2]',
-          annotation: 'Loads active state keys from RocksDB off-heap store for this partition',
-          highlight: 'normal',
-        },
-        {
-          indent: 3,
-          operator: '+- Exchange hashpartitioning(window#14, service_name#2, 200)',
-          annotation: 'Routes identical state keys consistently to the same Stateful partition!',
-          highlight: 'shuffle',
-        },
-        {
-          indent: 4,
-          operator: '+- EventTimeWatermark event_time#1: TimestampType, delay = 10 minutes',
-          annotation: 'Drops records with event_time < currentWatermark; updates max event time',
-          highlight: 'skew',
-        },
-      ],
-    },
-    tuningKnobs: [
-      {
-        key: 'spark.sql.streaming.stateStore.providerClass',
-        defaultVal: 'HDFSBackedStateStoreProvider',
-        recommended: 'RocksDBStateStoreProvider (for >1M state keys)',
-        impact:
-          'Moves streaming state off JVM heap into native RocksDB, eliminating JVM GC pauses on huge stateful streams.',
-      },
-      {
-        key: 'spark.sql.streaming.statefulOperator.checkCorrectness.enabled',
-        defaultVal: 'true',
-        recommended: 'true',
-        impact:
-          'Prevents invalid unsupported multi-stateful queries (e.g., chaining two stateful ops cleanly requires Spark 3.x watermark propagation).',
-      },
-      {
-        key: 'spark.sql.shuffle.partitions',
-        defaultVal: '200 (Cannot change across restarts from same checkpoint!)',
-        recommended: 'Pick carefully before first deploy (remember: baked into State checkpoint!)',
-        impact:
-          'WARNING: Changing `shuffle.partitions` after a stateful stream starts breaks State Store partition mapping on restart from checkpoint!',
-      },
-    ],
-    quiz: [
-      {
-        id: 'q14-1',
-        scenario:
-          'You deploy a streaming query with `.withWatermark("event_time", "10 minutes")` and `outputMode("append")` aggregating 5-minute windows `[10:00, 10:05)`. Events for `10:02` arrive, followed by `10:12` at wall clock `10:13`. Why hasn’t the `[10:00, 10:05)` window been written to Parquet yet?',
-        options: [
-          'Parquet doesn’t support Structured Streaming',
-          'Watermark is `10:12 - 10m = 10:02`, which has NOT yet crossed `window.end (10:05)` — Append mode waits until `Watermark > 10:05` (an event >= 10:16 arrives)!',
-          'RocksDB dropped the window',
-          'You need `coalesce(1)` first',
-        ],
-        correctIndex: 1,
-        explanation:
-          'Append mode guarantees finalized immutable rows: it cannot emit `[10:00, 10:05)` until `Watermark = max(event_time) - 10m > 10:05`, meaning an event with timestamp > `10:15` must first arrive to advance the event-time watermark past `10:05`.',
-      },
-      {
-        id: 'q14-2',
-        scenario:
-          'Your stateful stream has been running in production for 3 weeks with a checkpoint on S3. You notice partitions are small and try changing `spark.sql.shuffle.partitions` from `200` to `50` and restarting from the same checkpoint. What happens?',
-        options: [
-          'AQE smoothly shrinks state to 50 partitions',
-          'Spark throws an IllegalStateException / fails because State Store directories are keyed strictly by partition count (0..199) in the existing checkpoint!',
-          'Spark doubles throughput immediately',
-          'Old keys are silently duplicated 4 times',
-        ],
-        correctIndex: 1,
-        explanation:
-          'Stateful streaming queries hash keys across the exact number of State Store partitions recorded in checkpoint metadata; changing `spark.sql.shuffle.partitions` invalidates state partition mapping on checkpoint recovery.',
       },
     ],
   },

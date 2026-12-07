@@ -1,30 +1,5 @@
-import React, { useState } from 'react';
-import { SimulatorControls } from '../SimulatorControls';
-import { useStepAnimation } from '../../hooks/useStepAnimation';
-import { Cpu, Zap } from 'lucide-react';
-
-const STEPS = [
-  {
-    title: 'Step 1: Input Row Loaded (Volcano Heap Objects vs UnsafeRow Binary)',
-    narrative:
-      'Volcano allocates Java Heap objects (String header + char[] + Boxed Integer) that trigger GC. Tungsten packs the entire row into flat off-heap bytes inside UnsafeRow.',
-  },
-  {
-    title: 'Step 2: Filter Operator (amount > 100)',
-    narrative:
-      'Volcano invokes virtual next() across heap pointers (L1 cache miss). Whole-Stage CodeGen reads a CPU register directly inside a single fused Java while() loop!',
-  },
-  {
-    title: 'Step 3: Project Operator (amount * 2)',
-    narrative:
-      'Volcano calls a 2nd virtual next() and allocates another intermediate Row object. CodeGen multiplies the register value right inside the same loop!',
-  },
-  {
-    title: 'Step 4: HashAggregate Update',
-    narrative:
-      'Volcano finishes ~8.4x slower with high GC pause overhead. Whole-Stage CodeGen completes the batch at memory-bandwidth speed with near-zero GC!',
-  },
-];
+import React, { useState, useRef } from 'react';
+import { ParticleCanvas, drawRoundedBox } from './ParticleCanvas';
 
 const SAMPLE_ROWS = [
   { id: 42, tag: 'spark', active: true, nullTag: false, hexTag: '73 70 61 72 6b' },
@@ -33,173 +8,140 @@ const SAMPLE_ROWS = [
 ];
 
 export const TungstenCodegenSim: React.FC = () => {
-  const anim = useStepAnimation(STEPS.length, 1800);
   const [rowIdx, setRowIdx] = useState(0);
-
   const row = SAMPLE_ROWS[rowIdx];
-  const volcanoPct = [10, 32, 55, 76][anim.step];
-  const codegenPct = [18, 52, 84, 100][anim.step];
+
+  const dotsRef = useRef<{ x: number; speed: number; isCodegen: boolean; idx: number }[]>([]);
+  if (dotsRef.current.length === 0) {
+    for (let i = 0; i < 36; i++) {
+      dotsRef.current.push({
+        x: Math.random(),
+        speed: i % 2 === 0 ? 0.34 : 0.085,
+        isCodegen: i % 2 === 0,
+        idx: i,
+      });
+    }
+  }
+
+  const draw = ({
+    ctx,
+    width,
+    height,
+    timeSec,
+    dtSec,
+  }: {
+    ctx: CanvasRenderingContext2D;
+    width: number;
+    height: number;
+    timeSec: number;
+    dtSec: number;
+  }) => {
+    const volcanoY = height * 0.3;
+    const codegenY = height * 0.72;
+
+    // Volcano Lane
+    drawRoundedBox(ctx, 16, volcanoY - 28, width - 32, 56, 10, '#0f172a', '#e11d48');
+    ctx.fillStyle = '#fda4af';
+    ctx.font = 'bold 11px JetBrains Mono, monospace';
+    ctx.fillText('Legacy Volcano Iterator (next() virtual hops + JVM Heap GC)', 26, volcanoY - 12);
+
+    [0.25, 0.5, 0.75].forEach((gx, i) => {
+      drawRoundedBox(ctx, width * gx - 26, volcanoY - 2, 52, 20, 4, '#1e293b', '#f43f5e');
+      ctx.fillStyle = '#fecdd3';
+      ctx.font = '9px JetBrains Mono, monospace';
+      ctx.fillText(['Filter', 'Project', 'Agg'][i], width * gx - 18, volcanoY + 11);
+    });
+
+    // Tungsten CodeGen Lane
+    drawRoundedBox(ctx, 16, codegenY - 28, width - 32, 56, 10, 'rgba(6, 182, 212, 0.1)', '#06b6d4');
+    ctx.fillStyle = '#67e8f9';
+    ctx.font = 'bold 11px JetBrains Mono, monospace';
+    ctx.fillText('Tungsten *(1) Whole-Stage CodeGen (1 Tight Java Loop in CPU Registers)', 26, codegenY - 12);
+    ctx.fillStyle = '#a7f3d0';
+    ctx.font = '10px JetBrains Mono, monospace';
+    ctx.fillText('while(hasNext) { if (amt > 100) agg += amt * 2; }  // 0 Heap Allocs!', 26, codegenY + 12);
+
+    for (const d of dotsRef.current) {
+      // Volcano stalls briefly at checkpoints + emits GC jitter
+      const atGate = !d.isCodegen && (Math.abs(d.x - 0.25) < 0.03 || Math.abs(d.x - 0.5) < 0.03 || Math.abs(d.x - 0.75) < 0.03);
+      d.x += (atGate ? d.speed * 0.2 : d.speed) * dtSec;
+      if (d.x > 0.96) d.x = 0.04;
+
+      const py = d.isCodegen ? codegenY + 12 : volcanoY + 8 + Math.sin(timeSec * 8 + d.idx) * 2;
+      ctx.beginPath();
+      ctx.arc(d.x * width, py, d.isCodegen ? 3.5 : 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = d.isCodegen ? '#22d3ee' : '#fb7185';
+      ctx.fill();
+    }
+  };
 
   return (
     <div className="space-y-4">
-      <SimulatorControls
-        isPlaying={anim.isPlaying}
-        onTogglePlay={anim.togglePlay}
-        onStepBack={anim.stepBack}
-        onStepForward={anim.stepForward}
-        onReset={anim.reset}
-        step={anim.step}
-        totalSteps={STEPS.length}
-        stepTitle={STEPS[anim.step].title}
-        stepNarrative={STEPS[anim.step].narrative}
-        speed={anim.speed}
-        onCycleSpeed={anim.cycleSpeed}
-      />
+      <ParticleCanvas height={210} onFrame={draw} />
 
-      <div className="sim-grid-bg rounded-xl border border-[var(--border-subtle)] bg-[#080d18] p-4 sm:p-5 text-slate-100 space-y-5">
-        {/* Execution Model Race */}
-        <div className="grid gap-4 md:grid-cols-2">
-          {/* Volcano */}
-          <div className="rounded-xl border border-rose-500/35 bg-rose-950/15 p-4">
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-xs font-bold text-rose-300">
-                Legacy Volcano Iterator Model
-              </span>
-              <span className="rounded bg-rose-500/20 px-2 py-0.5 font-mono text-[10px] text-rose-200">
-                3 Virtual Calls / Row + GC
-              </span>
-            </div>
-
-            <div className="mt-3 flex items-center justify-between gap-1 font-mono text-[10px]">
-              {['Scan.next()', 'Filter.next()', 'Proj.next()', 'Agg.next()'].map((op, i) => (
-                <div
-                  key={op}
-                  className={`flex-1 rounded border px-1.5 py-2 text-center transition ${
-                    anim.step === i
-                      ? 'border-rose-400 bg-rose-500/25 text-white font-bold'
-                      : 'border-slate-700 bg-slate-900/70 text-slate-400'
-                  }`}
-                >
-                  {op}
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-3 space-y-1">
-              <div className="flex justify-between font-mono text-[10px] text-slate-400">
-                <span>100M Rows Progress</span>
-                <span className="text-rose-300">{volcanoPct}% (GC Stalls)</span>
-              </div>
-              <div className="h-2.5 overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className="h-full rounded-full bg-rose-500 transition-all duration-500"
-                  style={{ width: `${volcanoPct}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Whole-Stage CodeGen */}
-          <div className="rounded-xl border border-cyan-500/45 bg-cyan-950/15 p-4">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 font-mono text-xs font-bold text-cyan-300">
-                <Zap className="h-3.5 w-3.5 text-amber-400" />
-                Tungsten *(1) Whole-Stage CodeGen
-              </span>
-              <span className="rounded bg-cyan-500/20 px-2 py-0.5 font-mono text-[10px] text-cyan-200">
-                1 Fused Loop · Registers
-              </span>
-            </div>
-
-            <div className="mt-3 rounded-lg border border-cyan-500/30 bg-slate-950/80 px-3 py-2 font-mono text-[10.5px] leading-relaxed text-cyan-200">
-              <div>while (batch.hasNext()) &#123;</div>
-              <div className={anim.step >= 1 ? 'text-emerald-300 font-semibold' : 'text-slate-400'}>
-                &nbsp;&nbsp;if (amt &gt; 100) aggSum += amt * 2; // No heap alloc!
-              </div>
-              <div>&#125;</div>
-            </div>
-
-            <div className="mt-3 space-y-1">
-              <div className="flex justify-between font-mono text-[10px] text-slate-400">
-                <span>100M Rows Progress</span>
-                <span className="text-emerald-300">{codegenPct}% (9.2x faster)</span>
-              </div>
-              <div className="h-2.5 overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-500"
-                  style={{ width: `${codegenPct}%` }}
-                />
-              </div>
-            </div>
+      {/* Interactive UnsafeRow Byte-Level Inspector */}
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-mono text-xs font-bold text-orange-500">
+            Interactive Tungsten UnsafeRow Binary Byte Inspector
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {SAMPLE_ROWS.map((r, i) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => setRowIdx(i)}
+                className={`rounded-md border px-2 py-1 font-mono text-[10.5px] transition ${
+                  rowIdx === i
+                    ? 'border-orange-500 bg-orange-500/15 font-bold text-orange-500'
+                    : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
+                }`}
+              >
+                Row({r.id}, {r.nullTag ? 'NULL' : `"${r.tag}"`}, {String(r.active)})
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* UnsafeRow Binary Byte-Level Inspector */}
-        <div className="rounded-xl border border-slate-700/80 bg-slate-900/75 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Cpu className="h-4 w-4 text-orange-400" />
-              <span className="font-mono text-xs font-bold text-orange-300">
-                Interactive Tungsten UnsafeRow Binary Memory Layout (Off-Heap / Contiguous Bytes)
-              </span>
+        <div className="mt-3 grid gap-2 sm:grid-cols-5 font-mono text-[10.5px]">
+          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5">
+            <div className="text-[9px] uppercase text-amber-500">Null Bitset (8B)</div>
+            <div className="mt-1 font-bold text-[var(--text-primary)]">
+              {row.nullTag ? '0b00000010' : '0b00000000'}
             </div>
-
-            <div className="flex gap-1.5">
-              {SAMPLE_ROWS.map((r, i) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => setRowIdx(i)}
-                  className={`rounded-md border px-2 py-1 font-mono text-[10px] transition ${
-                    rowIdx === i
-                      ? 'border-orange-400 bg-orange-500/20 text-orange-200'
-                      : 'border-slate-700 bg-slate-950 text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Row({r.id}, {r.nullTag ? 'NULL' : `"${r.tag}"`}, {String(r.active)})
-                </button>
-              ))}
+            <div className="mt-0.5 text-[9px] text-[var(--text-muted)]">
+              Bit #1 = {row.nullTag ? '1 (NULL)' : '0'}
             </div>
           </div>
 
-          <div className="mt-3 grid gap-2 sm:grid-cols-5 font-mono text-[10.5px]">
-            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5">
-              <div className="text-[9px] uppercase text-amber-300">Null Bitset (8B)</div>
-              <div className="mt-1 font-bold text-white">
-                {row.nullTag ? '0b00000010' : '0b00000000'}
-              </div>
-              <div className="mt-0.5 text-[9px] text-slate-400">
-                Bit #1 = {row.nullTag ? '1 (tag is NULL)' : '0 (no nulls)'}
-              </div>
-            </div>
+          <div className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 p-2.5">
+            <div className="text-[9px] uppercase text-cyan-500">Col 0: id (8B)</div>
+            <div className="mt-1 font-bold text-[var(--text-primary)]">int64({row.id})</div>
+            <div className="mt-0.5 text-[9px] text-[var(--text-muted)]">Inline at +8B</div>
+          </div>
 
-            <div className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 p-2.5">
-              <div className="text-[9px] uppercase text-cyan-300">Col 0: id (8B)</div>
-              <div className="mt-1 font-bold text-white">int64({row.id})</div>
-              <div className="mt-0.5 text-[9px] text-slate-400">Inline value at +8B</div>
+          <div className="rounded-lg border border-violet-500/40 bg-violet-500/10 p-2.5">
+            <div className="text-[9px] uppercase text-violet-500">Col 1: tag (8B Ptr)</div>
+            <div className="mt-1 font-bold text-[var(--text-primary)]">
+              {row.nullTag ? '0x00000000' : `(32 << 32) | ${row.tag.length}`}
             </div>
+            <div className="mt-0.5 text-[9px] text-[var(--text-muted)]">
+              {row.nullTag ? 'Bitset short-circuit' : `Offset=32B, Len=${row.tag.length}`}
+            </div>
+          </div>
 
-            <div className="rounded-lg border border-violet-500/40 bg-violet-500/10 p-2.5">
-              <div className="text-[9px] uppercase text-violet-300">Col 1: tag (8B Ptr)</div>
-              <div className="mt-1 font-bold text-white">
-                {row.nullTag ? '0x00000000' : `(32 << 32) | ${row.tag.length}`}
-              </div>
-              <div className="mt-0.5 text-[9px] text-slate-400">
-                {row.nullTag ? 'Ignored via Bitset' : `Offset=32B, Len=${row.tag.length}B`}
-              </div>
+          <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5">
+            <div className="text-[9px] uppercase text-emerald-500">Col 2: active (8B)</div>
+            <div className="mt-1 font-bold text-[var(--text-primary)]">
+              {row.active ? '0x01' : '0x00'}
             </div>
+            <div className="mt-0.5 text-[9px] text-[var(--text-muted)]">Inline at +24B</div>
+          </div>
 
-            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5">
-              <div className="text-[9px] uppercase text-emerald-300">Col 2: active (8B)</div>
-              <div className="mt-1 font-bold text-white">{row.active ? '0x01' : '0x00'}</div>
-              <div className="mt-0.5 text-[9px] text-slate-400">Inline boolean at +24B</div>
-            </div>
-
-            <div className="rounded-lg border border-orange-500/40 bg-orange-500/10 p-2.5">
-              <div className="text-[9px] uppercase text-orange-300">Var-Len Tail (+32B)</div>
-              <div className="mt-1 font-bold text-white truncate">{row.hexTag}</div>
-              <div className="mt-0.5 text-[9px] text-slate-400">Zero String Heap Objects!</div>
-            </div>
+          <div className="rounded-lg border border-orange-500/40 bg-orange-500/10 p-2.5">
+            <div className="text-[9px] uppercase text-orange-500">UTF-8 Tail (+32B)</div>
+            <div className="mt-1 font-bold text-[var(--text-primary)] truncate">{row.hexTag}</div>
+            <div className="mt-0.5 text-[9px] text-[var(--text-muted)]">0 Java Strings!</div>
           </div>
         </div>
       </div>

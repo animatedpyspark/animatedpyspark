@@ -63,19 +63,38 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  // Global Ctrl+K / Cmd+K search shortcut
+  // Global Ctrl+K / Cmd+K search shortcut + [ / ] topic stepper
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSearchOpen((v) => !v);
       } else if (e.key === 'Escape') {
         setSearchOpen(false);
+      } else if (!isTyping && (e.key === '[' || e.key === ']')) {
+        const idx = activeTopicId
+          ? TOPICS.findIndex((t) => t.id === activeTopicId)
+          : -1;
+        if (e.key === ']' && idx < TOPICS.length - 1) {
+          const next = idx === -1 ? TOPICS[0] : TOPICS[idx + 1];
+          window.location.hash = `#/topic/${next.id}`;
+          setActiveTopicId(next.id);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else if (e.key === '[' && idx > 0) {
+          const prev = TOPICS[idx - 1];
+          window.location.hash = `#/topic/${prev.id}`;
+          setActiveTopicId(prev.id);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [activeTopicId]);
 
   const selectTopic = useCallback((topicId: string) => {
     window.location.hash = `#/topic/${topicId}`;

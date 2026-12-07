@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   Circle,
   Clock,
-  Cpu,
   AlertTriangle,
   Zap,
   ShieldCheck,
@@ -12,11 +11,9 @@ import {
   Check,
   ArrowLeft,
   ArrowRight,
-  Brain,
-  Sliders,
-  HelpCircle,
+  Lightbulb,
 } from 'lucide-react';
-import { Topic, Track, PlanLine } from '../types/curriculum';
+import { Topic, Track, PlanLine, ExperienceLevel } from '../types/curriculum';
 import { SimulatorRegistry } from './simulators/SimulatorRegistry';
 
 interface TopicViewProps {
@@ -38,6 +35,32 @@ const PLAN_STYLE: Record<NonNullable<PlanLine['highlight']>, string> = {
   normal: 'border-l-slate-500 bg-slate-800/30 text-slate-200',
 };
 
+const LEVEL_META: Record<
+  ExperienceLevel,
+  { label: string; tag: string; accent: string }
+> = {
+  zero: {
+    label: 'Level 0 · Intuition',
+    tag: 'text-amber-500',
+    accent: 'border-l-amber-500',
+  },
+  practitioner: {
+    label: 'Level 1 · Practitioner',
+    tag: 'text-emerald-500',
+    accent: 'border-l-emerald-500',
+  },
+  internals: {
+    label: 'Level 2 · Internals',
+    tag: 'text-cyan-500',
+    accent: 'border-l-cyan-500',
+  },
+  principal: {
+    label: 'Level 3 · 40-Yr Principal',
+    tag: 'text-violet-500',
+    accent: 'border-l-violet-500',
+  },
+};
+
 export const TopicView: React.FC<TopicViewProps> = ({
   topic,
   track,
@@ -49,6 +72,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
 }) => {
   const [copiedBlock, setCopiedBlock] = useState<'bad' | 'good' | null>(null);
   const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
+  const [depthFilter, setDepthFilter] = useState<ExperienceLevel | 'all'>('all');
 
   const copyCode = (text: string, which: 'bad' | 'good') => {
     navigator.clipboard.writeText(text).catch(() => {});
@@ -56,35 +80,43 @@ export const TopicView: React.FC<TopicViewProps> = ({
     setTimeout(() => setCopiedBlock(null), 1600);
   };
 
+  const scrollToSection = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const visibleSections =
+    depthFilter === 'all'
+      ? topic.deepSections
+      : topic.deepSections.filter((s) => s.level === depthFilter);
+
   return (
-    <article className="space-y-8 pb-20">
-      {/* Topic Hero Header */}
-      <header className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-sm">
+    <article className="animate-view-enter space-y-12 pb-24">
+      {/* Editorial Article Header (Clean typography directly on canvas!) */}
+      <header className="space-y-5 border-b border-[var(--border-subtle)] pb-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-md bg-orange-500/15 px-2.5 py-1 font-mono text-xs font-bold text-orange-400">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+            <span className="font-bold text-orange-500">
               MODULE {String(topic.number).padStart(2, '0')}
             </span>
-            <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)]">
-              {track.badgeText}: {track.title}
-            </span>
-            <span className="rounded-md bg-cyan-500/10 px-2.5 py-1 text-xs font-medium text-cyan-400">
-              {topic.difficulty}
-            </span>
+            <span className="text-[var(--text-muted)]">/</span>
+            <span className="text-[var(--text-muted)]">{track.title}</span>
+            <span className="text-[var(--text-muted)]">·</span>
+            <span className="text-cyan-500">{topic.experienceBand}</span>
           </div>
 
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
               <Clock className="h-3.5 w-3.5" />
-              {topic.readMinutes} min · {topic.sparkVersions}
+              {topic.readMinutes}m · {topic.sparkVersions}
             </span>
             <button
               type="button"
               onClick={() => onToggleComplete(topic.id)}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                 isCompleted
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-emerald-500/40 hover:text-emerald-400'
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500'
+                  : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-emerald-500/40 hover:text-emerald-500'
               }`}
             >
               {isCompleted ? (
@@ -92,156 +124,207 @@ export const TopicView: React.FC<TopicViewProps> = ({
               ) : (
                 <Circle className="h-3.5 w-3.5" />
               )}
-              {isCompleted ? 'Mastered' : 'Mark Complete'}
+              {isCompleted ? 'Completed' : 'Mark Complete'}
             </button>
           </div>
         </div>
 
-        <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-3xl">
+        <h1 className="max-w-4xl text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl leading-[1.15]">
           {topic.title}
         </h1>
-        <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
+
+        <p className="max-w-3xl text-base leading-relaxed text-[var(--text-secondary)]">
           {topic.tagline}
         </p>
 
-        {/* Mental Model + Scale Impact Dual Callouts */}
-        <div className="mt-6 grid gap-4 md:grid-cols-2">
-          <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/5 p-4">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cyan-400">
-              <Brain className="h-3.5 w-3.5" />
-              Core Mental Model
+        {/* Clean Editorial Intuition Strip (Left accent lines, ZERO heavy boxes!) */}
+        <div className="grid gap-6 pt-2 md:grid-cols-3">
+          <div className="border-l-2 border-amber-500 pl-4">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-500">
+              <Lightbulb className="h-3.5 w-3.5" />
+              Zero-Jargon Intuition
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+              {topic.zeroAnalogy}
+            </p>
+          </div>
+
+          <div className="border-l-2 border-cyan-500 pl-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-500">
+              Engine Mental Model
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
               {topic.mentalModel}
             </p>
           </div>
 
-          <div className="rounded-xl border border-orange-500/25 bg-orange-500/5 p-4">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-400">
-              <Zap className="h-3.5 w-3.5" />
-              Why It Matters at 10TB Scale
+          <div className="border-l-2 border-orange-500 pl-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-orange-500">
+              At 10TB+ Scale
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
               {topic.scaleImpact}
             </p>
           </div>
         </div>
+
+        {/* Clean Inline Jump Links */}
+        <div className="flex flex-wrap items-center gap-4 pt-2 text-xs font-medium text-[var(--text-muted)]">
+          {[
+            ['sec-sim', 'Interactive Lab'],
+            ['sec-deep', 'Depth Ladder (0→40)'],
+            ['sec-plan', 'Physical Plan'],
+            ['sec-code', 'Code Lab'],
+            ['sec-knobs', 'Config Knobs'],
+            ['sec-quiz', 'Scenario Check'],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => scrollToSection(id)}
+              className="transition hover:text-orange-500"
+            >
+              # {label}
+            </button>
+          ))}
+        </div>
       </header>
 
-      {/* Interactive Animated Simulator Stage */}
-      <section className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 sm:p-6 shadow-md">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500/15 text-orange-400">
-              <Cpu className="h-4 w-4" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-[var(--text-primary)]">
-                Interactive Execution Simulator
-              </h2>
-              <p className="text-[11px] text-[var(--text-muted)]">
-                Press Animate or step manually through internal Spark states and tweak parameters live
-              </p>
-            </div>
+      {/* Visual Interactive Centerpiece (Clean Frame) */}
+      <section id="sec-sim" className="scroll-mt-20 space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
+            Live Execution Visualizer
+          </h2>
+          <span className="text-xs text-[var(--text-muted)]">
+            Interact with the controls below to see live Spark state changes
+          </span>
+        </div>
+
+        <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 sm:p-5">
+          <SimulatorRegistry simulatorId={topic.simulatorId} />
+        </div>
+      </section>
+
+      {/* Breathable Editorial Depth Ladder (Prose + Thin Accent Borders, NOT nested cards!) */}
+      <section id="sec-deep" className="scroll-mt-20 space-y-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
+          <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
+            Deep Dive: Zero to 40-Year Principal
+          </h2>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setDepthFilter('all')}
+              className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                depthFilter === 'all'
+                  ? 'bg-[var(--text-primary)] text-[var(--bg-canvas)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              All 4 Levels
+            </button>
+            {(['zero', 'practitioner', 'internals', 'principal'] as ExperienceLevel[]).map(
+              (lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => setDepthFilter(lvl)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                    depthFilter === lvl
+                      ? 'bg-[var(--text-primary)] text-[var(--bg-canvas)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {LEVEL_META[lvl].label}
+                </button>
+              )
+            )}
           </div>
         </div>
 
-        <SimulatorRegistry simulatorId={topic.simulatorId} />
-      </section>
+        <div className="max-w-[78ch] space-y-10">
+          {visibleSections.map((sec, idx) => {
+            const meta = LEVEL_META[sec.level];
 
-      {/* Deep Internals Breakdown */}
-      <section className="space-y-4">
-        <div className="flex items-center gap-2">
-          <h2 className="text-lg font-bold text-[var(--text-primary)]">
-            Deep Engine Mechanics
-          </h2>
-          <span className="h-px flex-1 bg-[var(--border-subtle)]" />
-        </div>
+            return (
+              <div
+                key={idx}
+                className={`border-l-2 pl-5 sm:pl-6 space-y-3 ${meta.accent}`}
+              >
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className={`font-mono text-[11px] font-bold uppercase ${meta.tag}`}>
+                    {meta.label}
+                  </span>
+                  {sec.badge && (
+                    <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                      · {sec.badge}
+                    </span>
+                  )}
+                </div>
 
-        <div className="space-y-4">
-          {topic.deepSections.map((sec, idx) => (
-            <div
-              key={idx}
-              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-base font-bold text-[var(--text-primary)]">
+                <h3 className="text-lg font-bold text-[var(--text-primary)]">
                   {sec.title}
                 </h3>
-                {sec.badge && (
-                  <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-cyan-400">
-                    {sec.badge}
-                  </span>
+
+                <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+                  {sec.summary}
+                </p>
+
+                <ul className="space-y-3 pt-1">
+                  {sec.bullets.map((b, bIdx) => (
+                    <li key={bIdx} className="text-sm leading-relaxed text-[var(--text-secondary)]">
+                      <strong className="font-semibold text-[var(--text-primary)]">
+                        {b.label}:{' '}
+                      </strong>
+                      {b.detail}
+                    </li>
+                  ))}
+                </ul>
+
+                {sec.callout && (
+                  <div
+                    className={`mt-4 flex gap-3 rounded-xl border px-4 py-3 text-xs leading-relaxed ${
+                      sec.callout.type === 'warning'
+                        ? 'border-rose-500/30 bg-rose-500/5 text-[var(--text-secondary)]'
+                        : sec.callout.type === 'performance'
+                          ? 'border-emerald-500/30 bg-emerald-500/5 text-[var(--text-secondary)]'
+                          : 'border-amber-500/30 bg-amber-500/5 text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    <div className="mt-0.5 shrink-0">
+                      {sec.callout.type === 'warning' ? (
+                        <AlertTriangle className="h-4 w-4 text-rose-500" />
+                      ) : sec.callout.type === 'performance' ? (
+                        <Zap className="h-4 w-4 text-emerald-500" />
+                      ) : (
+                        <ShieldCheck className="h-4 w-4 text-amber-500" />
+                      )}
+                    </div>
+                    <div>
+                      <strong className="text-[var(--text-primary)]">{sec.callout.title}: </strong>
+                      {sec.callout.body}
+                    </div>
+                  </div>
                 )}
               </div>
-
-              <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
-                {sec.summary}
-              </p>
-
-              <div className="mt-4 space-y-3">
-                {sec.bullets.map((b, bIdx) => (
-                  <div
-                    key={bIdx}
-                    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/45 p-3.5"
-                  >
-                    <div className="text-xs font-bold text-[var(--text-primary)]">
-                      {b.label}
-                    </div>
-                    <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                      {b.detail}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              {sec.callout && (
-                <div
-                  className={`mt-4 flex gap-3 rounded-xl border p-3.5 ${
-                    sec.callout.type === 'warning'
-                      ? 'border-rose-500/30 bg-rose-500/10'
-                      : sec.callout.type === 'performance'
-                        ? 'border-emerald-500/30 bg-emerald-500/10'
-                        : 'border-amber-500/30 bg-amber-500/10'
-                  }`}
-                >
-                  <div className="mt-0.5 shrink-0">
-                    {sec.callout.type === 'warning' ? (
-                      <AlertTriangle className="h-4 w-4 text-rose-400" />
-                    ) : sec.callout.type === 'performance' ? (
-                      <Zap className="h-4 w-4 text-emerald-400" />
-                    ) : (
-                      <ShieldCheck className="h-4 w-4 text-amber-400" />
-                    )}
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-[var(--text-primary)]">
-                      {sec.callout.title}
-                    </div>
-                    <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                      {sec.callout.body}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
       {/* Annotated Physical Plan Inspector */}
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6">
+      <section id="sec-plan" className="scroll-mt-20 space-y-3">
         <div className="flex items-center gap-2">
-          <Terminal className="h-4 w-4 text-cyan-400" />
-          <h2 className="text-base font-bold text-[var(--text-primary)]">
-            Annotated Physical Plan (`df.explain()`)
+          <Terminal className="h-4 w-4 text-cyan-500" />
+          <h2 className="text-lg font-bold text-[var(--text-primary)]">
+            Physical Plan Inspector (<code className="font-mono text-sm">df.explain()</code>)
           </h2>
         </div>
-        <p className="mt-1 text-xs text-[var(--text-muted)]">
-          {topic.physicalPlan.queryContext}
-        </p>
+        <p className="text-xs text-[var(--text-muted)]">{topic.physicalPlan.queryContext}</p>
 
-        <div className="mt-4 overflow-x-auto rounded-xl border border-slate-800 bg-[var(--bg-code)] p-4 font-mono text-xs">
+        <div className="overflow-x-auto rounded-xl border border-slate-800 bg-[var(--bg-code)] p-4 font-mono text-xs">
           <div className="min-w-[640px] space-y-2">
             {topic.physicalPlan.lines.map((line, idx) => (
               <div
@@ -256,7 +339,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
                 >
                   {line.operator}
                 </div>
-                <div className="shrink-0 text-[11px] font-sans text-slate-400">
+                <div className="shrink-0 font-sans text-[11px] text-slate-400">
                   // {line.annotation}
                 </div>
               </div>
@@ -266,15 +349,15 @@ export const TopicView: React.FC<TopicViewProps> = ({
       </section>
 
       {/* PySpark Production Code Lab */}
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6">
-        <h2 className="text-base font-bold text-[var(--text-primary)]">
-          {topic.codeExample.title}
-        </h2>
-        <p className="mt-1 text-xs text-[var(--text-muted)]">
-          {topic.codeExample.subtitle}
-        </p>
+      <section id="sec-code" className="scroll-mt-20 space-y-3">
+        <div>
+          <h2 className="text-lg font-bold text-[var(--text-primary)]">
+            {topic.codeExample.title}
+          </h2>
+          <p className="text-xs text-[var(--text-muted)]">{topic.codeExample.subtitle}</p>
+        </div>
 
-        <div className="mt-4 grid gap-4 xl:grid-cols-2">
+        <div className="grid gap-4 xl:grid-cols-2">
           {topic.codeExample.badCode && (
             <div className="flex flex-col overflow-hidden rounded-xl border border-rose-500/30 bg-[var(--bg-code)]">
               <div className="flex items-center justify-between border-b border-rose-500/20 bg-rose-500/10 px-3.5 py-2">
@@ -298,7 +381,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
                 <code>{topic.codeExample.badCode.code}</code>
               </pre>
               <div className="border-t border-rose-500/20 bg-rose-950/30 px-3.5 py-2.5 text-[11px] leading-relaxed text-rose-200">
-                <strong className="text-rose-400">Why it struggles: </strong>
+                <strong className="text-rose-400">Why it fails: </strong>
                 {topic.codeExample.badCode.whySlow}
               </div>
             </div>
@@ -338,34 +421,31 @@ export const TopicView: React.FC<TopicViewProps> = ({
       </section>
 
       {/* Production Spark Config Tuning Knobs */}
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6">
-        <div className="flex items-center gap-2">
-          <Sliders className="h-4 w-4 text-amber-400" />
-          <h2 className="text-base font-bold text-[var(--text-primary)]">
-            Production Configuration Knobs (`spark.conf`)
-          </h2>
-        </div>
+      <section id="sec-knobs" className="scroll-mt-20 space-y-3">
+        <h2 className="text-lg font-bold text-[var(--text-primary)]">
+          Production Tuning Knobs (<code className="font-mono text-sm">spark.conf</code>)
+        </h2>
 
-        <div className="mt-4 overflow-x-auto">
+        <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4">
           <table className="w-full min-w-[600px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                <th className="py-2.5 pr-4">Config Key</th>
-                <th className="py-2.5 pr-4">Default</th>
-                <th className="py-2.5 pr-4">Production Guidance</th>
-                <th className="py-2.5">Internal Impact</th>
+                <th className="py-3 pr-4">Config Key</th>
+                <th className="py-3 pr-4">Default</th>
+                <th className="py-3 pr-4">Guidance</th>
+                <th className="py-3">Impact</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">
               {topic.tuningKnobs.map((knob) => (
                 <tr key={knob.key}>
-                  <td className="py-3 pr-4 align-top font-mono font-semibold text-cyan-400">
+                  <td className="py-3 pr-4 align-top font-mono font-semibold text-cyan-500">
                     {knob.key}
                   </td>
                   <td className="py-3 pr-4 align-top font-mono text-[var(--text-muted)]">
                     {knob.defaultVal}
                   </td>
-                  <td className="py-3 pr-4 align-top font-mono text-emerald-400">
+                  <td className="py-3 pr-4 align-top font-mono text-emerald-500">
                     {knob.recommended}
                   </td>
                   <td className="py-3 align-top leading-relaxed text-[var(--text-secondary)]">
@@ -379,15 +459,12 @@ export const TopicView: React.FC<TopicViewProps> = ({
       </section>
 
       {/* Scenario Mastery Check */}
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6">
-        <div className="flex items-center gap-2">
-          <HelpCircle className="h-4 w-4 text-violet-400" />
-          <h2 className="text-base font-bold text-[var(--text-primary)]">
-            Staff-Level Scenario Check
-          </h2>
-        </div>
+      <section id="sec-quiz" className="scroll-mt-20 space-y-4">
+        <h2 className="text-lg font-bold text-[var(--text-primary)]">
+          Check Your Understanding
+        </h2>
 
-        <div className="mt-4 space-y-5">
+        <div className="space-y-5">
           {topic.quiz.map((q, qIdx) => {
             const chosen = quizAnswers[q.id];
             const answered = chosen !== undefined;
@@ -395,10 +472,10 @@ export const TopicView: React.FC<TopicViewProps> = ({
             return (
               <div
                 key={q.id}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 p-4"
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
               >
-                <p className="text-xs font-semibold leading-relaxed text-[var(--text-primary)] sm:text-sm">
-                  <span className="mr-2 font-mono text-violet-400">Q{qIdx + 1}.</span>
+                <p className="text-sm font-semibold leading-relaxed text-[var(--text-primary)]">
+                  <span className="mr-2 font-mono text-orange-500">Q{qIdx + 1}.</span>
                   {q.scenario}
                 </p>
 
@@ -408,17 +485,15 @@ export const TopicView: React.FC<TopicViewProps> = ({
                     const isRight = oIdx === q.correctIndex;
 
                     let style =
-                      'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-violet-500/40';
+                      'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]';
                     if (answered) {
                       if (isRight) {
                         style =
-                          'border-emerald-500/60 bg-emerald-500/15 text-emerald-300 font-medium';
+                          'border-emerald-500/60 bg-emerald-500/10 text-emerald-500 font-medium';
                       } else if (isSelected && !isRight) {
-                        style =
-                          'border-rose-500/60 bg-rose-500/15 text-rose-300';
+                        style = 'border-rose-500/60 bg-rose-500/10 text-rose-500';
                       } else {
-                        style =
-                          'border-[var(--border-subtle)] bg-[var(--bg-surface)]/50 text-[var(--text-muted)] opacity-60';
+                        style = 'border-[var(--border-subtle)] opacity-55';
                       }
                     }
 
@@ -431,7 +506,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
                         }
                         className={`rounded-lg border px-3.5 py-2.5 text-left text-xs transition ${style}`}
                       >
-                        <span className="mr-2 font-mono opacity-70">
+                        <span className="mr-2 font-mono opacity-65">
                           {String.fromCharCode(65 + oIdx)}.
                         </span>
                         {opt}
@@ -441,8 +516,8 @@ export const TopicView: React.FC<TopicViewProps> = ({
                 </div>
 
                 {answered && (
-                  <div className="mt-3 rounded-lg border border-cyan-500/25 bg-cyan-500/5 px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                    <strong className="text-cyan-400">Deep Explanation: </strong>
+                  <div className="mt-3 border-l-2 border-cyan-500 pl-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+                    <strong className="text-cyan-500">Explanation: </strong>
                     {q.explanation}
                   </div>
                 )}
@@ -453,7 +528,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
       </section>
 
       {/* Prev / Next Navigation Footer */}
-      <footer className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-[var(--border-subtle)] pt-6">
+      <footer className="flex flex-col gap-3 border-t border-[var(--border-subtle)] pt-6 sm:flex-row sm:items-center sm:justify-between">
         {prevTopic ? (
           <button
             type="button"
@@ -463,10 +538,10 @@ export const TopicView: React.FC<TopicViewProps> = ({
             <ArrowLeft className="h-4 w-4 text-[var(--text-muted)]" />
             <div>
               <div className="text-[10px] font-mono uppercase text-[var(--text-muted)]">
-                Previous Module
+                Previous
               </div>
               <div className="text-xs font-semibold text-[var(--text-primary)]">
-                #{prevTopic.number} {prevTopic.shortTitle}
+                #{String(prevTopic.number).padStart(2, '0')} {prevTopic.shortTitle}
               </div>
             </div>
           </button>
@@ -481,17 +556,17 @@ export const TopicView: React.FC<TopicViewProps> = ({
               if (!isCompleted) onToggleComplete(topic.id);
               onSelectTopic(nextTopic.id);
             }}
-            className="flex items-center justify-end gap-3 rounded-xl border border-orange-500/35 bg-gradient-to-r from-orange-500/10 to-amber-500/10 px-4 py-3 text-right transition hover:border-orange-400"
+            className="flex items-center justify-end gap-3 rounded-xl bg-orange-500 px-5 py-3 text-right text-white transition hover:bg-orange-400"
           >
             <div>
-              <div className="text-[10px] font-mono uppercase text-orange-400">
-                Complete & Continue
+              <div className="text-[10px] font-mono uppercase opacity-85">
+                Complete &amp; Next
               </div>
-              <div className="text-xs font-semibold text-[var(--text-primary)]">
-                #{nextTopic.number} {nextTopic.shortTitle}
+              <div className="text-xs font-bold">
+                #{String(nextTopic.number).padStart(2, '0')} {nextTopic.shortTitle}
               </div>
             </div>
-            <ArrowRight className="h-4 w-4 text-orange-400" />
+            <ArrowRight className="h-4 w-4" />
           </button>
         )}
       </footer>

@@ -1,0 +1,135 @@
+import React, { useState } from 'react';
+import { SimulatorControls } from '../SimulatorControls';
+import { useStepAnimation } from '../../hooks/useStepAnimation';
+
+const STEPS = [
+  {
+    title: '1. Input Rows With NULL Values',
+    narrative:
+      'Rows: (id=10, country="JP"), (id=20, country="US"), (id=30, country=NULL). Banned IDs subquery = [99] (toggle adding NULL!).',
+  },
+  {
+    title: '2. Evaluating Three-Valued Logic (TRUE / FALSE / UNKNOWN)',
+    narrative:
+      'In SQL, NULL != "US" returns UNKNOWN—not TRUE! Filter() ONLY keeps TRUE. Meanwhile, id NOT IN (99, NULL) expands to id != 99 AND id != NULL -> UNKNOWN!',
+  },
+  {
+    title: '3. Final Output Comparison',
+    narrative:
+      'Switch between naive != / NOT IN vs null-safe eqNullSafe (<=>) / left_anti join to see exact surviving rows!',
+  },
+];
+
+export const NullLogicSim: React.FC = () => {
+  const anim = useStepAnimation(STEPS.length, 1900);
+  const [subqueryHasNull, setSubqueryHasNull] = useState(true);
+  const [useSafeSql, setUseSafeSql] = useState(false);
+
+  const rows = [
+    { id: 10, country: 'JP' },
+    { id: 20, country: 'US' },
+    { id: 30, country: null as string | null },
+  ];
+
+  const evalRow = (r: { id: number; country: string | null }) => {
+    const countryMatch = useSafeSql
+      ? r.country !== 'US'
+      : r.country === null
+        ? 'UNKNOWN'
+        : r.country !== 'US';
+    const notInMatch = useSafeSql
+      ? r.id !== 99
+      : subqueryHasNull
+        ? 'UNKNOWN'
+        : r.id !== 99;
+    const keeps = countryMatch === true && notInMatch === true;
+    return { countryMatch, notInMatch, keeps };
+  };
+
+  return (
+    <div className="space-y-4">
+      <SimulatorControls
+        isPlaying={anim.isPlaying}
+        onTogglePlay={anim.togglePlay}
+        onStepBack={anim.stepBack}
+        onStepForward={anim.stepForward}
+        onReset={anim.reset}
+        step={anim.step}
+        totalSteps={STEPS.length}
+        stepTitle={STEPS[anim.step].title}
+        stepNarrative={STEPS[anim.step].narrative}
+        speed={anim.speed}
+        onCycleSpeed={anim.cycleSpeed}
+        extraControls={
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSubqueryHasNull((v) => !v)}
+              className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] ${
+                subqueryHasNull
+                  ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
+                  : 'border-slate-700 bg-[var(--bg-surface)] text-slate-300'
+              }`}
+            >
+              banned = {subqueryHasNull ? '[99, NULL]' : '[99]'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setUseSafeSql((v) => !v)}
+              className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] ${
+                useSafeSql
+                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+                  : 'border-rose-500/50 bg-rose-500/15 text-rose-300'
+              }`}
+            >
+              {useSafeSql ? 'Safe: ~eqNullSafe + left_anti' : 'Trap: != "US" + NOT IN'}
+            </button>
+          </div>
+        }
+      />
+
+      <div className="sim-grid-bg rounded-xl border border-[var(--border-subtle)] bg-[#080d18] p-4 sm:p-5 text-slate-100 space-y-3">
+        <div className="grid gap-3 md:grid-cols-3 font-mono text-xs">
+          {rows.map((r) => {
+            const res = evalRow(r);
+            return (
+              <div
+                key={r.id}
+                className={`rounded-xl border p-3.5 transition ${
+                  anim.step >= 1
+                    ? res.keeps
+                      ? 'border-emerald-500/60 bg-emerald-950/20 text-emerald-100'
+                      : 'border-rose-500/50 bg-rose-950/20 text-rose-200'
+                    : 'border-slate-700 bg-slate-900/80'
+                }`}
+              >
+                <div className="font-bold text-white">
+                  id={r.id}, country={r.country === null ? 'NULL' : `"${r.country}"`}
+                </div>
+                {anim.step >= 1 && (
+                  <div className="mt-2 space-y-1 text-[10.5px]">
+                    <div>
+                      country check:{' '}
+                      <strong className={res.countryMatch === true ? 'text-emerald-300' : 'text-amber-300'}>
+                        {String(res.countryMatch)}
+                      </strong>
+                    </div>
+                    <div>
+                      banned check:{' '}
+                      <strong className={res.notInMatch === true ? 'text-emerald-300' : 'text-rose-300'}>
+                        {String(res.notInMatch)}
+                      </strong>
+                    </div>
+                    <div className="pt-1 font-bold">
+                      {res.keeps ? '✓ SURVIVES FILTER' : '✕ DROPPED!'}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};

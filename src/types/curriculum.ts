@@ -1,37 +1,50 @@
 export type SimulatorId =
+  | 'single-vs-distributed'
+  | 'rdd-vs-dataframe'
   | 'cluster-anatomy'
   | 'dag-lineage'
+  | 'spark-connect'
   | 'catalyst-optimizer'
   | 'tungsten-codegen'
+  | 'complex-types'
   | 'shuffle-mechanics'
   | 'partition-salting'
   | 'join-strategies'
   | 'aqe-runtime'
   | 'memory-spill'
   | 'caching-checkpoint'
+  | 'null-logic'
   | 'arrow-udf'
   | 'window-frames'
   | 'parquet-pruning'
-  | 'structured-streaming';
+  | 'lakehouse-acid'
+  | 'structured-streaming'
+  | 'spark-ui-forensics';
 
 export type TrackId =
+  | 'zero-foundations'
   | 'core-architecture'
   | 'engine-optimizer'
-  | 'shuffles-partitioning'
-  | 'joins-aqe'
-  | 'memory-io-streaming';
+  | 'shuffles-joins'
+  | 'memory-correctness'
+  | 'vectorization-lakehouse'
+  | 'streaming-forensics';
+
+export type ExperienceLevel = 'zero' | 'practitioner' | 'internals' | 'principal';
 
 export interface Track {
   id: TrackId;
   order: number;
   title: string;
   subtitle: string;
+  experienceRange: string;
   accentColor: string;
   badgeText: string;
 }
 
 export interface DeepSection {
   title: string;
+  level: ExperienceLevel;
   badge?: string;
   summary: string;
   bullets: {
@@ -90,9 +103,11 @@ export interface Topic {
   title: string;
   shortTitle: string;
   tagline: string;
-  difficulty: 'Foundational Deep' | 'Intermediate Internals' | 'Staff / Production';
+  difficulty: 'Zero → Foundation' | 'Practitioner' | 'Deep Internals' | 'Principal / 40-Yr Master';
+  experienceBand: string;
   readMinutes: number;
   sparkVersions: string;
+  zeroAnalogy: string;
   mentalModel: string;
   scaleImpact: string;
   deepSections: DeepSection[];
