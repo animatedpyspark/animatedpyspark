@@ -1,0 +1,265 @@
+/* Authentic Apache Spark Web UI + Engineering Blueprint Connection Styles */
+
+.spark-star-emblem {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #ea580c 0%, #f97316 55%, #fb923c 100%);
+  box-shadow: 0 2px 6px rgba(234, 88, 12, 0.35);
+}
+
+.spark-star-emblem::before {
+  content: '★';
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1;
+  transform: rotate(-12deg);
+}
+
+/* Clickable Spark UI Hotspot Targets */
+.ui-bp-target {
+  position: relative;
+  cursor: pointer;
+  border-radius: 8px;
+  transition:
+    box-shadow 180ms ease,
+    border-color 180ms ease,
+    background-color 180ms ease,
+    transform 160ms ease;
+}
+
+.ui-bp-target:hover {
+  box-shadow: 0 0 0 1.5px rgba(14, 165, 233, 0.65), 0 4px 14px -4px rgba(14, 165, 233, 0.28);
+}
+
+.ui-bp-target-active {
+  box-shadow: 0 0 0 2px #06b6d4, 0 0 18px rgba(6, 182, 212, 0.35) !important;
+  background-color: rgba(6, 182, 212, 0.08);
+}
+
+.dark .ui-bp-target-active {
+  box-shadow: 0 0 0 2px #22d3ee, 0 0 20px rgba(34, 211, 238, 0.28) !important;
+  background-color: rgba(34, 211, 238, 0.12);
+}
+
+/* Pin badge rendered when "Show Blueprint Pins" is enabled or element hovered */
+.ui-bp-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  color: #0369a1;
+  background: rgba(14, 165, 233, 0.14);
+  border: 1px solid rgba(14, 165, 233, 0.45);
+  transition: all 180ms ease;
+}
+
+.dark .ui-bp-badge {
+  color: #38bdf8;
+  background: rgba(14, 165, 233, 0.18);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.ui-bp-target-active .ui-bp-badge {
+  color: #ffffff;
+  background: #0284c7;
+  border-color: #38bdf8;
+  animation: bpPulseRing 1.6s infinite;
+}
+
+@keyframes bpPulseRing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.65);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(56, 189, 248, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+  }
+}
+
+/* Engineering Blueprint Grid Container */
+.blueprint-schematic {
+  position: relative;
+  background-color: #061529;
+  background-image:
+    linear-gradient(to right, rgba(56, 189, 248, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.14) 1px, transparent 1px),
+    linear-gradient(to right, rgba(56, 189, 248, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.05) 1px, transparent 1px);
+  background-size:
+    64px 64px,
+    64px 64px,
+    16px 16px,
+    16px 16px;
+  color: #e0f2fe;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow:
+    inset 0 0 40px rgba(2, 132, 199, 0.22),
+    0 12px 32px -12px rgba(2, 132, 199, 0.45);
+}
+
+/* Blueprint corner L-brackets */
+.blueprint-corner {
+  position: relative;
+}
+.blueprint-corner::before,
+.blueprint-corner::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  border-color: rgba(56, 189, 248, 0.75);
+}
+.blueprint-corner::before {
+  top: 6px;
+  left: 6px;
+  border-top: 2px solid;
+  border-left: 2px solid;
+}
+.blueprint-corner::after {
+  bottom: 6px;
+  right: 6px;
+  border-bottom: 2px solid;
+  border-right: 2px solid;
+}
+
+/* Animated Horizontal Blueprint Connection Trace */
+.bp-wire-h {
+  position: relative;
+  height: 2px;
+  min-width: 24px;
+  background: repeating-linear-gradient(
+    to right,
+    #38bdf8 0,
+    #38bdf8 6px,
+    transparent 6px,
+    transparent 12px
+  );
+  background-size: 24px 2px;
+  animation: bpWireFlowH 0.85s linear infinite;
+}
+
+.bp-wire-h::after {
+  content: '▶';
+  position: absolute;
+  right: -6px;
+  top: -7px;
+  font-size: 9px;
+  color: #38bdf8;
+}
+
+@keyframes bpWireFlowH {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 24px 0;
+  }
+}
+
+/* Animated Vertical Blueprint Connection Trace (mobile stacking) */
+.bp-wire-v {
+  position: relative;
+  width: 2px;
+  height: 18px;
+  margin: 0 auto;
+  background: repeating-linear-gradient(
+    to bottom,
+    #38bdf8 0,
+    #38bdf8 5px,
+    transparent 5px,
+    transparent 10px
+  );
+  background-size: 2px 20px;
+  animation: bpWireFlowV 0.85s linear infinite;
+}
+
+@keyframes bpWireFlowV {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 0 20px;
+  }
+}
+
+/* Spark Classic Progress Bar (Tasks: Completed / Active / Skipped / Failed) */
+.spark-progress-track {
+  position: relative;
+  display: flex;
+  height: 18px;
+  width: 100%;
+  min-width: 110px;
+  overflow: hidden;
+  border-radius: 4px;
+  background-color: #e2e8f0;
+  border: 1px solid rgba(100, 116, 139, 0.25);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.dark .spark-progress-track {
+  background-color: #1e293b;
+  border-color: rgba(148, 163, 184, 0.25);
+}
+
+/* Spark DAG WholeStageCodegen outer wrapper */
+.spark-dag-codegen-box {
+  border: 2px dashed #1d4ed8;
+  background: rgba(59, 130, 246, 0.08);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.dark .spark-dag-codegen-box {
+  border-color: #60a5fa;
+  background: rgba(59, 130, 246, 0.14);
+}
+
+/* Spark DAG Stage Arrow */
+.spark-dag-arrow {
+  width: 2px;
+  height: 14px;
+  margin: 0 auto;
+  background: #64748b;
+  position: relative;
+}
+.spark-dag-arrow::after {
+  content: '▼';
+  position: absolute;
+  bottom: -6px;
+  left: -4.5px;
+  font-size: 8px;
+  color: #64748b;
+}
+
+/* Blueprint panel slide-in */
+@keyframes bpSlideReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.bp-reveal {
+  animation: bpSlideReveal 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}

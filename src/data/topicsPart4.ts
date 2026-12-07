@@ -865,10 +865,10 @@ query = (
     number: 21,
     trackId: 'streaming-forensics',
     simulatorId: 'spark-ui-anatomy',
-    title: 'Spark UI Complete Anatomy: Every Tab, Metric, Color & Chart Explained',
-    shortTitle: 'Spark UI Complete Guide',
+    title: 'Spark UI Complete Anatomy: All 46 Parts, Blueprint Connections & Colors',
+    shortTitle: 'Spark UI Blueprint Guide',
     tagline:
-      'Exhaustive walkthrough of every single tab in Spark UI (Jobs, Stages, Tasks, Storage, Environment, Executors, SQL/DataFrame, Streaming, History Server) and what every color, metric, and DAG icon actually means.',
+      'Interactive CSS Spark UI simulator covering all 8 sections & 46 clickable elements (Global Header, Jobs, Stages + Stage Detail, Storage, Environment, Executors, SQL/DataFrame, Streaming & History Server) with live architectural blueprint wiring.',
     difficulty: 'Deep Internals',
     experienceBand: 'Level 0 → Year 40',
     readMinutes: 22,

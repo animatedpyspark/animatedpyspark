@@ -195,7 +195,7 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
               className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--text-primary)] shadow-xs transition hover:border-indigo-500/40"
             >
               <Monitor className="h-3.5 w-3.5 text-indigo-500" />
-              Explore 8-Tab Spark UI
+              Interactive Spark UI Blueprint (46 Parts)
             </button>
 
             <button
