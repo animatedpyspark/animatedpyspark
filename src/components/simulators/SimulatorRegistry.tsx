@@ -61,6 +61,9 @@ const LakehouseAcidSim = lazy(() =>
 const StructuredStreamingSim = lazy(() =>
   import('./StructuredStreamingSim').then((m) => ({ default: m.StructuredStreamingSim }))
 );
+const SparkUiAnatomySim = lazy(() =>
+  import('./SparkUiAnatomySim').then((m) => ({ default: m.SparkUiAnatomySim }))
+);
 const SparkUiForensicsSim = lazy(() =>
   import('./SparkUiForensicsSim').then((m) => ({ default: m.SparkUiForensicsSim }))
 );
@@ -116,6 +119,8 @@ export const SimulatorRegistry: React.FC<{ simulatorId: SimulatorId }> = ({
         return <LakehouseAcidSim />;
       case 'structured-streaming':
         return <StructuredStreamingSim />;
+      case 'spark-ui-anatomy':
+        return <SparkUiAnatomySim />;
       case 'spark-ui-forensics':
         return <SparkUiForensicsSim />;
     }

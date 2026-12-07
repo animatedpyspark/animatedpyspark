@@ -19,6 +19,7 @@ export type SimulatorId =
   | 'parquet-pruning'
   | 'lakehouse-acid'
   | 'structured-streaming'
+  | 'spark-ui-anatomy'
   | 'spark-ui-forensics';
 
 export type TrackId =

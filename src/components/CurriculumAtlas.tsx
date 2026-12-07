@@ -67,10 +67,10 @@ const ENGINE_ZONES: EngineZone[] = [
   },
   {
     id: 'memory',
-    title: 'Executors, Memory & Streaming',
-    subtitle: 'Unified RAM Spill, Arrow IPC, Windows, Watermarks & Spark UI',
+    title: 'Executors, Memory & Spark UI',
+    subtitle: 'Unified RAM Spill, Arrow IPC, Watermarks & Complete Spark UI',
     trackId: 'streaming-forensics',
-    topicIds: ['memory-spill', 'caching-checkpoint', 'arrow-udf', 'structured-streaming', 'spark-ui-forensics'],
+    topicIds: ['memory-spill', 'caching-checkpoint', 'arrow-udf', 'structured-streaming', 'spark-ui-anatomy', 'spark-ui-forensics'],
     accent: '#10b981',
     box: { xPct: 77, yPct: 36, wPct: 20, hPct: 54 },
   },
@@ -511,7 +511,7 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
           <div>
             <h2 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
-              Complete 21-Module Curriculum
+              Complete {topics.length}-Module Curriculum
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
               Ordered cleanly from absolute beginner foundations to 40-year systems architecture

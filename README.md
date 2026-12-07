@@ -1,8 +1,8 @@
 # AnimatedPySpark
 
-An interactive, topic-by-topic animated Apache Spark & PySpark curriculum taking learners from **absolute zero to 40-year Principal Systems Engineer depth**—covering **21 interactive simulators** across **7 progressive tracks** and **4 experience depth layers** (`From Zero`, `Practitioner`, `Engine Internals`, `Principal`).
+An interactive, topic-by-topic animated Apache Spark & PySpark curriculum taking learners from **absolute zero to 40-year Principal Systems Engineer depth**—covering **22 interactive simulators** across **7 progressive tracks** and **4 experience depth layers** (`From Zero`, `Practitioner`, `Engine Internals`, `Principal`).
 
-## Curriculum (21 Interactive Modules · 7 Tracks)
+## Curriculum (22 Interactive Modules · 7 Tracks)
 
 * **Track 00 — Zero to Distributed Thinking**: Single-Node vs Distributed Partitions (`FileSplit` & `.gz` trap); RDDs vs DataFrames vs Spark SQL.
 * **Track 01 — Cluster Anatomy, DAGs & Spark Connect**: Driver/Executors/Py4J IPC & Compressed Oops; Lazy Evaluation, Stage Cuts & Lineage Recovery; Spark Connect (3.4/4.0 gRPC), Dynamic Allocation & Spot Decommissioning.
@@ -10,7 +10,7 @@ An interactive, topic-by-topic animated Apache Spark & PySpark curriculum taking
 * **Track 03 — Shuffles, Salting, Joins & AQE**: `SortShuffleManager`, `.data`/`.index` & Push-Based Shuffle; `repartition()` vs `coalesce()` & 2-Phase Key Salting; Join Strategies (`BHJ`/`SMJ`/`SHJ`/`BNLJ`); Adaptive Query Execution (AQE).
 * **Track 04 — Memory Spill, Caching & Correctness**: Unified Memory Pool, Eviction & Disk Spill; `persist()` vs `checkpoint()`; 3-Valued `NULL` Logic, `NOT IN` Traps, Schema Evolution & `Decimal` Math.
 * **Track 05 — Arrow, Windows, Parquet & Lakehouse ACID**: Standard `@udf` vs Arrow `@pandas_udf` & Python UDTFs; Window Functions (`ROWS` vs `RANGE` & `SinglePartition`); Parquet Pruning & Z-Ordering; Lakehouse ACID (`_delta_log` MVCC, `MERGE INTO`, Deletion Vectors & Liquid Clustering).
-* **Track 06 — Streaming & UI Forensics**: Structured Streaming Watermarks & RocksDB State Store; Spark UI Timeline Forensics & G1GC JVM Tuning.
+* **Track 06 — Streaming & UI Forensics**: Structured Streaming Watermarks & RocksDB State Store; Spark UI Complete Anatomy (Every Tab, Metric, Color & Chart); Production Forensics, Thread Dumps & G1GC JVM Tuning.
 
 ## GitHub Pages Deployment (`animatedpyspark.github.io`)
 

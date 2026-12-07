@@ -861,14 +861,258 @@ query = (
     ],
   },
   {
-    id: 'spark-ui-forensics',
+    id: 'spark-ui-anatomy',
     number: 21,
     trackId: 'streaming-forensics',
-    simulatorId: 'spark-ui-forensics',
-    title: 'Spark UI Forensics, Task Timeline Anatomy & G1GC JVM Tuning',
-    shortTitle: 'Spark UI & G1GC Tuning',
+    simulatorId: 'spark-ui-anatomy',
+    title: 'Spark UI Complete Anatomy: Every Tab, Metric, Color & Chart Explained',
+    shortTitle: 'Spark UI Complete Guide',
     tagline:
-      'Reading a Spark UI Event Timeline like a 40-year systems veteran: pinpointing GC pauses, Scheduler Delay, Shuffle Blocked time, and Skew in 60 seconds.',
+      'Exhaustive walkthrough of every single tab in Spark UI (Jobs, Stages, Tasks, Storage, Environment, Executors, SQL/DataFrame, Streaming, History Server) and what every color, metric, and DAG icon actually means.',
+    difficulty: 'Deep Internals',
+    experienceBand: 'Level 0 → Year 40',
+    readMinutes: 22,
+    sparkVersions: 'Spark 2.x – 4.0',
+    zeroAnalogy:
+      'Think of Spark UI as an airplane cockpit dashboard: Jobs is your flight itinerary, Stages are individual flight legs, Tasks are each engine cylinder, Storage is cargo shelves, Environment is the aircraft manual, Executors are the physical planes, SQL is the flight route map, and Streaming is the live radar feed.',
+    mentalModel:
+      'Spark’s Web UI (:4040 while live, :18080 via History Server afterward) records every RPC, shuffle byte, memory watermark, GC pause, and SQL operator counter from `SparkListener` events on the Driver—giving complete ground-truth observability without guessing.',
+    scaleImpact:
+      'Knowing every single tab, color, and percentile column lets you pinpoint why any terabyte job is slow, stuck, spilling, or crashing in seconds.',
+    deepSections: [
+      {
+        title: 'Level 0 (From Scratch): Port 4040, Spark History Server & The 8 Top-Level Tabs',
+        level: 'zero',
+        badge: 'Complete Map',
+        summary:
+          'Whenever `SparkSession` starts, the Driver starts an embedded Jetty web UI on port `4040` (`4041`, `4042` if multiple sessions run). Once the job finishes, that UI dies—unless you save logs to the **Spark History Server (`:18080`)**.',
+        bullets: [
+          {
+            label: '1) Jobs Tab — Triggered Actions & Job Groups',
+            detail:
+              'Lists every Action (`Active`, `Completed`, `Failed`). Shows Job ID, Description (customizable via `sc.setJobGroup("etl", "step1")` or `spark.sparkContext.setJobDescription(...)` in non-Connect Spark!), Submitted time, Duration, Stages (`Succeeded / Total` + `(skipped)`), and Tasks progress bar. Click **Event Timeline** to watch Executors join/die over time!',
+          },
+          {
+            label: '2) Stages Tab — Every Shuffle Boundary Sliced Open',
+            detail:
+              'Groups all Stages (`Active`, `Pending`, `Completed`, `Skipped`, `Failed`). Shows Stage ID, Pool Name (FAIR vs FIFO scheduler), Input, Output, Shuffle Read, Shuffle Write, and Tasks progress. Note: **Skipped** stages mean Spark reused already-computed shuffle outputs or cached RDD blocks from an earlier Job!',
+          },
+          {
+            label: '3) Storage Tab — Cached DataFrames & Partition Fractions',
+            detail:
+              'Shows every `.cache()` / `.persist()` block: RDD/Table Name, Storage Level (`Memory`, `Disk`, `Deserialized`, `1x Replicated`), Cached Partitions vs Total Partitions, **Fraction Cached (%)**, Size in Memory, and Size on Disk. Clicking a table shows exact executor placement of every single partition!',
+          },
+          {
+            label: '4) Environment Tab — Ground-Truth Configs & Classpaths',
+            detail:
+              'Displays Runtime Info (Java/Scala version), Spark Properties (confirms whether `--conf` flags actually took effect!), Hadoop Properties, System Properties, and Classpath Entries (essential for spotting duplicate/conflicting JARs!).',
+          },
+        ],
+      },
+      {
+        title: 'Level 1 (Practitioner): Executors Tab, SQL / DataFrame Tab & Streaming Tab',
+        level: 'practitioner',
+        badge: 'Production Tabs',
+        summary:
+          'The remaining 4 tabs expose hardware health, Catalyst plans, and real-time streaming backlogs:',
+        bullets: [
+          {
+            label: '5) Executors Tab — Hardware, Memory, GC & Dead Nodes',
+            detail:
+              'Row 0 is always the **driver**; remaining rows are **Executors** (`Active` vs `Dead` with exit reasons like YARN/K8s OOMKill 137!). Columns show Address, Status, Storage Memory (`Used / Total`), On-Heap vs Off-Heap Memory (`Peak`!), Disk Used, Cores, Active/Failed/Complete/Total Tasks, Task Time (with **GC Time highlighted RED** when > 10%!), Input, Shuffle Read, Shuffle Write, Logs (`stdout`/`stderr`), **Thread Dump**, and **Heap Histogram / Flame Graph**!',
+          },
+          {
+            label: '6) SQL / DataFrame Tab — Operator Graphs & Live SQL Metrics',
+            detail:
+              'Every DataFrame/SQL query gets an interactive box graph. Every box reveals real runtime counters: `FileScan` (`number of files read`, `files pruned`, `metadata time`, `scan time`, `number of output rows`), `Exchange` (`shuffle bytes written`, `shuffle records written`, `shuffle write time`, `fetch wait time`), `BroadcastHashJoin` (`data size`, `build time`), `SortMergeJoin` (`spill size`, `sort time`), and `WholeStageCodegen` (`duration`). Scroll down to **Details** to read Parsed → Analyzed → Optimized → Physical Plans (`isFinalPlan=true`)!',
+          },
+          {
+            label: '7) Structured Streaming Tab — Input vs Process Rate & State Store',
+            detail:
+              'Plots micro-batch charts: **Input Rate** (rows/sec arriving from Kafka/files) vs **Process Rate** (rows/sec Spark completes—if Input > Process, backlog grows endlessly!), **Batch Duration** vs Trigger interval, **Operation Duration** (`getOffset`, `walCommit`, `queryPlanning`, `addBatch`, `commitOffsets`), and **State Store Rows / Memory Used**!',
+          },
+          {
+            label: '8) JDBC/ODBC Server Tab (Optional)',
+            detail:
+              'Appears when running Spark Thrift Server (`start-thriftserver.sh`), listing connected BI tools (Tableau/PowerBI/JDBC), active SQL sessions, and query execution histories.',
+          },
+        ],
+      },
+      {
+        title: 'Level 2 (Internals): Inside Stage Detail — All 8 Timeline Colors, DAG Colors & Locality',
+        level: 'internals',
+        badge: 'Stage Detail Forensics',
+        summary:
+          'Clicking any Stage ID opens the richest diagnostic screen in Spark: DAG Visualization, Event Timeline, Summary Metrics Percentiles, Aggregated Metrics by Executor, and the per-Task Table.',
+        bullets: [
+          {
+            label: 'All 8 Task Event Timeline Colors Decoded',
+            detail:
+              '1) **Light Blue (`Scheduler Delay`)**: Driver closure serialization + RPC wait. 2) **Grey/Purple (`Task Deserialization`)**: Unpickling task closure on Executor. 3) **Teal/Orange (`Shuffle Read Blocked Time`)**: Stalled waiting on Netty shuffle fetch from Mappers. 4) **Green (`Executor Computing`)**: Actual CPU data processing. 5) **Red (`GC Time`)**: Stop-The-World JVM Garbage Collection pauses. 6) **Yellow (`Shuffle Write`)**: Sorting & flushing `.data`/`.index` files to local disk. 7) **Dark Blue (`Result Serialization`)**: Packing outputs. 8) **Orange (`Getting Result Time`)**: Driver pulling `.collect()` results!',
+          },
+          {
+            label: 'DAG Visualization Box & Dot Colors',
+            detail:
+              'Inside the Stage DAG: **Light Blue boxes** = RDD/operator stages; **Dark Blue boxes** = `WholeStageCodegen` fused Java bytecode scopes; **Green filled circles** = Cached / Persisted / Checkpointed RDDs where lineage shortcuts!',
+          },
+          {
+            label: 'Task `Locality Level` Column (`PROCESS_LOCAL` → `ANY`)',
+            detail:
+              '`PROCESS_LOCAL`: data already in same Executor JVM RAM (cached!). `NODE_LOCAL`: on same physical machine (local disk/HDFS). `RACK_LOCAL`: same rack switch. `ANY`: remote machine/S3 object store (normal for cloud lakes!).',
+          },
+          {
+            label: 'Summary Metrics Percentiles (`Min`, `25th`, `Median`, `75th`, `Max`)',
+            detail:
+              'Tracks Duration, Scheduler Delay, Task Deserialization, GC Time, Result Serialization, Getting Result, **Peak Execution Memory** (Tungsten high-water mark per task), Input Size/Records, Output Size/Records, Shuffle Read/Write Size & Records, Shuffle Read Fetch Wait Time, Remote vs Local Bytes Read, **Spill (Memory)** (deserialized RAM before spill) vs **Spill (Disk)** (compressed bytes written to SSD)!',
+          },
+        ],
+        callout: {
+          type: 'invariant',
+          title: 'How `Shuffle Read Remote Bytes` vs `Local Bytes` Works',
+          body: 'In the Stage Summary table, Spark splits Shuffle Read into `Remote Bytes Read` (fetched across network via Netty) vs `Local Blocks Read` (already on the same host SSD—zero network!). High `Fetch Wait Time` alongside huge `Remote Bytes` signals network or Mapper disk bottlenecks.',
+        },
+      },
+      {
+        title: 'Level 3 (Principal / 40-Yr Systems): `SparkListener` Overhead, Event Log Retention & UI Saturation',
+        level: 'principal',
+        badge: '40-Yr UI Architecture',
+        summary:
+          'Even Spark UI itself runs inside the Driver JVM and can exhaust Driver memory on huge long-running apps!',
+        bullets: [
+          {
+            label: '`AsyncEventQueue` Drops Events Under Driver Load (`spark.scheduler.listenerbus.eventqueue.capacity`)',
+            detail:
+              'When launching 200,000 tiny tasks, `LiveListenerBus` buffers millions of `SparkListenerTaskEnd` events in Driver RAM. If the Driver falls behind processing events, Spark logs `"Dropping SparkListenerEvent because no remaining room in event queue"`—leaving SQL/Stage tabs incomplete! Fix by eliminating tiny tasks or raising `spark.ui.retainedTasks` / queue capacity carefully.',
+          },
+          {
+            label: 'Memory-Capped In-Memory UI Store (`spark.ui.retainedJobs/Stages/Tasks`)',
+            detail:
+              'By default Spark keeps only `1000` jobs, `1000` stages, `100,000` tasks, and `1000` SQL executions (`spark.sql.ui.retainedExecutions`) in Driver heap (older entries roll off into LevelDB/RocksDB disk store via `spark.ui.store.path` or persistent `spark.eventLog.rolling.enabled=true` zstd logs on S3 for 24/7 Streaming apps!).',
+          },
+          {
+            label: 'Reading `Task Attempt` IDs (Speculation & Task Retries)',
+            detail:
+              'In the Tasks Table, Task `Index = 47` can appear multiple times (`Attempt 0`, `Attempt 1`). If Attempt 0 says `KILLED` with `"another attempt succeeded"`, Speculative Execution won the race! If Attempt 0..3 failed with `FetchFailedException` or `ExecutorLostFailure`, inspect which Executor died in the Executors tab!',
+          },
+        ],
+      },
+    ],
+    codeExample: {
+      title: 'Instrumenting Jobs & Configuring Spark History Server Cleanly',
+      subtitle: 'Tagging Spark UI job descriptions and retaining compressed rolling event logs',
+      badCode: {
+        label: 'Anti-Pattern: Unnamed Jobs + Missing Event Logs + Live UI Only',
+        code: `# Every job in Spark UI looks identical ("save at main.py:88")
+# When the job crashes at 3 AM, port 4040 vanishes completely!
+spark = SparkSession.builder.appName("ETL").getOrCreate()
+df.write.parquet("s3a://out/")`,
+        whySlow:
+          'Without `spark.eventLog.enabled`, you lose every Stage timeline, SQL metric, and error stack trace the second the Driver exits.',
+      },
+      goodCode: {
+        label: 'Production Pattern: History Server Rolling Zstd Logs + Descriptive Job Groups',
+        code: `spark = (
+    SparkSession.builder
+    .appName("OrdersSilverETL")
+    .config("spark.eventLog.enabled", "true")
+    .config("spark.eventLog.dir", "s3a://spark-logs/history/")
+    .config("spark.eventLog.compress", "true")
+    .config("spark.eventLog.compression.codec", "zstd")
+    .config("spark.eventLog.rolling.enabled", "true")  # Crucial for 24/7 Streaming!
+    .config("spark.sql.ui.retainedExecutions", "2000")
+    .getOrCreate()
+)
+
+# Tag steps clearly (appears directly in Spark UI Jobs & SQL tabs!):
+spark.sparkContext.setJobGroup("silver_orders", "Join Orders x Customers (AQE)")
+orders.join(customers, "cust_id").write.mode("overwrite").parquet("s3a://lake/silver/orders/")`,
+        whyFast:
+          'Rolling compressed event logs keep Spark History Server (:18080) fast forever even for continuous streams, and descriptive job tags make debugging 50-stage pipelines instant.',
+      },
+    },
+    physicalPlan: {
+      queryContext: 'SQL Tab Details + Metrics Exposed Inside Operator Nodes',
+      lines: [
+        {
+          indent: 0,
+          operator: '*(2) BroadcastHashJoin [cust_id#1L], [cust_id#10L], Inner, BuildRight',
+          annotation: 'SQL Box Metrics: number of output rows, build time, hash probe time',
+          highlight: 'broadcast',
+        },
+        {
+          indent: 1,
+          operator: ':- Exchange hashpartitioning(cust_id#1L, 200)',
+          annotation: 'SQL Box Metrics: shuffle bytes written, records written, fetch wait time',
+          highlight: 'shuffle',
+        },
+        {
+          indent: 2,
+          operator: '+- FileScan parquet [cust_id#1L,amount#2]',
+          annotation: 'SQL Box Metrics: number of files read, files pruned, metadata time, scan time',
+          highlight: 'scan',
+        },
+      ],
+    },
+    tuningKnobs: [
+      {
+        key: 'spark.eventLog.enabled / compress',
+        defaultVal: 'false / false',
+        recommended: 'true / true (zstd codec)',
+        impact: 'Writes SparkListener events to durable storage so Spark History Server (:18080) preserves all UI tabs post-mortem.',
+      },
+      {
+        key: 'spark.eventLog.rolling.enabled',
+        defaultVal: 'false',
+        recommended: 'true (mandatory for long-running Structured Streaming)',
+        impact: 'Rotates event logs periodically so History Server can open live running streams without waiting for termination.',
+      },
+      {
+        key: 'spark.ui.retainedTasks / sql.ui.retainedExecutions',
+        defaultVal: '100000 / 1000',
+        recommended: 'Default (cap lower if Driver OOMs on huge multi-day notebooks)',
+        impact: 'Bounds how many historical UI task/SQL entries stay retained in Driver memory.',
+      },
+    ],
+    quiz: [
+      {
+        id: 'q21a-1',
+        scenario:
+          'In the Spark UI **Jobs** tab, Job #4 displays `Stages: 2 / 3 (1 skipped)` in green. Why was 1 stage marked Skipped?',
+        options: [
+          'The stage crashed and Spark ignored it',
+          'That upstream shuffle stage or cached DataFrame was ALREADY materialized in an earlier Job, so Spark reused its saved output directly without recomputing it',
+          'AQE deleted the stage because it had 0 rows',
+          'Dynamic Allocation ran out of executors',
+        ],
+        correctIndex: 1,
+        explanation:
+          'Spark never recomputes an upstream `ShuffleMapStage` or `.cache()` block whose outputs are already saved on Executors from an earlier Job—marking that stage cleanly as `Skipped`!',
+      },
+      {
+        id: 'q21a-2',
+        scenario:
+          'In the **Structured Streaming** tab of Spark UI, you observe `Input Rate = 50,000 rows/sec`, `Process Rate = 28,000 rows/sec`, and `Batch Duration = 58s` on a `30s` Trigger. What is happening?',
+        options: [
+          'The stream is healthy and caught up',
+          'Spark is falling behind live incoming traffic (`Input > Process`), building an ever-growing micro-batch backlog & rising end-to-end latency',
+          'RocksDB already evicted all rows',
+          'Watermarking disabled batching',
+        ],
+        correctIndex: 1,
+        explanation:
+          'For a stable real-time stream, `Process Rate` must exceed `Input Rate` and `Batch Duration` must remain shorter than the `Trigger` interval.',
+      },
+    ],
+  },
+  {
+    id: 'spark-ui-forensics',
+    number: 22,
+    trackId: 'streaming-forensics',
+    simulatorId: 'spark-ui-forensics',
+    title: 'Production Forensics: Task Timeline Signatures, Thread Dumps & G1GC Tuning',
+    shortTitle: 'Forensics & G1GC Tuning',
+    tagline:
+      'Diagnosing any failing or slow Spark job in 60 seconds: reading Thread Dumps, hunting White Gaps, fixing GC storms, and profiling Python UDFs.',
     difficulty: 'Principal / 40-Yr Master',
     experienceBand: 'Level 1 → Year 40',
     readMinutes: 17,
