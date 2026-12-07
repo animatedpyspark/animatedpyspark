@@ -16,7 +16,6 @@ const STEPS: StoryStep[] = [
     caption:
       'Mappers read rows. With Map-Side Combine ON, thousands of identical tenant rows collapse into 1 tiny partial sum per tenant BEFORE touching disk!',
     activeLines: [0, 1],
-    deepNote: 'collect_list() cannot aggregate map-side, forcing every single raw tuple onto local disk and across the network!',
   },
   {
     title: '2. SortShuffleWriter Writes One .data + .index File Per Mapper',
@@ -58,22 +57,24 @@ export const ShuffleMechanicsSim: React.FC = () => {
           onClick={() => setMapCombine((v) => !v)}
           className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
             mapCombine
-              ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
-              : 'border-rose-500 bg-rose-500/20 text-rose-300'
+              ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+              : 'border-rose-500/50 bg-rose-500/15 text-rose-700 dark:text-rose-300'
           }`}
         >
-          Map-Side Combine: {mapCombine ? 'ON (partial_sum · 18MB)' : 'OFF (collect_list · 640MB!)'}
+          Map-Side Combine: {mapCombine ? 'ON (18MB)' : 'OFF (640MB!)'}
         </button>
       }
     >
       <div className="grid gap-4 md:grid-cols-11 items-center font-mono text-xs">
-        {/* Mappers */}
         <div className="md:col-span-5 space-y-2.5">
           {[0, 1].map((m) => (
-            <div key={m} className="rounded-xl border border-slate-700 bg-slate-900/80 p-3 space-y-2">
+            <div
+              key={m}
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] p-3 space-y-2 shadow-xs"
+            >
               <div className="flex justify-between">
-                <span className="font-bold text-cyan-300">Mapper #{m}</span>
-                <span className="text-[10px] text-slate-400">
+                <span className="font-bold text-indigo-700 dark:text-indigo-300">Mapper #{m}</span>
+                <span className="text-[10px] text-[var(--text-muted)]">
                   {mapCombine ? '500K rows → 2 sums' : '500K raw rows!'}
                 </span>
               </div>
@@ -81,22 +82,22 @@ export const ShuffleMechanicsSim: React.FC = () => {
               <div className="flex flex-wrap gap-1 text-[10px]">
                 {mapCombine ? (
                   <>
-                    <span className="rounded bg-cyan-500/20 px-2 py-1 text-cyan-200">
+                    <span className="rounded bg-indigo-50 px-2 py-1 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200">
                       ("T1", partial=900)
                     </span>
-                    <span className="rounded bg-orange-500/20 px-2 py-1 text-orange-200">
+                    <span className="rounded bg-orange-50 px-2 py-1 text-orange-700 dark:bg-orange-500/20 dark:text-orange-200">
                       ("T2", partial=400)
                     </span>
                   </>
                 ) : (
-                  <span className="rounded bg-rose-500/20 px-2 py-1 text-rose-200">
+                  <span className="rounded bg-rose-50 px-2 py-1 text-rose-700 dark:bg-rose-500/20 dark:text-rose-200">
                     [500,000 raw uncompressed payloads...]
                   </span>
                 )}
               </div>
 
               {anim.step >= 1 && (
-                <div className="flex items-center justify-between rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[10px] text-amber-200">
+                <div className="flex items-center justify-between rounded-lg border border-amber-500/40 bg-amber-50/70 px-2.5 py-1.5 text-[10px] text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
                   <span className="flex items-center gap-1.5">
                     <HardDrive className="h-3.5 w-3.5" />
                     shuffle_0_{m}.data + .index
@@ -108,7 +109,6 @@ export const ShuffleMechanicsSim: React.FC = () => {
           ))}
         </div>
 
-        {/* Netty Mesh */}
         <div className="md:col-span-2 flex flex-col items-center justify-center text-center">
           <svg className="h-20 w-24" viewBox="0 0 96 72">
             {[18, 54].map((y1) =>
@@ -119,28 +119,39 @@ export const ShuffleMechanicsSim: React.FC = () => {
                   y1={y1}
                   x2="92"
                   y2={y2}
-                  stroke={anim.step >= 2 ? (mapCombine ? '#a855f7' : '#f43f5e') : '#334155'}
+                  stroke={anim.step >= 2 ? (mapCombine ? '#6366f1' : '#f43f5e') : '#cbd5e1'}
                   strokeWidth={mapCombine ? '1.8' : '3.5'}
                   className={anim.step >= 2 ? 'animate-flow' : ''}
                 />
               ))
             )}
           </svg>
-          <span className="text-[10px] text-violet-300">
+          <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
             Netty: {mapCombine ? '18 MB' : '640 MB!'}
           </span>
         </div>
 
-        {/* Reducers */}
         <div className="md:col-span-4 space-y-2.5">
           {[
-            { id: 0, key: 'Tenant T1', color: 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' },
-            { id: 1, key: 'Tenant T2', color: 'border-orange-400/60 bg-orange-500/15 text-orange-100' },
+            {
+              id: 0,
+              key: 'Tenant T1',
+              color:
+                'border-indigo-500/50 bg-indigo-50 text-indigo-900 dark:bg-indigo-500/15 dark:text-indigo-100',
+            },
+            {
+              id: 1,
+              key: 'Tenant T2',
+              color:
+                'border-orange-500/50 bg-orange-50 text-orange-900 dark:bg-orange-500/15 dark:text-orange-100',
+            },
           ].map((r) => (
             <div
               key={r.id}
               className={`rounded-xl border p-3 transition ${
-                anim.step >= 2 ? r.color : 'border-slate-800 bg-slate-900/50 text-slate-500'
+                anim.step >= 2
+                  ? r.color
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-node)] text-[var(--text-muted)]'
               }`}
             >
               <div className="font-bold">Reducer R{r.id}</div>

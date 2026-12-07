@@ -51,8 +51,8 @@ export const CachingCheckpointSim: React.FC = () => {
                 onClick={() => setMode(m)}
                 className={`rounded-lg border px-2 py-1 font-mono text-[10px] font-bold transition ${
                   mode === m
-                    ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
                 }`}
               >
                 {m}
@@ -62,16 +62,17 @@ export const CachingCheckpointSim: React.FC = () => {
         }
       />
 
-      <div className="sim-grid-bg rounded-xl border border-[var(--border-subtle)] bg-[#080d18] p-4 sm:p-5 text-slate-100 space-y-4">
-        {/* Lineage Graph Depth Visualization */}
-        <div className="rounded-xl border border-slate-700/80 bg-slate-900/75 p-4">
-          <div className="flex items-center justify-between font-mono text-xs">
-            <span className="font-bold text-orange-300">Catalyst / RDD Lineage Chain</span>
+      <div className="stage-dots rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-4 sm:p-5 space-y-4">
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] p-4 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+            <span className="font-bold text-orange-600 dark:text-orange-300">
+              Catalyst / RDD Lineage Chain
+            </span>
             <span
               className={
                 mode === 'CHECKPOINT' && anim.step >= 1
-                  ? 'text-emerald-400 font-bold'
-                  : 'text-amber-300'
+                  ? 'text-emerald-600 dark:text-emerald-400 font-bold'
+                  : 'text-amber-600 dark:text-amber-300'
               }
             >
               {mode === 'CHECKPOINT' && anim.step >= 1
@@ -83,11 +84,11 @@ export const CachingCheckpointSim: React.FC = () => {
           <div className="mt-3 flex items-center gap-1.5 overflow-x-auto pb-1 font-mono text-[10px]">
             {mode === 'CHECKPOINT' && anim.step >= 1 ? (
               <>
-                <span className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-500 line-through">
+                <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-2.5 py-1.5 text-[var(--text-muted)] line-through">
                   Old 44-Node Tree (Garbage Collected!)
                 </span>
-                <span className="text-slate-500">✕</span>
-                <span className="rounded border border-emerald-400 bg-emerald-500/20 px-3 py-1.5 font-bold text-emerald-200">
+                <span className="text-[var(--text-muted)]">✕</span>
+                <span className="rounded border border-emerald-500/50 bg-emerald-50 px-3 py-1.5 font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200">
                   S3 Checkpoint Scan (Depth = 1)
                 </span>
               </>
@@ -97,37 +98,38 @@ export const CachingCheckpointSim: React.FC = () => {
                   <span
                     className={`shrink-0 rounded border px-2.5 py-1.5 ${
                       i === 5
-                        ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200 font-bold'
-                        : 'border-slate-700 bg-slate-950 text-slate-300'
+                        ? 'border-indigo-500 bg-indigo-50 font-bold text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-secondary)]'
                     }`}
                   >
                     {n}
                   </span>
-                  {i < 5 && <span className="text-slate-600">→</span>}
+                  {i < 5 && <span className="text-[var(--text-muted)]">→</span>}
                 </React.Fragment>
               ))
             )}
           </div>
         </div>
 
-        {/* Storage Outcome Cards */}
         <div className="grid gap-3 sm:grid-cols-3 font-mono text-xs">
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <div className="text-[10px] uppercase text-slate-400">Executor RAM Footprint</div>
-            <div className="mt-1 text-base font-bold text-cyan-300">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] p-3">
+            <div className="text-[10px] uppercase text-[var(--text-muted)]">Executor RAM</div>
+            <div className="mt-1 text-base font-bold text-indigo-700 dark:text-indigo-300">
               {mode === 'MEMORY_AND_DISK_SER'
-                ? '1.4 GB (Compressed Bytes)'
+                ? '1.4 GB (Compressed)'
                 : mode === 'CHECKPOINT'
-                  ? '0 GB RAM (Lives on S3/HDFS)'
+                  ? '0 GB RAM (Lives on S3)'
                   : '4.2 GB (Deserialized)'}
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <div className="text-[10px] uppercase text-slate-400">On Eviction (Step 3)</div>
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] p-3">
+            <div className="text-[10px] uppercase text-[var(--text-muted)]">On Eviction</div>
             <div
               className={`mt-1 text-sm font-bold ${
-                mode === 'MEMORY_ONLY' ? 'text-rose-400' : 'text-emerald-300'
+                mode === 'MEMORY_ONLY'
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-emerald-600 dark:text-emerald-300'
               }`}
             >
               {mode === 'MEMORY_ONLY'
@@ -138,9 +140,9 @@ export const CachingCheckpointSim: React.FC = () => {
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <div className="text-[10px] uppercase text-slate-400">Best Production Use</div>
-            <div className="mt-1 text-[11px] text-slate-300">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] p-3">
+            <div className="text-[10px] uppercase text-[var(--text-muted)]">Best Use Case</div>
+            <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
               {mode === 'MEMORY_ONLY'
                 ? 'Small hot tables with plentiful RAM'
                 : mode === 'MEMORY_AND_DISK'

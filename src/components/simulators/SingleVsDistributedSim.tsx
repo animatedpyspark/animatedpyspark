@@ -24,16 +24,12 @@ const STEPS: StoryStep[] = [
     caption:
       'Every worker filters its own partition in parallel—dropping low-value rows right in memory with zero network traffic between machines.',
     activeLines: [1],
-    deepNote:
-      'Filter has a OneToOneDependency on its parent FilePartition, so Spark pipelines Scan + Filter inside the exact same CPU thread.',
   },
   {
     title: '3. Partial Sum & Distributed Output',
     caption:
       'Each worker computes partial country sums locally, merges by country, and writes parallel output files directly to cloud storage.',
     activeLines: [2, 3],
-    deepNote:
-      'Because 200 GB never enters a single machine’s RAM, horizontal scaling handles 200 GB or 200 TB cleanly by adding workers.',
   },
 ];
 
@@ -80,9 +76,9 @@ export const SingleVsDistributedSim: React.FC = () => {
               className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
                 mode === m
                   ? m === 'spark'
-                    ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
-                    : 'border-rose-500 bg-rose-500/20 text-rose-300'
-                  : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                    ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    : 'border-rose-500/50 bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
               }`}
             >
               {label}
@@ -92,37 +88,37 @@ export const SingleVsDistributedSim: React.FC = () => {
       }
     >
       {mode === 'pandas' ? (
-        <div className="flex h-full flex-col justify-center space-y-4">
-          <div className="rounded-xl border border-rose-500/60 bg-rose-950/25 p-4 space-y-3">
-            <div className="flex items-center justify-between font-mono text-xs">
-              <span className="font-bold text-rose-300">Single Machine Python (32 GB RAM)</span>
-              <span className="rounded bg-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-200">
-                {anim.step >= 1 ? 'MemoryError: Unable to allocate 600 GiB' : 'Loading 200 GB CSV...'}
-              </span>
-            </div>
-            <div className="h-3 overflow-hidden rounded-full bg-slate-900">
-              <div
-                className="h-full bg-rose-500 transition-all duration-700"
-                style={{ width: anim.step === 0 ? '60%' : '100%' }}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2 pt-1 font-mono text-[11px]">
-              {ROWS.map((r) => (
-                <div
-                  key={r.id}
-                  className="rounded-lg border border-rose-500/30 bg-slate-900/90 px-2.5 py-1.5 text-slate-300"
-                >
-                  Row({r.id}, "{r.country}", ${r.amt})
-                </div>
-              ))}
-            </div>
-            {anim.step >= 1 && (
-              <div className="flex items-center gap-2 text-xs text-rose-200">
-                <AlertTriangle className="h-4 w-4 text-rose-400" />
-                All 200 GB jammed into 1 CPU core &amp; 1 RAM pool — process killed!
-              </div>
-            )}
+        <div className="rounded-xl border border-rose-400/50 bg-rose-50/80 p-4 space-y-3 dark:bg-rose-950/25">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+            <span className="font-bold text-rose-700 dark:text-rose-300">
+              Single Machine Python (32 GB RAM)
+            </span>
+            <span className="rounded bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-200">
+              {anim.step >= 1 ? 'MemoryError: Unable to allocate 600 GiB' : 'Loading 200 GB CSV...'}
+            </span>
           </div>
+          <div className="h-3 overflow-hidden rounded-full bg-rose-200/60 dark:bg-slate-900">
+            <div
+              className="h-full bg-rose-500 transition-all duration-700"
+              style={{ width: anim.step === 0 ? '60%' : '100%' }}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2 pt-1 font-mono text-[11px]">
+            {ROWS.map((r) => (
+              <div
+                key={r.id}
+                className="rounded-lg border border-rose-300/60 bg-[var(--bg-node)] px-2.5 py-1.5 text-[var(--text-secondary)] dark:border-rose-500/30"
+              >
+                Row({r.id}, "{r.country}", ${r.amt})
+              </div>
+            ))}
+          </div>
+          {anim.step >= 1 && (
+            <div className="flex items-center gap-2 text-xs text-rose-700 dark:text-rose-200">
+              <AlertTriangle className="h-4 w-4 text-rose-500" />
+              All 200 GB jammed into 1 CPU core &amp; 1 RAM pool — process killed!
+            </div>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
@@ -137,15 +133,17 @@ export const SingleVsDistributedSim: React.FC = () => {
                   key={w}
                   className={`rounded-xl border p-3 transition-all duration-500 ${
                     idleGzip
-                      ? 'border-slate-800 bg-slate-950/40 opacity-45'
+                      ? 'border-[var(--border-subtle)] bg-[var(--bg-node)]/50 opacity-50'
                       : mode === 'gzip'
-                        ? 'border-rose-500/70 bg-rose-950/20'
-                        : 'border-cyan-500/35 bg-slate-900/80'
+                        ? 'border-rose-400/60 bg-rose-50/60 dark:bg-rose-950/20'
+                        : 'border-indigo-500/30 bg-[var(--bg-node)] shadow-xs'
                   }`}
                 >
                   <div className="flex items-center justify-between font-mono text-[11px]">
-                    <span className="font-bold text-cyan-300">Worker Core #{w}</span>
-                    <span className="text-[10px] text-slate-400">
+                    <span className="font-bold text-indigo-700 dark:text-indigo-300">
+                      Worker Core #{w}
+                    </span>
+                    <span className="text-[10px] text-[var(--text-muted)]">
                       {idleGzip
                         ? 'IDLE (0 splits!)'
                         : mode === 'gzip'
@@ -160,12 +158,12 @@ export const SingleVsDistributedSim: React.FC = () => {
                       return (
                         <div
                           key={r.id}
-                          className={`flex items-center justify-between rounded-md border px-2.5 py-1.5 transition-all duration-500 ${
+                          className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 transition-all duration-500 ${
                             filteredOut
-                              ? 'border-rose-500/30 bg-rose-950/20 text-rose-400/50 line-through opacity-45'
+                              ? 'border-rose-300 bg-rose-50 text-rose-500/70 line-through opacity-55 dark:border-rose-500/30 dark:bg-rose-950/20 dark:text-rose-400/60'
                               : anim.step >= 2
-                                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-100'
-                                : 'border-slate-700 bg-slate-950 text-slate-200'
+                                ? 'border-emerald-500/45 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-primary)]'
                           }`}
                         >
                           <span>
@@ -182,8 +180,8 @@ export const SingleVsDistributedSim: React.FC = () => {
           </div>
 
           {anim.step === 2 && mode === 'spark' && (
-            <div className="flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 font-mono text-xs text-emerald-200">
-              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+            <div className="flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-50 px-3 py-2 font-mono text-xs text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">
+              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
               Output Written in Parallel: JP=$360, IN=$190 (US=$25 dropped before shuffle!)
             </div>
           )}

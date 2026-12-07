@@ -15,7 +15,6 @@ const STEPS: StoryStep[] = [
     caption:
       'Because Python RDD lambdas are opaque, Spark must read ALL 50 columns from Parquet. DataFrame/SQL inspects your query and reads ONLY the 3 used columns!',
     activeLines: [1],
-    deepNote: 'Catalyst ColumnPruning eliminates unused Parquet Column Chunks before any disk I/O happens.',
   },
   {
     title: '2. Execution Boundary: Pickle IPC vs Native Tungsten Loop',
@@ -52,13 +51,12 @@ export const RddVsDataFrameSim: React.FC = () => {
       onCycleSpeed={anim.cycleSpeed}
     >
       <div className="space-y-4">
-        {/* DataFrame / SQL Lane */}
-        <div className="rounded-xl border border-cyan-500/45 bg-cyan-950/15 p-4 space-y-3">
+        <div className="rounded-xl border border-indigo-500/35 bg-[var(--bg-node)] p-4 space-y-3 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
-            <span className="font-bold text-cyan-300">
+            <span className="font-bold text-indigo-700 dark:text-indigo-300">
               DataFrame / Spark SQL (100% Catalyst + Tungsten)
             </span>
-            <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+            <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
               {anim.step === 0 ? '3 / 50 Cols' : anim.step === 1 ? '0 Python Workers' : '1.4s Total!'}
             </span>
           </div>
@@ -73,8 +71,8 @@ export const RddVsDataFrameSim: React.FC = () => {
                 key={node.title}
                 className={`rounded-lg border p-2.5 transition-all duration-500 ${
                   anim.step >= i
-                    ? 'border-cyan-400 bg-cyan-500/20 text-white shadow-sm'
-                    : 'border-slate-800 bg-slate-900/60 text-slate-500'
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-900 dark:bg-indigo-500/20 dark:text-indigo-100'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-muted)]'
                 }`}
               >
                 <div className="font-bold">{node.title}</div>
@@ -84,13 +82,12 @@ export const RddVsDataFrameSim: React.FC = () => {
           </div>
         </div>
 
-        {/* Python RDD Lane */}
-        <div className="rounded-xl border border-rose-500/45 bg-rose-950/15 p-4 space-y-3">
+        <div className="rounded-xl border border-rose-400/40 bg-[var(--bg-node)] p-4 space-y-3 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
-            <span className="font-bold text-rose-300">
+            <span className="font-bold text-rose-700 dark:text-rose-300">
               Legacy Python RDD (df.rdd.filter().groupByKey())
             </span>
-            <span className="rounded bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-200">
+            <span className="rounded-md bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">
               {anim.step === 0 ? '50 / 50 Cols!' : anim.step === 1 ? 'Pickle Socket Tax' : '26.5s (18x Slower!)'}
             </span>
           </div>
@@ -105,8 +102,8 @@ export const RddVsDataFrameSim: React.FC = () => {
                 key={node.title}
                 className={`rounded-lg border p-2.5 transition-all duration-500 ${
                   anim.step >= i
-                    ? 'border-rose-400 bg-rose-500/20 text-rose-100'
-                    : 'border-slate-800 bg-slate-900/60 text-slate-500'
+                    ? 'border-rose-400 bg-rose-50 text-rose-900 dark:bg-rose-500/20 dark:text-rose-100'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-muted)]'
                 }`}
               >
                 <div className="font-bold">{node.title}</div>

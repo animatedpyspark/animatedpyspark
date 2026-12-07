@@ -29,7 +29,6 @@ const STEPS: StoryStep[] = [
     caption:
       'Catalyst pushes filters BELOW the Join onto leaf scans and drops 66 unused columns—cutting join rows by 90%!',
     activeLines: [1, 2, 4],
-    deepNote: 'Toggle PushDownPredicate OFF below to see why wrapping predicates inside a Python @udf forces all 1B orders through the Join first!',
   },
   {
     title: 'Phase 4: Physical Strategy & *(1) Janino CodeGen',
@@ -73,8 +72,8 @@ export const CatalystOptimizerSim: React.FC = () => {
             onClick={() => setPushdownOn((v) => !v)}
             className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
               pushdownOn
-                ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
-                : 'border-rose-500 bg-rose-500/20 text-rose-300'
+                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                : 'border-rose-500/50 bg-rose-500/15 text-rose-700 dark:text-rose-300'
             }`}
           >
             PushDown: {pushdownOn ? 'ON' : 'OFF (UDF Blocked!)'}
@@ -84,8 +83,8 @@ export const CatalystOptimizerSim: React.FC = () => {
             onClick={() => setPruningOn((v) => !v)}
             className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
               pruningOn
-                ? 'border-cyan-500 bg-cyan-500/20 text-cyan-300'
-                : 'border-amber-500 bg-amber-500/20 text-amber-300'
+                ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                : 'border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300'
             }`}
           >
             ColumnPruning: {pruningOn ? 'ON (4 cols)' : 'OFF (70 cols)'}
@@ -94,10 +93,9 @@ export const CatalystOptimizerSim: React.FC = () => {
       }
     >
       <div className="grid gap-4 lg:grid-cols-12 items-start">
-        {/* AST Morph */}
         <div className="lg:col-span-7 flex flex-col items-center space-y-2 font-mono text-xs">
-          <div className="w-full rounded-xl border border-cyan-500/50 bg-cyan-950/20 p-2.5 text-center">
-            <div className="font-bold text-cyan-300">
+          <div className="w-full rounded-xl border border-indigo-500/40 bg-[var(--bg-node)] p-2.5 text-center shadow-xs">
+            <div className="font-bold text-indigo-700 dark:text-indigo-300">
               {anim.step === 0
                 ? 'Project [order_id?, amt?]'
                 : pruningOn && anim.step >= 2
@@ -108,23 +106,23 @@ export const CatalystOptimizerSim: React.FC = () => {
 
           {(anim.step < 2 || !pushdownOn) && (
             <>
-              <ArrowDown className="h-3.5 w-3.5 text-slate-500" />
-              <div className="w-full rounded-xl border border-amber-500/60 bg-amber-500/10 p-2 text-center text-amber-200">
+              <ArrowDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+              <div className="w-full rounded-xl border border-amber-500/50 bg-amber-50/70 p-2 text-center text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
                 Filter (country == "JP" &amp; amt &gt; 500) —{' '}
                 {anim.step >= 2 ? 'STUCK ABOVE JOIN!' : 'Top of AST'}
               </div>
             </>
           )}
 
-          <ArrowDown className="h-3.5 w-3.5 text-slate-500" />
+          <ArrowDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
 
           <div
             className={`w-full rounded-xl border p-2.5 text-center transition ${
               anim.step >= 3
                 ? pushdownOn
-                  ? 'border-emerald-400 bg-emerald-500/15 text-emerald-200'
-                  : 'border-rose-500 bg-rose-500/15 text-rose-200'
-                : 'border-slate-700 bg-slate-900'
+                  ? 'border-emerald-500/50 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200'
+                  : 'border-rose-500/50 bg-rose-50 text-rose-800 dark:bg-rose-500/15 dark:text-rose-200'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-node)]'
             }`}
           >
             <div className="font-bold">
@@ -139,15 +137,15 @@ export const CatalystOptimizerSim: React.FC = () => {
           <div className="grid w-full grid-cols-2 gap-2 pt-1 text-[10.5px]">
             <div className="space-y-1.5">
               {anim.step >= 2 && pushdownOn && (
-                <div className="rounded-lg border border-emerald-500/50 bg-emerald-500/15 p-1.5 text-center text-emerald-200">
+                <div className="rounded-lg border border-emerald-500/45 bg-emerald-50 p-1.5 text-center text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">
                   Pushed: amt &gt; 500
                 </div>
               )}
-              <div className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-center">
-                <div className="font-bold text-orange-300">
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-node)] p-2 text-center">
+                <div className="font-bold text-orange-600 dark:text-orange-300">
                   {anim.step === 0 ? 'orders?' : 'FileScan orders'}
                 </div>
-                <div className="text-[9.5px] text-slate-400">
+                <div className="text-[9.5px] text-[var(--text-muted)]">
                   {pruningOn && anim.step >= 2 ? '3 / 50 cols' : '50 / 50 cols'}
                 </div>
               </div>
@@ -155,15 +153,15 @@ export const CatalystOptimizerSim: React.FC = () => {
 
             <div className="space-y-1.5">
               {anim.step >= 2 && pushdownOn && (
-                <div className="rounded-lg border border-emerald-500/50 bg-emerald-500/15 p-1.5 text-center text-emerald-200">
+                <div className="rounded-lg border border-emerald-500/45 bg-emerald-50 p-1.5 text-center text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">
                   Pushed: country = 'JP'
                 </div>
               )}
-              <div className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-center">
-                <div className="font-bold text-cyan-300">
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-node)] p-2 text-center">
+                <div className="font-bold text-indigo-600 dark:text-indigo-300">
                   {anim.step === 0 ? 'users?' : 'FileScan users'}
                 </div>
-                <div className="text-[9.5px] text-slate-400">
+                <div className="text-[9.5px] text-[var(--text-muted)]">
                   {pruningOn && anim.step >= 2 ? '1 / 20 cols' : '20 / 20 cols'}
                 </div>
               </div>
@@ -171,9 +169,8 @@ export const CatalystOptimizerSim: React.FC = () => {
           </div>
         </div>
 
-        {/* Live Data Rows Entering Join */}
-        <div className="lg:col-span-5 rounded-xl border border-slate-800 bg-slate-950/75 p-3.5 space-y-2.5 font-mono text-[11px]">
-          <div className="font-bold text-slate-300">Rows Crossing the Join:</div>
+        <div className="lg:col-span-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] p-3.5 space-y-2.5 font-mono text-[11px] shadow-xs">
+          <div className="font-bold text-[var(--text-primary)]">Rows Crossing the Join:</div>
           {SAMPLE_ROWS.map((r) => {
             const droppedEarly = anim.step >= 2 && pushdownOn && !r.keep;
             return (
@@ -181,8 +178,8 @@ export const CatalystOptimizerSim: React.FC = () => {
                 key={r.id}
                 className={`flex items-center justify-between rounded-lg border px-2.5 py-2 transition-all duration-500 ${
                   droppedEarly
-                    ? 'border-rose-500/30 bg-rose-950/20 text-rose-400/50 line-through opacity-45'
-                    : 'border-emerald-500/40 bg-slate-900 text-slate-100'
+                    ? 'border-rose-300 bg-rose-50 text-rose-500/70 line-through opacity-55 dark:border-rose-500/30 dark:bg-rose-950/25 dark:text-rose-400/60'
+                    : 'border-emerald-500/35 bg-[var(--bg-stage)] text-[var(--text-primary)]'
                 }`}
               >
                 <span>
@@ -195,9 +192,15 @@ export const CatalystOptimizerSim: React.FC = () => {
             );
           })}
 
-          <div className="border-t border-slate-800 pt-2 text-[11px] font-bold">
+          <div className="border-t border-[var(--border-subtle)] pt-2 text-[11px] font-bold">
             Network Volume:{' '}
-            <span className={pushdownOn && pruningOn ? 'text-emerald-400' : 'text-rose-400'}>
+            <span
+              className={
+                pushdownOn && pruningOn
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-rose-600 dark:text-rose-400'
+              }
+            >
               {pushdownOn && pruningOn
                 ? '2.4 MB (Optimal)'
                 : pushdownOn

@@ -28,7 +28,8 @@ const CASES: Record<
     shufflePct: 10,
     schedPct: 3,
     driverGap: false,
-    diagnosis: 'Balanced partitions (~128 MB each), green Executor Compute >80%, negligible GC & Scheduler wait.',
+    diagnosis:
+      'Balanced partitions (~128 MB each), green Executor Compute >80%, negligible GC & Scheduler wait.',
     fix: 'No emergency tuning needed — optionally verify CodeGen *(N) in SQL tab.',
   },
   SKEW: {
@@ -40,7 +41,8 @@ const CASES: Record<
     shufflePct: 40,
     schedPct: 3,
     driverGap: false,
-    diagnosis: 'Huge Max (46m) vs tiny Median (2.1s) + 38 GB Disk Spill on Task #187 -> classic Hot-Key Skew!',
+    diagnosis:
+      'Huge Max (46m) vs tiny Median (2.1s) + 38 GB Disk Spill on Task #187 -> classic Hot-Key Skew!',
     fix: 'Enable AQE skewJoin (for joins) or 2-Phase Key Salting (for groupBy) + filter NULL join keys.',
   },
   GC_STORM: {
@@ -52,7 +54,8 @@ const CASES: Record<
     shufflePct: 10,
     schedPct: 4,
     driverGap: false,
-    diagnosis: 'Red GC Time > 50%! Executor threads spend half their life in Stop-The-World Garbage Collection.',
+    diagnosis:
+      'Red GC Time > 50%! Executor threads spend half their life in Stop-The-World Garbage Collection.',
     fix: 'Keep Executor Heap <= 30GB (Compressed Oops), use G1GC (-XX:InitiatingHeapOccupancyPercent=35), remove RDD/UDF object bloat.',
   },
   TINY_TASKS: {
@@ -64,7 +67,8 @@ const CASES: Record<
     shufflePct: 6,
     schedPct: 80,
     driverGap: false,
-    diagnosis: '80% Light-Blue Scheduler Delay + Task Deserialization across 50,000 tiny 100 KB tasks!',
+    diagnosis:
+      '80% Scheduler Delay + Task Deserialization across 50,000 tiny 100 KB tasks!',
     fix: 'Enable AQE partition coalescing, raise maxPartitionBytes, or compact small S3 files before reading.',
   },
   DRIVER_GAP: {
@@ -76,7 +80,8 @@ const CASES: Record<
     shufflePct: 5,
     schedPct: 5,
     driverGap: true,
-    diagnosis: '14-minute blank WHITE GAP with zero running Executor tasks! Cluster sits completely idle waiting on the Driver.',
+    diagnosis:
+      '14-minute blank WHITE GAP with zero running Executor tasks! Cluster sits completely idle waiting on the Driver.',
     fix: 'Check Driver Thread Dump: fix S3 LIST explosion (use Delta/Iceberg), cut deep Catalyst loops via checkpoint(), or avoid collect().',
   },
 };
@@ -127,8 +132,8 @@ export const SparkUiForensicsSim: React.FC = () => {
                 }}
                 className={`rounded-lg border px-2 py-1 font-mono text-[10px] font-bold transition ${
                   activeKey === k
-                    ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
                 }`}
               >
                 {CASES[k].label}
@@ -138,43 +143,49 @@ export const SparkUiForensicsSim: React.FC = () => {
         }
       />
 
-      <div className="sim-grid-bg rounded-xl border border-[var(--border-subtle)] bg-[#080d18] p-4 sm:p-5 text-slate-100 space-y-4">
-        {/* Percentile Strip */}
+      <div className="stage-dots rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-4 sm:p-5 space-y-4">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-xs">
-          <div className="rounded-lg border border-slate-800 bg-slate-900/80 p-2.5">
-            <div className="text-[10px] text-slate-400">Median Task Time</div>
-            <div className="mt-0.5 text-base font-bold text-cyan-300">{info.median}</div>
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] p-2.5">
+            <div className="text-[10px] text-[var(--text-muted)]">Median Task Time</div>
+            <div className="mt-0.5 text-base font-bold text-indigo-600 dark:text-indigo-300">
+              {info.median}
+            </div>
           </div>
-          <div className="rounded-lg border border-slate-800 bg-slate-900/80 p-2.5">
-            <div className="text-[10px] text-slate-400">Max Task Time</div>
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] p-2.5">
+            <div className="text-[10px] text-[var(--text-muted)]">Max Task Time</div>
             <div
               className={`mt-0.5 text-base font-bold ${
-                activeKey === 'SKEW' || activeKey === 'DRIVER_GAP' ? 'text-rose-400' : 'text-white'
+                activeKey === 'SKEW' || activeKey === 'DRIVER_GAP'
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : ''
               }`}
             >
               {info.max}
             </div>
           </div>
-          <div className="col-span-2 rounded-lg border border-emerald-500/30 bg-emerald-950/15 p-2.5">
-            <div className="text-[10px] uppercase text-emerald-400">Prescribed Staff Fix</div>
-            <div className="mt-0.5 text-[11px] font-sans text-emerald-100">{info.fix}</div>
+          <div className="col-span-2 rounded-xl border border-emerald-500/35 bg-emerald-50/70 p-2.5 dark:bg-emerald-950/20">
+            <div className="text-[10px] uppercase text-emerald-700 dark:text-emerald-400 font-bold">
+              Prescribed Staff Fix
+            </div>
+            <div className="mt-0.5 text-[11px] font-sans text-emerald-900 dark:text-emerald-100">
+              {info.fix}
+            </div>
           </div>
         </div>
 
-        {/* Spark UI Timeline Color Breakdown Bar */}
         <div className="space-y-2">
-          <div className="font-mono text-[11px] text-slate-300">
-            Stage Event Timeline Time Breakdown:
+          <div className="font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
+            Stage Event Timeline Breakdown:
           </div>
 
           {info.driverGap ? (
-            <div className="flex h-12 items-center justify-center rounded-xl border-2 border-dashed border-rose-400/70 bg-white/95 font-mono text-xs font-bold text-slate-900">
+            <div className="flex h-12 items-center justify-center rounded-xl border-2 border-dashed border-rose-500/60 bg-white font-mono text-xs font-bold text-slate-900">
               BLANK WHITE GAP ON TIMELINE (0 Tasks Running — Driver Blocked!)
             </div>
           ) : (
-            <div className="flex h-12 w-full overflow-hidden rounded-xl border border-slate-700 font-mono text-[10px] font-bold">
+            <div className="flex h-12 w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] font-mono text-[10px] font-bold">
               <div
-                className="flex items-center justify-center bg-emerald-500 text-slate-950 transition-all duration-500"
+                className="flex items-center justify-center bg-emerald-500 text-white transition-all duration-500"
                 style={{ width: `${info.computePct}%` }}
               >
                 Compute {info.computePct}%
@@ -186,34 +197,19 @@ export const SparkUiForensicsSim: React.FC = () => {
                 {info.gcPct >= 10 ? `GC ${info.gcPct}%` : ''}
               </div>
               <div
-                className="flex items-center justify-center bg-amber-500 text-slate-950 transition-all duration-500"
+                className="flex items-center justify-center bg-amber-500 text-white transition-all duration-500"
                 style={{ width: `${info.shufflePct}%` }}
               >
                 {info.shufflePct >= 10 ? `Shuffle ${info.shufflePct}%` : ''}
               </div>
               <div
-                className="flex items-center justify-center bg-sky-400 text-slate-950 transition-all duration-500"
+                className="flex items-center justify-center bg-indigo-500 text-white transition-all duration-500"
                 style={{ width: `${info.schedPct}%` }}
               >
                 {info.schedPct >= 10 ? `Sched ${info.schedPct}%` : ''}
               </div>
             </div>
           )}
-
-          <div className="flex flex-wrap gap-4 font-mono text-[10px] text-slate-400">
-            <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-xs bg-emerald-500" /> Executor Compute
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-xs bg-rose-500" /> JVM GC Pause
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-xs bg-amber-500" /> Shuffle Read Wait
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-xs bg-sky-400" /> Scheduler / Deserialization
-            </span>
-          </div>
         </div>
       </div>
     </div>

@@ -21,13 +21,8 @@ export const WindowFramesSim: React.FC = () => {
   const curRow = TX_ROWS[anim.step];
 
   const isIncluded = (i: number) => {
-    if (frameMode === 'RANGE_DEFAULT') {
-      return TX_ROWS[i].tsMin <= curRow.tsMin;
-    }
-    if (frameMode === 'ROWS_RUNNING') {
-      return i <= anim.step;
-    }
-    // ROWS_SLIDING (-1, 1)
+    if (frameMode === 'RANGE_DEFAULT') return TX_ROWS[i].tsMin <= curRow.tsMin;
+    if (frameMode === 'ROWS_RUNNING') return i <= anim.step;
     return Math.abs(i - anim.step) <= 1;
   };
 
@@ -76,8 +71,8 @@ export const WindowFramesSim: React.FC = () => {
                 onClick={() => setFrameMode(m)}
                 className={`rounded-lg border px-2 py-1 font-mono text-[10px] font-bold transition ${
                   frameMode === m
-                    ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
                 }`}
               >
                 {label}
@@ -89,8 +84,8 @@ export const WindowFramesSim: React.FC = () => {
               onClick={() => setHasPartitionBy((v) => !v)}
               className={`rounded-lg border px-2 py-1 font-mono text-[10px] font-bold transition ${
                 hasPartitionBy
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                  : 'border-rose-500 bg-rose-500/20 text-rose-300'
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-rose-500 bg-rose-500/15 text-rose-700 dark:text-rose-300'
               }`}
             >
               {hasPartitionBy ? 'partitionBy("acct")' : 'NO partitionBy! (SinglePartition)'}
@@ -99,10 +94,10 @@ export const WindowFramesSim: React.FC = () => {
         }
       />
 
-      <div className="sim-grid-bg rounded-xl border border-[var(--border-subtle)] bg-[#080d18] p-4 sm:p-5 text-slate-100 space-y-4">
+      <div className="stage-dots rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-4 sm:p-5 space-y-4">
         {!hasPartitionBy && (
-          <div className="flex items-center gap-2 rounded-xl border border-rose-500/60 bg-rose-500/15 px-3.5 py-2.5 font-mono text-xs text-rose-200">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+          <div className="flex items-center gap-2 rounded-xl border border-rose-500/50 bg-rose-50 px-3.5 py-2.5 font-mono text-xs text-rose-700 dark:bg-rose-500/15 dark:text-rose-200">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-500" />
             <span>
               <strong>Exchange SinglePartition Triggered!</strong> 100% of rows across the cluster funnel into 1 Executor task → severe OOM &amp; zero parallelism!
             </span>
@@ -121,42 +116,50 @@ export const WindowFramesSim: React.FC = () => {
                 onClick={() => anim.setStep(i)}
                 className={`rounded-xl border p-3 text-left font-mono text-xs transition-all ${
                   active
-                    ? 'border-orange-400 bg-orange-500/20 ring-2 ring-orange-400/40'
+                    ? 'border-orange-500 bg-orange-50 ring-2 ring-orange-500/30 dark:bg-orange-500/20'
                     : inFrame
-                      ? 'border-cyan-400/70 bg-cyan-500/15'
-                      : 'border-slate-800 bg-slate-900/60 opacity-50'
+                      ? 'border-indigo-500/60 bg-indigo-50/80 dark:bg-indigo-500/15'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-node)] opacity-55'
                 }`}
               >
                 <div className="flex items-center justify-between text-[10px]">
-                  <span className="text-slate-400">Row #{r.idx}</span>
+                  <span className="text-[var(--text-muted)]">Row #{r.idx}</span>
                   {active && (
                     <span className="rounded bg-orange-500 px-1.5 py-0.5 text-[9px] font-bold text-white">
                       CURRENT
                     </span>
                   )}
                   {!active && inFrame && (
-                    <span className="rounded bg-cyan-500/30 px-1.5 py-0.5 text-[9px] text-cyan-200">
+                    <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-indigo-700 dark:text-indigo-200">
                       IN FRAME
                     </span>
                   )}
                 </div>
-                <div className="mt-2 text-sm font-bold text-white">${r.amt}</div>
-                <div className="mt-0.5 text-[11px] text-amber-300">ts: {r.ts}</div>
+                <div className="mt-2 text-sm font-bold">${r.amt}</div>
+                <div className="mt-0.5 text-[11px] text-amber-600 dark:text-amber-300">
+                  ts: {r.ts}
+                </div>
               </button>
             );
           })}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/80 px-4 py-3 font-mono text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] px-4 py-3 font-mono text-xs">
           <span>
             Active Partition Execution:{' '}
-            <strong className={hasPartitionBy ? 'text-emerald-400' : 'text-rose-400'}>
+            <strong
+              className={
+                hasPartitionBy
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-rose-600 dark:text-rose-400'
+              }
+            >
               {hasPartitionBy ? '200 Parallel Hash Partitions' : '1 SinglePartition Bottleneck!'}
             </strong>
           </span>
           <span className="text-sm">
             Window Sum at Row #{anim.step}:{' '}
-            <strong className="text-cyan-300">${windowSum}</strong>
+            <strong className="text-indigo-600 dark:text-indigo-300">${windowSum}</strong>
           </span>
         </div>
       </div>

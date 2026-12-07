@@ -27,7 +27,6 @@ const STEPS: StoryStep[] = [
     caption:
       'With 10m watermark (10:02 <= 10:03), late event E4 is ACCEPTED and updates [10:00, 10:05) -> 3! With 5m watermark (10:07 > 10:03), E4 is DROPPED!',
     activeLines: [0, 1],
-    deepNote: 'Toggle Watermark Delay between 10 minutes and 5 minutes below to see late event E4 switch between Accepted and Dropped!',
   },
   {
     title: 'Batch 3: Event 10:17 Evicts & Finalizes [10:00, 10:05)',
@@ -72,14 +71,14 @@ export const StructuredStreamingSim: React.FC = () => {
           <button
             type="button"
             onClick={() => setDelayMin((d) => (d === 10 ? 5 : 10))}
-            className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-cyan-300"
+            className="rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-indigo-700 dark:text-indigo-300"
           >
             Watermark: "{delayMin}m"
           </button>
           <button
             type="button"
             onClick={() => setOutputMode((m) => (m === 'append' ? 'update' : 'append'))}
-            className="rounded-lg border border-orange-500/40 bg-orange-500/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-orange-300"
+            className="rounded-lg border border-orange-500/40 bg-orange-500/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-orange-700 dark:text-orange-300"
           >
             Mode: {outputMode}
           </button>
@@ -87,16 +86,24 @@ export const StructuredStreamingSim: React.FC = () => {
       }
     >
       <div className="space-y-4 font-mono text-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/80 px-3.5 py-2 text-[11px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-node)] px-3.5 py-2 text-[11px]">
           <span>
-            Max Event: <strong className="text-cyan-300">{fmt(maxMin)}</strong>
+            Max Event: <strong className="text-indigo-600 dark:text-indigo-300">{fmt(maxMin)}</strong>
           </span>
           <span>
-            Watermark: <strong className="text-amber-300">{fmt(watermarkMin)}</strong>
+            Watermark: <strong className="text-amber-600 dark:text-amber-300">{fmt(watermarkMin)}</strong>
           </span>
           <span>
             Late E4 (10:03):{' '}
-            <strong className={anim.step < 2 ? 'text-slate-400' : e4Accepted ? 'text-emerald-400' : 'text-rose-400'}>
+            <strong
+              className={
+                anim.step < 2
+                  ? 'text-[var(--text-muted)]'
+                  : e4Accepted
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-rose-600 dark:text-rose-400'
+              }
+            >
               {anim.step < 2 ? 'Pending' : e4Accepted ? 'ACCEPTED ✓' : 'DROPPED ✕'}
             </strong>
           </span>
@@ -106,18 +113,26 @@ export const StructuredStreamingSim: React.FC = () => {
           <div
             className={`rounded-xl border p-3.5 transition ${
               win0Evicted
-                ? 'border-emerald-500/60 bg-emerald-950/20'
-                : 'border-cyan-500/50 bg-slate-900/80'
+                ? 'border-emerald-500/60 bg-emerald-50/80 dark:bg-emerald-950/20'
+                : 'border-indigo-500/50 bg-[var(--bg-node)]'
             }`}
           >
             <div className="flex justify-between text-[10.5px]">
-              <span className="font-bold text-white">[10:00, 10:05)</span>
-              <span className={win0Evicted ? 'text-emerald-300' : 'text-cyan-300'}>
+              <span className="font-bold">[10:00, 10:05)</span>
+              <span
+                className={
+                  win0Evicted
+                    ? 'text-emerald-700 dark:text-emerald-300 font-bold'
+                    : 'text-indigo-600 dark:text-indigo-300 font-bold'
+                }
+              >
                 {win0Evicted ? 'EVICTED ✓' : 'IN STATE'}
               </span>
             </div>
-            <div className="mt-2 text-lg font-bold text-cyan-300">count = {win0Count}</div>
-            <div className="mt-1 text-[10px] text-slate-400">
+            <div className="mt-2 text-lg font-bold text-indigo-700 dark:text-indigo-300">
+              count = {win0Count}
+            </div>
+            <div className="mt-1 text-[10px] text-[var(--text-muted)]">
               {outputMode === 'append'
                 ? win0Evicted
                   ? 'Emitted final row to S3!'
@@ -126,26 +141,30 @@ export const StructuredStreamingSim: React.FC = () => {
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-700 bg-slate-900/80 p-3.5">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] p-3.5">
             <div className="flex justify-between text-[10.5px]">
-              <span className="font-bold text-white">[10:10, 10:15)</span>
-              <span className="text-cyan-300">{anim.step >= 1 ? 'IN STATE' : 'EMPTY'}</span>
+              <span className="font-bold">[10:10, 10:15)</span>
+              <span className="text-indigo-600 dark:text-indigo-300">
+                {anim.step >= 1 ? 'IN STATE' : 'EMPTY'}
+              </span>
             </div>
-            <div className="mt-2 text-lg font-bold text-cyan-300">
+            <div className="mt-2 text-lg font-bold text-indigo-700 dark:text-indigo-300">
               count = {anim.step >= 2 ? 2 : anim.step >= 1 ? 1 : 0}
             </div>
-            <div className="mt-1 text-[10px] text-slate-400">Waiting for WM &gt; 10:15</div>
+            <div className="mt-1 text-[10px] text-[var(--text-muted)]">Waiting for WM &gt; 10:15</div>
           </div>
 
-          <div className="rounded-xl border border-slate-700 bg-slate-900/80 p-3.5">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] p-3.5">
             <div className="flex justify-between text-[10.5px]">
-              <span className="font-bold text-white">[10:15, 10:20)</span>
-              <span className="text-cyan-300">{anim.step >= 3 ? 'IN STATE' : 'EMPTY'}</span>
+              <span className="font-bold">[10:15, 10:20)</span>
+              <span className="text-indigo-600 dark:text-indigo-300">
+                {anim.step >= 3 ? 'IN STATE' : 'EMPTY'}
+              </span>
             </div>
-            <div className="mt-2 text-lg font-bold text-cyan-300">
+            <div className="mt-2 text-lg font-bold text-indigo-700 dark:text-indigo-300">
               count = {anim.step >= 3 ? 1 : 0}
             </div>
-            <div className="mt-1 text-[10px] text-slate-400">
+            <div className="mt-1 text-[10px] text-[var(--text-muted)]">
               {anim.step >= 3 ? 'Opened by E6 (10:17)' : 'No events yet'}
             </div>
           </div>

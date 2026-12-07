@@ -22,7 +22,6 @@ const STEPS: StoryStep[] = [
     caption:
       'Adding random salt 0..3 turns "AMZN" into AMZN_0, AMZN_1, AMZN_2, AMZN_3—splitting the 80% load evenly across all 4 CPU slots!',
     activeLines: [1, 2],
-    deepNote: 'Toggle Salting OFF below to see Task #2 burn at 80% load while Tasks #0, #1, #3 sit idle!',
   },
   {
     title: '3. Phase 2 Final Merge: Drop Salt & Sum 4 Partial Rows',
@@ -60,8 +59,8 @@ export const PartitionSaltingSim: React.FC = () => {
           onClick={() => setSaltingOn((v) => !v)}
           className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
             saltingOn
-              ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
-              : 'border-rose-500 bg-rose-500/20 text-rose-300'
+              ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+              : 'border-rose-500/50 bg-rose-500/15 text-rose-700 dark:text-rose-300'
           }`}
         >
           Salting (K=4): {saltingOn ? 'ON (Balanced 25%)' : 'OFF (80% Straggler!)'}
@@ -77,33 +76,33 @@ export const PartitionSaltingSim: React.FC = () => {
                 key={i}
                 className={`rounded-xl border p-3 transition-all duration-500 ${
                   choking
-                    ? 'border-rose-500 bg-rose-950/30 shadow-md'
-                    : 'border-emerald-500/40 bg-slate-900/80'
+                    ? 'border-rose-500 bg-rose-50/70 shadow-sm dark:bg-rose-950/30'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-node)] shadow-xs'
                 }`}
               >
                 <div className="flex items-center justify-between font-mono text-xs">
                   <span className="font-bold">Task #{i}</span>
                   {choking ? (
-                    <Flame className="h-4 w-4 text-rose-400 animate-bounce" />
+                    <Flame className="h-4 w-4 text-rose-500 animate-bounce" />
                   ) : (
-                    <Scale className="h-3.5 w-3.5 text-emerald-400" />
+                    <Scale className="h-3.5 w-3.5 text-emerald-500" />
                   )}
                 </div>
 
-                <div className="mt-2.5 flex h-24 items-end rounded-lg bg-slate-950 p-1.5">
+                <div className="mt-2.5 flex h-24 items-end rounded-lg bg-[var(--bg-elevated)] p-1.5">
                   <div
                     className={`flex w-full items-end justify-center rounded pb-1 font-mono text-[11px] font-bold transition-all duration-500 ${
                       choking
                         ? 'bg-gradient-to-t from-rose-600 to-orange-500 text-white'
-                        : 'bg-gradient-to-t from-cyan-600 to-emerald-400 text-slate-950'
+                        : 'bg-gradient-to-t from-indigo-600 to-emerald-500 text-white'
                     }`}
-                    style={{ height: `${Math.max(18, pct)}%` }}
+                    style={{ height: `${Math.max(20, pct)}%` }}
                   >
                     {pct}%
                   </div>
                 </div>
 
-                <div className="mt-2 font-mono text-[10px] text-slate-300">
+                <div className="mt-2 font-mono text-[10px] text-[var(--text-secondary)]">
                   {anim.step === 0
                     ? `Split P${i}`
                     : choking
@@ -117,14 +116,20 @@ export const PartitionSaltingSim: React.FC = () => {
           })}
         </div>
 
-        <div className="rounded-lg border border-slate-800 bg-slate-950/80 px-3.5 py-2 font-mono text-xs flex flex-wrap justify-between gap-2">
+        <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-node)] px-3.5 py-2 font-mono text-xs flex flex-wrap justify-between gap-2">
           <span>
             Wall-Clock Duration:{' '}
-            <strong className={saltingOn || anim.step === 0 ? 'text-emerald-400' : 'text-rose-400'}>
+            <strong
+              className={
+                saltingOn || anim.step === 0
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-rose-600 dark:text-rose-400'
+              }
+            >
               {saltingOn || anim.step === 0 ? '3.4 seconds' : '42 minutes (or Task #2 OOM!)'}
             </strong>
           </span>
-          <span className="text-slate-400">
+          <span className="text-[var(--text-muted)]">
             {anim.step === 2 && saltingOn ? 'Phase 2 merged 4 partial sums → $16.0M' : 'Murmur3 Hash Routing'}
           </span>
         </div>

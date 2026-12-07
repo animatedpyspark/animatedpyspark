@@ -23,7 +23,6 @@ const STEPS: StoryStep[] = [
     caption:
       'Apache Arrow packs 10,000 rows into contiguous zero-copy buffers so NumPy/Pandas runs vectorized C math—10x–30x faster than Pickle!',
     activeLines: [2, 3],
-    deepNote: 'Adjust spark.sql.execution.arrow.maxRecordsPerBatch (10000 default) lower on ultra-wide rows so Arrow buffers don’t overflow memoryOverhead.',
   },
   {
     title: '3. Standard @udf Serializes 1 Row at a Time Over Pickle Socket',
@@ -57,54 +56,60 @@ export const ArrowUdfSim: React.FC = () => {
         <div
           className={`rounded-xl border p-3.5 transition ${
             anim.step === 0
-              ? 'border-emerald-400 bg-emerald-950/25 shadow-sm'
-              : 'border-emerald-500/35 bg-slate-900/75'
+              ? 'border-emerald-500 bg-emerald-50/80 dark:bg-emerald-950/25 shadow-xs'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-node)]'
           }`}
         >
           <div className="flex flex-wrap justify-between gap-2">
-            <span className="flex items-center gap-1.5 font-bold text-emerald-300">
-              <Zap className="h-3.5 w-3.5 text-amber-400" />
+            <span className="flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-300">
+              <Zap className="h-3.5 w-3.5 text-orange-500" />
               1. Native Catalyst SQL (0.8s)
             </span>
-            <span className="text-[10.5px] text-emerald-200">100% JVM · 0 Python IPC</span>
+            <span className="text-[10.5px] text-emerald-700 dark:text-emerald-200">
+              100% JVM · 0 Python IPC
+            </span>
           </div>
-          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-950">
-            <div className="h-full w-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400" />
+          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+            <div className="h-full w-full rounded-full bg-gradient-to-r from-emerald-500 to-indigo-500" />
           </div>
         </div>
 
         <div
           className={`rounded-xl border p-3.5 transition ${
             anim.step === 1
-              ? 'border-cyan-400 bg-cyan-950/25 shadow-sm'
-              : 'border-cyan-500/35 bg-slate-900/75'
+              ? 'border-indigo-500 bg-indigo-50/80 dark:bg-indigo-950/25 shadow-xs'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-node)]'
           }`}
         >
           <div className="flex flex-wrap justify-between gap-2">
-            <span className="font-bold text-cyan-300">2. Arrow @pandas_udf (2.6s)</span>
-            <span className="text-[10.5px] text-cyan-200">
+            <span className="font-bold text-indigo-700 dark:text-indigo-300">
+              2. Arrow @pandas_udf (2.6s)
+            </span>
+            <span className="text-[10.5px] text-indigo-700 dark:text-indigo-200">
               [10,000 Rows Columnar Block] ══▶ C/NumPy SIMD
             </span>
           </div>
-          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-950">
-            <div className="h-full w-[86%] rounded-full bg-cyan-400 transition-all duration-500" />
+          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+            <div className="h-full w-[86%] rounded-full bg-indigo-500 transition-all duration-500" />
           </div>
         </div>
 
         <div
           className={`rounded-xl border p-3.5 transition ${
             anim.step === 2
-              ? 'border-rose-400 bg-rose-950/25 shadow-sm'
-              : 'border-rose-500/35 bg-slate-900/75'
+              ? 'border-rose-500 bg-rose-50/80 dark:bg-rose-950/25 shadow-xs'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-node)]'
           }`}
         >
           <div className="flex flex-wrap justify-between gap-2">
-            <span className="font-bold text-rose-300">3. Standard @udf Pickle (68s)</span>
-            <span className="text-[10.5px] text-rose-200">
+            <span className="font-bold text-rose-700 dark:text-rose-300">
+              3. Standard @udf Pickle (68s)
+            </span>
+            <span className="text-[10.5px] text-rose-700 dark:text-rose-200">
               [row1] · [row2] · [row3] · 1-by-1 Socket Tax (85x slower!)
             </span>
           </div>
-          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-950">
+          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
             <div className="h-full w-[16%] rounded-full bg-rose-500 transition-all duration-500" />
           </div>
         </div>

@@ -33,12 +33,12 @@ interface TopicViewProps {
 type StudioTab = 'guide' | 'plan' | 'code' | 'knobs' | 'quiz';
 
 const PLAN_STYLE: Record<NonNullable<PlanLine['highlight']>, string> = {
-  codegen: 'border-l-cyan-400 bg-cyan-500/5 text-cyan-300',
-  shuffle: 'border-l-violet-400 bg-violet-500/10 text-violet-300',
-  broadcast: 'border-l-emerald-400 bg-emerald-500/10 text-emerald-300',
-  scan: 'border-l-amber-400 bg-amber-500/10 text-amber-300',
-  skew: 'border-l-rose-400 bg-rose-500/10 text-rose-300',
-  normal: 'border-l-slate-500 bg-slate-800/30 text-slate-200',
+  codegen: 'border-l-cyan-400 bg-cyan-500/10 text-cyan-200',
+  shuffle: 'border-l-violet-400 bg-violet-500/10 text-violet-200',
+  broadcast: 'border-l-emerald-400 bg-emerald-500/10 text-emerald-200',
+  scan: 'border-l-amber-400 bg-amber-500/10 text-amber-200',
+  skew: 'border-l-rose-400 bg-rose-500/10 text-rose-200',
+  normal: 'border-l-slate-500 bg-slate-800/40 text-slate-200',
 };
 
 const LEVEL_META: Record<
@@ -48,25 +48,25 @@ const LEVEL_META: Record<
   zero: {
     label: 'Level 0 · From Zero',
     short: '0 · From Zero',
-    tag: 'text-amber-500',
+    tag: 'text-amber-600 dark:text-amber-400',
     accent: 'border-l-amber-500',
   },
   practitioner: {
     label: 'Level 1 · Practitioner',
     short: '1 · Practitioner',
-    tag: 'text-emerald-500',
+    tag: 'text-emerald-600 dark:text-emerald-400',
     accent: 'border-l-emerald-500',
   },
   internals: {
     label: 'Level 2 · Engine Internals',
     short: '2 · Internals',
-    tag: 'text-cyan-500',
-    accent: 'border-l-cyan-500',
+    tag: 'text-indigo-600 dark:text-indigo-400',
+    accent: 'border-l-indigo-500',
   },
   principal: {
     label: 'Level 3 · 40-Yr Principal',
     short: '3 · Principal',
-    tag: 'text-violet-500',
+    tag: 'text-violet-600 dark:text-violet-400',
     accent: 'border-l-violet-500',
   },
 };
@@ -97,8 +97,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
       : topic.deepSections.filter((s) => s.level === activeLevel);
 
   const levelsOrder: ExperienceLevel[] = ['zero', 'practitioner', 'internals', 'principal'];
-  const currentLvlIdx =
-    activeLevel === 'all' ? -1 : levelsOrder.indexOf(activeLevel);
+  const currentLvlIdx = activeLevel === 'all' ? -1 : levelsOrder.indexOf(activeLevel);
 
   return (
     <article className="animate-view-enter space-y-8 pb-20">
@@ -106,7 +105,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
       <header className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-            <span className="rounded-md bg-orange-500/15 px-2 py-0.5 font-bold text-orange-500">
+            <span className="rounded-md bg-indigo-50 px-2.5 py-0.5 font-bold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
               LESSON {String(topic.number).padStart(2, '0')}
             </span>
             <span className="text-[var(--text-muted)]">{track.title}</span>
@@ -120,9 +119,9 @@ export const TopicView: React.FC<TopicViewProps> = ({
           <button
             type="button"
             onClick={() => onToggleComplete(topic.id)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
               isCompleted
-                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500'
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                 : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-emerald-500/40'
             }`}
           >
@@ -143,24 +142,24 @@ export const TopicView: React.FC<TopicViewProps> = ({
           {topic.tagline}
         </p>
 
-        {/* Crisp 1-Line Analogy Strip */}
-        <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/25 bg-amber-500/5 px-4 py-3 text-xs leading-relaxed text-[var(--text-secondary)]">
-          <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+        {/* Simple Intuition Strip */}
+        <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/25 bg-amber-50/70 px-4 py-3 text-xs leading-relaxed text-[var(--text-secondary)] dark:bg-amber-500/10">
+          <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <div>
-            <strong className="text-amber-500">Simple Intuition: </strong>
+            <strong className="text-amber-700 dark:text-amber-300">Simple Intuition: </strong>
             {topic.zeroAnalogy}
           </div>
         </div>
       </header>
 
-      {/* Centerpiece Visual Interactive Animation (No outer clutter!) */}
+      {/* Visual Interactive Animation Theater */}
       <section className="space-y-2">
         <SimulatorRegistry simulatorId={topic.simulatorId} />
       </section>
 
-      {/* Focused Tabbed Deep-Learning Workspace (Zero Wall-of-Text!) */}
+      {/* Focused Tabbed Deep-Learning Workspace */}
       <section className="space-y-5">
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border-subtle)] pb-2">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border-subtle)] pb-2.5">
           {(
             [
               ['guide', 'Deep Guide (0→40 Yrs)', BookOpen],
@@ -176,9 +175,9 @@ export const TopicView: React.FC<TopicViewProps> = ({
                 key={id}
                 type="button"
                 onClick={() => setStudioTab(id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                   active
-                    ? 'bg-orange-500 text-white shadow-xs'
+                    ? 'bg-indigo-600 text-white shadow-sm'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
                 }`}
               >
@@ -192,7 +191,6 @@ export const TopicView: React.FC<TopicViewProps> = ({
         {/* TAB 1: Focused Progressive Depth Guide */}
         {studioTab === 'guide' && (
           <div className="animate-view-enter space-y-5">
-            {/* Level Stepper Pills */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-1.5">
                 {levelsOrder.map((lvl) => (
@@ -200,9 +198,9 @@ export const TopicView: React.FC<TopicViewProps> = ({
                     key={lvl}
                     type="button"
                     onClick={() => setActiveLevel(lvl)}
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                       activeLevel === lvl
-                        ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
+                        ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -212,10 +210,10 @@ export const TopicView: React.FC<TopicViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveLevel('all')}
-                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
                     activeLevel === 'all'
-                      ? 'border-orange-500 bg-orange-500/15 text-orange-500'
-                      : 'border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   View All 4
@@ -227,22 +225,15 @@ export const TopicView: React.FC<TopicViewProps> = ({
               {visibleSections.map((sec, idx) => {
                 const meta = LEVEL_META[sec.level];
                 return (
-                  <div
-                    key={idx}
-                    className={`space-y-3 border-l-2 pl-5 ${meta.accent}`}
-                  >
+                  <div key={idx} className={`space-y-3 border-l-2 pl-5 ${meta.accent}`}>
                     <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-                      <span className={`font-bold uppercase ${meta.tag}`}>
-                        {meta.label}
-                      </span>
+                      <span className={`font-bold uppercase ${meta.tag}`}>{meta.label}</span>
                       {sec.badge && (
                         <span className="text-[var(--text-muted)]">· {sec.badge}</span>
                       )}
                     </div>
 
-                    <h3 className="text-lg font-bold text-[var(--text-primary)]">
-                      {sec.title}
-                    </h3>
+                    <h3 className="text-lg font-bold text-[var(--text-primary)]">{sec.title}</h3>
 
                     <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
                       {sec.summary}
@@ -252,7 +243,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
                       {sec.bullets.map((b, bIdx) => (
                         <li
                           key={bIdx}
-                          className="rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-4 py-3 text-sm leading-relaxed text-[var(--text-secondary)]"
+                          className="elevated-card rounded-xl border border-[var(--border-subtle)] px-4 py-3 text-sm leading-relaxed text-[var(--text-secondary)]"
                         >
                           <strong className="font-semibold text-[var(--text-primary)]">
                             {b.label}:{' '}
@@ -294,13 +285,12 @@ export const TopicView: React.FC<TopicViewProps> = ({
               })}
             </div>
 
-            {/* Smooth Next Level Stepper inside Guide */}
             {currentLvlIdx >= 0 && currentLvlIdx < levelsOrder.length - 1 && (
               <div className="pt-2">
                 <button
                   type="button"
                   onClick={() => setActiveLevel(levelsOrder[currentLvlIdx + 1])}
-                  className="inline-flex items-center gap-2 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-4 py-2 text-xs font-semibold text-cyan-500 transition hover:bg-cyan-500/20"
+                  className="inline-flex items-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300"
                 >
                   Go Deeper: {LEVEL_META[levelsOrder[currentLvlIdx + 1]].label}
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -310,20 +300,20 @@ export const TopicView: React.FC<TopicViewProps> = ({
           </div>
         )}
 
-        {/* TAB 2: Physical Plan + Mental Model */}
+        {/* TAB 2: Physical Plan */}
         {studioTab === 'plan' && (
           <div className="animate-view-enter space-y-5">
             <div className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-500">
+              <div className="elevated-card rounded-xl border border-[var(--border-subtle)] p-4">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
                   Engine Mental Model
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
                   {topic.mentalModel}
                 </p>
               </div>
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-orange-500">
+              <div className="elevated-card rounded-xl border border-[var(--border-subtle)] p-4">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400">
                   At 10TB+ Scale
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
@@ -369,15 +359,13 @@ export const TopicView: React.FC<TopicViewProps> = ({
               <h3 className="text-base font-bold text-[var(--text-primary)]">
                 {topic.codeExample.title}
               </h3>
-              <p className="text-xs text-[var(--text-muted)]">
-                {topic.codeExample.subtitle}
-              </p>
+              <p className="text-xs text-[var(--text-muted)]">{topic.codeExample.subtitle}</p>
             </div>
 
             <div className="grid gap-4 xl:grid-cols-2">
               {topic.codeExample.badCode && (
                 <div className="flex flex-col overflow-hidden rounded-xl border border-rose-500/30 bg-[var(--bg-code)]">
-                  <div className="flex items-center justify-between border-b border-rose-500/20 bg-rose-500/10 px-3.5 py-2">
+                  <div className="flex items-center justify-between border-b border-rose-500/20 bg-rose-500/15 px-3.5 py-2">
                     <span className="text-xs font-semibold text-rose-300">
                       {topic.codeExample.badCode.label}
                     </span>
@@ -397,7 +385,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
                   <pre className="flex-1 overflow-x-auto p-4 font-mono text-[11.5px] leading-relaxed text-slate-200">
                     <code>{topic.codeExample.badCode.code}</code>
                   </pre>
-                  <div className="border-t border-rose-500/20 bg-rose-950/30 px-3.5 py-2.5 text-[11px] leading-relaxed text-rose-200">
+                  <div className="border-t border-rose-500/20 bg-rose-950/40 px-3.5 py-2.5 text-[11px] leading-relaxed text-rose-200">
                     <strong className="text-rose-400">Why it struggles: </strong>
                     {topic.codeExample.badCode.whySlow}
                   </div>
@@ -409,7 +397,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
                   !topic.codeExample.badCode ? 'xl:col-span-2' : ''
                 }`}
               >
-                <div className="flex items-center justify-between border-b border-emerald-500/20 bg-emerald-500/10 px-3.5 py-2">
+                <div className="flex items-center justify-between border-b border-emerald-500/20 bg-emerald-500/15 px-3.5 py-2">
                   <span className="text-xs font-semibold text-emerald-300">
                     {topic.codeExample.goodCode.label}
                   </span>
@@ -429,7 +417,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
                 <pre className="flex-1 overflow-x-auto p-4 font-mono text-[11.5px] leading-relaxed text-slate-200">
                   <code>{topic.codeExample.goodCode.code}</code>
                 </pre>
-                <div className="border-t border-emerald-500/20 bg-emerald-950/30 px-3.5 py-2.5 text-[11px] leading-relaxed text-emerald-200">
+                <div className="border-t border-emerald-500/20 bg-emerald-950/40 px-3.5 py-2.5 text-[11px] leading-relaxed text-emerald-200">
                   <strong className="text-emerald-400">Why it scales: </strong>
                   {topic.codeExample.goodCode.whyFast}
                 </div>
@@ -440,7 +428,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
 
         {/* TAB 4: Tuning Knobs */}
         {studioTab === 'knobs' && (
-          <div className="animate-view-enter overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4">
+          <div className="animate-view-enter elevated-card overflow-x-auto rounded-xl border border-[var(--border-subtle)] px-4">
             <table className="w-full min-w-[600px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
@@ -453,13 +441,13 @@ export const TopicView: React.FC<TopicViewProps> = ({
               <tbody className="divide-y divide-[var(--border-subtle)]">
                 {topic.tuningKnobs.map((knob) => (
                   <tr key={knob.key}>
-                    <td className="py-3 pr-4 align-top font-mono font-semibold text-cyan-500">
+                    <td className="py-3 pr-4 align-top font-mono font-semibold text-indigo-600 dark:text-indigo-400">
                       {knob.key}
                     </td>
                     <td className="py-3 pr-4 align-top font-mono text-[var(--text-muted)]">
                       {knob.defaultVal}
                     </td>
-                    <td className="py-3 pr-4 align-top font-mono text-emerald-500">
+                    <td className="py-3 pr-4 align-top font-mono text-emerald-600 dark:text-emerald-400">
                       {knob.recommended}
                     </td>
                     <td className="py-3 align-top leading-relaxed text-[var(--text-secondary)]">
@@ -482,10 +470,12 @@ export const TopicView: React.FC<TopicViewProps> = ({
               return (
                 <div
                   key={q.id}
-                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
+                  className="elevated-card rounded-xl border border-[var(--border-subtle)] p-5"
                 >
                   <p className="text-sm font-semibold leading-relaxed text-[var(--text-primary)]">
-                    <span className="mr-2 font-mono text-orange-500">Q{qIdx + 1}.</span>
+                    <span className="mr-2 font-mono text-indigo-600 dark:text-indigo-400">
+                      Q{qIdx + 1}.
+                    </span>
                     {q.scenario}
                   </p>
 
@@ -495,13 +485,14 @@ export const TopicView: React.FC<TopicViewProps> = ({
                       const isRight = oIdx === q.correctIndex;
 
                       let style =
-                        'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]';
+                        'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-indigo-500/40';
                       if (answered) {
                         if (isRight) {
                           style =
-                            'border-emerald-500/60 bg-emerald-500/10 text-emerald-500 font-medium';
+                            'border-emerald-500/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-medium';
                         } else if (isSelected && !isRight) {
-                          style = 'border-rose-500/60 bg-rose-500/10 text-rose-500';
+                          style =
+                            'border-rose-500/60 bg-rose-500/10 text-rose-700 dark:text-rose-300';
                         } else {
                           style = 'border-[var(--border-subtle)] opacity-55';
                         }
@@ -526,8 +517,10 @@ export const TopicView: React.FC<TopicViewProps> = ({
                   </div>
 
                   {answered && (
-                    <div className="mt-3 border-l-2 border-cyan-500 pl-3 text-xs leading-relaxed text-[var(--text-secondary)]">
-                      <strong className="text-cyan-500">Explanation: </strong>
+                    <div className="mt-3 border-l-2 border-indigo-500 pl-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+                      <strong className="text-indigo-600 dark:text-indigo-400">
+                        Explanation:{' '}
+                      </strong>
                       {q.explanation}
                     </div>
                   )}
@@ -544,7 +537,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
           <button
             type="button"
             onClick={() => onSelectTopic(prevTopic.id)}
-            className="flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-left transition hover:border-orange-500/40"
+            className="elevated-card flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] px-4 py-3 text-left transition hover:border-indigo-500/40"
           >
             <ArrowLeft className="h-4 w-4 text-[var(--text-muted)]" />
             <div>
@@ -567,7 +560,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
               if (!isCompleted) onToggleComplete(topic.id);
               onSelectTopic(nextTopic.id);
             }}
-            className="flex items-center justify-end gap-3 rounded-xl bg-orange-500 px-5 py-3 text-right text-white transition hover:bg-orange-400"
+            className="flex items-center justify-end gap-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 px-5 py-3 text-right text-white shadow-md shadow-indigo-500/20 transition hover:brightness-110"
           >
             <div>
               <div className="text-[10px] font-mono uppercase opacity-85">

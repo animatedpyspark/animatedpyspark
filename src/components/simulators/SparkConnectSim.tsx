@@ -48,24 +48,23 @@ export const SparkConnectSim: React.FC = () => {
           <button
             type="button"
             onClick={() => setSpotEviction((v) => !v)}
-            className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] transition ${
+            className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
               spotEviction
-                ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
-                : 'border-slate-700 bg-[var(--bg-surface)] text-slate-400'
+                ? 'border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
             }`}
           >
-            decommission.enabled: {spotEviction ? 'true (Spot Safe)' : 'false (Recompute Risk)'}
+            decommission.enabled: {spotEviction ? 'true (Spot Safe)' : 'false'}
           </button>
         }
       />
 
-      <div className="sim-grid-bg rounded-xl border border-[var(--border-subtle)] bg-[#080d18] p-4 sm:p-5 text-slate-100">
+      <div className="stage-dots rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-4 sm:p-5">
         <div className="grid gap-4 lg:grid-cols-12 items-center">
-          {/* Thin Client */}
-          <div className="lg:col-span-3 rounded-xl border border-cyan-500/50 bg-cyan-950/15 p-3.5 font-mono text-xs">
-            <div className="font-bold text-cyan-300">Thin Client (10 MB)</div>
-            <div className="mt-1 text-[10px] text-slate-400">Laptop / IDE / FastAPI</div>
-            <div className="mt-2 rounded bg-slate-950/80 p-2 text-[10px] text-cyan-200">
+          <div className="lg:col-span-3 rounded-xl border border-indigo-500/40 bg-[var(--bg-node)] p-3.5 font-mono text-xs shadow-xs">
+            <div className="font-bold text-indigo-700 dark:text-indigo-300">Thin Client (10 MB)</div>
+            <div className="mt-1 text-[10px] text-[var(--text-muted)]">Laptop / IDE / FastAPI</div>
+            <div className="mt-2 rounded bg-[var(--bg-stage)] p-2 text-[10px] text-indigo-700 dark:text-indigo-200">
               {anim.step === 0
                 ? 'Building Protobuf Plan...'
                 : anim.step === 3
@@ -74,42 +73,40 @@ export const SparkConnectSim: React.FC = () => {
             </div>
           </div>
 
-          {/* gRPC Bridge */}
           <div className="lg:col-span-2 flex flex-col items-center justify-center text-center">
-            <svg className="h-12 w-full" viewBox="0 0 120 40">
+            <svg className="h-10 w-full" viewBox="0 0 120 40">
               <line
                 x1="6"
                 y1="20"
                 x2="114"
                 y2="20"
-                stroke={anim.step >= 1 ? '#22d3ee' : '#334155'}
+                stroke={anim.step >= 1 ? '#6366f1' : '#cbd5e1'}
                 strokeWidth="2.5"
                 className={anim.step >= 1 ? 'animate-flow' : ''}
               />
             </svg>
-            <span className="font-mono text-[10px] text-cyan-300">
+            <span className="font-mono text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
               {anim.step === 3 ? '← Arrow gRPC' : 'gRPC HTTP/2 →'}
             </span>
           </div>
 
-          {/* Remote Spark Connect Cluster */}
-          <div className="lg:col-span-7 rounded-xl border border-orange-500/45 bg-slate-900/80 p-4 space-y-3">
+          <div className="lg:col-span-7 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] p-4 space-y-3 shadow-xs">
             <div className="flex items-center justify-between font-mono text-xs">
-              <span className="flex items-center gap-1.5 font-bold text-orange-300">
+              <span className="flex items-center gap-1.5 font-bold text-orange-600 dark:text-orange-300">
                 <Cloud className="h-4 w-4" />
-                Remote Spark Connect Driver + Elastic Executors
+                Remote Spark Connect Cluster
               </span>
-              <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-300">
+              <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
                 Dynamic Allocation
               </span>
             </div>
 
             <div className="grid gap-2.5 sm:grid-cols-2 font-mono text-[10.5px]">
-              <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/20 p-2.5">
-                <div className="flex items-center gap-1.5 font-bold text-emerald-300">
+              <div className="rounded-lg border border-emerald-500/40 bg-emerald-50/60 p-2.5 dark:bg-emerald-950/20">
+                <div className="flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-300">
                   <Cpu className="h-3.5 w-3.5" /> Worker #1 (Healthy)
                 </div>
-                <div className="mt-1 text-slate-300">
+                <div className="mt-1 text-[var(--text-secondary)]">
                   {anim.step >= 2 && spotEviction
                     ? 'Received migrated shuffle blocks from Spot #2!'
                     : 'Executing tasks in parallel'}
@@ -120,9 +117,9 @@ export const SparkConnectSim: React.FC = () => {
                 className={`rounded-lg border p-2.5 transition ${
                   anim.step >= 2
                     ? spotEviction
-                      ? 'border-amber-400 bg-amber-500/15 text-amber-200'
-                      : 'border-rose-500 bg-rose-500/20 text-rose-200'
-                    : 'border-slate-700 bg-slate-950/70 text-slate-300'
+                      ? 'border-amber-500/50 bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200'
+                      : 'border-rose-500 bg-rose-50 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-secondary)]'
                 }`}
               >
                 <div className="flex items-center justify-between font-bold">

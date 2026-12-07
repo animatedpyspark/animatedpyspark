@@ -7,7 +7,6 @@ import {
   Database,
   GitBranch,
   Layers,
-  Activity,
   Monitor,
   Sliders,
   Sparkles,
@@ -23,7 +22,7 @@ interface CurriculumAtlasProps {
 
 const HERO_STEPS = [
   {
-    badge: '1. FileScan Parquet',
+    badge: '1 · FileScan Parquet',
     caption: 'Spark splits 200 GB into 128 MB partitions and reads only needed columns.',
     rows: [
       { id: 1, country: 'JP', amt: '$240', keep: true },
@@ -33,8 +32,8 @@ const HERO_STEPS = [
     ],
   },
   {
-    badge: '2. Catalyst Filter Pushdown',
-    caption: 'Predicate (country == "JP") drops non-matching rows BEFORE shuffling!',
+    badge: '2 · Catalyst Filter Pushdown',
+    caption: 'Predicate (country == "JP") drops non-matching rows before shuffling.',
     rows: [
       { id: 1, country: 'JP', amt: '$240', keep: true },
       { id: 2, country: 'US', amt: '$15', keep: false },
@@ -43,18 +42,14 @@ const HERO_STEPS = [
     ],
   },
   {
-    badge: '3. Tungsten CodeGen & Combine',
-    caption: 'Rows pack into UnsafeRow bytes & combine locally inside one fused Java loop.',
-    rows: [
-      { id: 1, country: 'JP', amt: 'partial_sum($420)', keep: true },
-    ],
+    badge: '3 · Tungsten CodeGen Combine',
+    caption: 'Rows pack into off-heap UnsafeRow bytes inside one fused Java loop.',
+    rows: [{ id: 1, country: 'JP', amt: 'partial_sum($420)', keep: true }],
   },
   {
-    badge: '4. Atomic Delta Commit',
-    caption: 'Final result commits atomically to _delta_log/000001.json with Time Travel.',
-    rows: [
-      { id: 1, country: 'JP', amt: 'TOTAL = $420', keep: true },
-    ],
+    badge: '4 · Atomic Delta Commit',
+    caption: 'Final output commits atomically to _delta_log/000001.json with Time Travel.',
+    rows: [{ id: 1, country: 'JP', amt: 'TOTAL = $420', keep: true }],
   },
 ];
 
@@ -62,7 +57,7 @@ interface ArchNode {
   id: string;
   label: string;
   sub: string;
-  accent: string;
+  iconBg: string;
   icon: React.FC<{ className?: string }>;
   topicIds: string[];
 }
@@ -70,49 +65,57 @@ interface ArchNode {
 const ARCH_NODES: ArchNode[] = [
   {
     id: 'zero',
-    label: 'Foundations & RDD/SQL',
-    sub: 'Partitions, Immutability, RDD vs DataFrame',
-    accent: 'border-amber-500/40 text-amber-400',
+    label: 'Foundations & DataFrames',
+    sub: 'Partitions, Immutability, RDD vs SQL',
+    iconBg: 'bg-amber-500/12 text-amber-600 dark:text-amber-400',
     icon: Layers,
     topicIds: ['single-vs-distributed', 'rdd-vs-dataframe'],
   },
   {
     id: 'driver',
-    label: 'Driver, DAG & Connect',
-    sub: 'Py4J, Stages, Lineage, gRPC',
-    accent: 'border-orange-500/40 text-orange-400',
+    label: 'Driver, DAG & Spark Connect',
+    sub: 'Py4J, Stage Cuts, Lineage, gRPC',
+    iconBg: 'bg-orange-500/12 text-orange-600 dark:text-orange-400',
     icon: Cpu,
     topicIds: ['cluster-anatomy', 'dag-lineage', 'spark-connect'],
   },
   {
     id: 'catalyst',
-    label: 'Catalyst & Tungsten',
-    sub: 'AST Rules, UnsafeRow, CodeGen, HOFs',
-    accent: 'border-cyan-500/40 text-cyan-400',
+    label: 'Catalyst & Tungsten Engine',
+    sub: 'AST Rewrites, UnsafeRow, CodeGen, HOFs',
+    iconBg: 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-400',
     icon: GitBranch,
     topicIds: ['catalyst-optimizer', 'tungsten-codegen', 'complex-types'],
   },
   {
     id: 'shuffle',
     label: 'Shuffles, Joins & AQE',
-    sub: 'SortShuffle, Salting, BHJ/SMJ, AQE',
-    accent: 'border-violet-500/40 text-violet-400',
+    sub: 'SortShuffle, Key Salting, BHJ/SMJ, AQE',
+    iconBg: 'bg-violet-500/12 text-violet-600 dark:text-violet-400',
     icon: Sparkles,
     topicIds: ['shuffle-mechanics', 'partition-salting', 'join-strategies', 'aqe-runtime'],
   },
   {
     id: 'storage',
-    label: 'Memory, Parquet & Delta',
-    sub: 'Spill, Cache, Nulls, Arrow, MERGE',
-    accent: 'border-emerald-500/40 text-emerald-400',
+    label: 'Memory, Parquet & Lakehouse',
+    sub: 'Spill, Cache, Nulls, Arrow, Delta MVCC',
+    iconBg: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400',
     icon: Database,
-    topicIds: ['memory-spill', 'caching-checkpoint', 'null-logic', 'arrow-udf', 'window-frames', 'parquet-pruning', 'lakehouse-acid'],
+    topicIds: [
+      'memory-spill',
+      'caching-checkpoint',
+      'null-logic',
+      'arrow-udf',
+      'window-frames',
+      'parquet-pruning',
+      'lakehouse-acid',
+    ],
   },
   {
     id: 'ui',
-    label: 'Streaming & Spark UI',
-    sub: 'Watermarks, 8 UI Tabs, G1GC Tuning',
-    accent: 'border-rose-500/40 text-rose-400',
+    label: 'Streaming & Spark UI (:4040)',
+    sub: 'Watermarks, 8 UI Tabs, G1GC Forensics',
+    iconBg: 'bg-sky-500/12 text-sky-600 dark:text-sky-400',
     icon: Monitor,
     topicIds: ['structured-streaming', 'spark-ui-anatomy', 'spark-ui-forensics'],
   },
@@ -150,31 +153,34 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
     trackFilter === 'all' ? tracks : tracks.filter((t) => t.id === trackFilter);
 
   return (
-    <div className="animate-view-enter space-y-14 pb-24">
-      {/* HERO: Clean Split Showcase (Editorial Left + Crisp Live Animated Data-Row Pipeline Right) */}
-      <section className="grid gap-8 pt-2 lg:grid-cols-12 lg:items-center">
+    <div className="animate-view-enter relative space-y-16 pb-24">
+      {/* Subtle Ambient Hero Glow */}
+      <div className="pointer-events-none absolute -top-24 left-1/2 h-80 w-[44rem] -translate-x-1/2 rounded-full bg-gradient-to-r from-indigo-500/10 via-purple-500/8 to-orange-500/10 blur-3xl" />
+
+      {/* HERO: Bright, Harmonious Split Showcase */}
+      <section className="relative grid gap-10 pt-4 lg:grid-cols-12 lg:items-center">
         <div className="space-y-5 lg:col-span-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-orange-500/30 bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-500">
-            Zero to 40-Year Principal Mastery · {topics.length} Animated Lessons
+          <div className="inline-flex items-center gap-2 rounded-full border border-indigo-500/25 bg-indigo-50 px-3.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+            <Sparkles className="h-3.5 w-3.5" />
+            Zero to 40-Year Principal · {topics.length} Visual Lessons
           </div>
 
           <h1 className="text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-5xl leading-[1.1]">
             Learn Apache Spark{' '}
-            <span className="bg-gradient-to-r from-orange-500 to-cyan-500 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-indigo-600 via-violet-600 to-orange-500 dark:from-indigo-400 dark:via-violet-400 dark:to-orange-400 bg-clip-text text-transparent">
               Row by Animated Row.
             </span>
           </h1>
 
           <p className="text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
-            Stop reading dry documentation. Watch actual data rows split across partitions, filter inside Catalyst, pack into Tungsten bytes, shuffle across executors, and light up every tab of Spark UI.
+            Watch real data rows split across partitions, filter inside Catalyst, pack into Tungsten bytes, shuffle across executors, and light up every tab of Spark UI.
           </p>
 
-          {/* Quick Role Entry Points */}
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
               type="button"
               onClick={() => onSelectTopic(nextTopic.id)}
-              className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-orange-500/20 transition hover:bg-orange-400 active:scale-[0.98]"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition hover:brightness-110 active:scale-[0.98]"
             >
               <Play className="h-4 w-4" />
               {completedIds.size > 0
@@ -186,16 +192,16 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
             <button
               type="button"
               onClick={() => onSelectTopic('spark-ui-anatomy')}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-cyan-500/50"
+              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--text-primary)] shadow-xs transition hover:border-indigo-500/40"
             >
-              <Monitor className="h-3.5 w-3.5 text-cyan-500" />
+              <Monitor className="h-3.5 w-3.5 text-indigo-500" />
               Explore 8-Tab Spark UI
             </button>
 
             <button
               type="button"
               onClick={() => setShowCalc((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] px-3.5 py-2.5 text-xs font-medium text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
+              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-[var(--text-muted)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
             >
               <Sliders className="h-3.5 w-3.5" />
               Sizing Calc
@@ -203,12 +209,11 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
           </div>
         </div>
 
-        {/* Crisp Animated Live Pipeline Demo (Zero blurry canvas!) */}
+        {/* Crisp Theme-Unified Pipeline Showcase Card */}
         <div className="lg:col-span-6">
-          <div className="stage-dots overflow-hidden rounded-2xl border border-slate-800 bg-[#080e1c] p-5 text-slate-100 shadow-xl">
-            {/* Step Progress Pills */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
-              <span className="font-mono text-xs font-bold text-cyan-400">
+          <div className="elevated-card stage-dots overflow-hidden rounded-2xl border border-[var(--border-subtle)] p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
+              <span className="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400">
                 {currentHero.badge}
               </span>
               <div className="flex gap-1.5">
@@ -217,55 +222,61 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
                     key={st.badge}
                     type="button"
                     onClick={() => setHeroStep(idx)}
+                    aria-label={st.badge}
                     className={`h-2 rounded-full transition-all duration-300 ${
-                      idx === heroStep ? 'w-6 bg-orange-500' : 'w-2 bg-slate-700 hover:bg-slate-500'
+                      idx === heroStep
+                        ? 'w-6 bg-indigo-600 dark:bg-indigo-400'
+                        : 'w-2 bg-slate-300 dark:bg-slate-700 hover:bg-slate-400'
                     }`}
                   />
                 ))}
               </div>
             </div>
 
-            {/* Visual Stage Flow */}
             <div className="my-5 grid grid-cols-3 items-center gap-3">
-              {/* Left: Animated Row Chips */}
               <div className="col-span-2 space-y-2">
                 {currentHero.rows.map((r) => {
                   const dropped = heroStep >= 1 && !r.keep;
                   return (
                     <div
                       key={r.id}
-                      className={`flex items-center justify-between rounded-lg border px-3 py-2 font-mono text-xs transition-all duration-500 ${
+                      className={`flex items-center justify-between rounded-xl border px-3.5 py-2 font-mono text-xs transition-all duration-500 ${
                         dropped
-                          ? 'translate-x-2 scale-95 border-rose-500/30 bg-rose-950/20 text-rose-400/50 line-through opacity-40'
-                          : 'border-cyan-500/40 bg-slate-900/90 text-slate-100 shadow-sm'
+                          ? 'translate-x-2 scale-95 border-rose-300/60 bg-rose-50 text-rose-500/70 line-through opacity-55 dark:border-rose-500/30 dark:bg-rose-950/25 dark:text-rose-400/60'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
                       }`}
                     >
                       <span>
-                        Row({r.id}, <strong className="text-amber-300">"{r.country}"</strong>)
+                        Row({r.id},{' '}
+                        <strong className="text-indigo-600 dark:text-indigo-400">
+                          "{r.country}"
+                        </strong>
+                        )
                       </span>
-                      <span className="font-bold text-emerald-400">{r.amt}</span>
+                      <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                        {r.amt}
+                      </span>
                     </div>
                   );
                 })}
               </div>
 
-              {/* Right: Animated SVG Connector + Engine Stage Node */}
               <div className="flex flex-col items-center justify-center space-y-3">
                 <svg className="h-10 w-full" viewBox="0 0 120 32">
                   <line
                     x1="6"
                     y1="16"
-                    x2="114"
+                    x2="110"
                     y2="16"
-                    stroke="#06b6d4"
+                    stroke="#6366f1"
                     strokeWidth="2.5"
                     className="animate-flow"
                   />
-                  <polygon points="108,11 118,16 108,21" fill="#06b6d4" />
+                  <polygon points="106,11 116,16 106,21" fill="#6366f1" />
                 </svg>
 
-                <div className="w-full rounded-xl border border-orange-500/50 bg-orange-500/10 p-3 text-center font-mono text-[11px]">
-                  <div className="font-bold text-orange-300">
+                <div className="w-full rounded-xl border border-indigo-500/25 bg-indigo-50/70 p-3 text-center font-mono text-[11px] dark:bg-indigo-500/10">
+                  <div className="font-bold text-indigo-700 dark:text-indigo-300">
                     {heroStep === 0
                       ? 'Parquet Read'
                       : heroStep === 1
@@ -274,7 +285,7 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
                           ? 'Tungsten *(1)'
                           : '_delta_log v1'}
                   </div>
-                  <div className="mt-1 text-[10px] text-slate-300">
+                  <div className="mt-1 text-[10px] text-[var(--text-muted)]">
                     {heroStep === 0
                       ? '4 rows loaded'
                       : heroStep === 1
@@ -287,7 +298,7 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
               </div>
             </div>
 
-            <div className="rounded-lg border border-slate-800 bg-slate-950/70 px-3.5 py-2.5 text-xs text-slate-300">
+            <div className="rounded-xl bg-[var(--bg-elevated)]/75 px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
               {currentHero.caption}
             </div>
           </div>
@@ -296,8 +307,8 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
 
       {/* Optional Cluster Sizing Calculator */}
       {showCalc && (
-        <section className="animate-view-enter rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
+        <section className="animate-view-enter elevated-card rounded-2xl border border-[var(--border-subtle)] p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
             <h2 className="text-sm font-bold text-[var(--text-primary)]">
               Spark Cluster &amp; Shuffle Calculator
             </h2>
@@ -306,10 +317,10 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
             </span>
           </div>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <label className="text-xs space-y-1.5">
+            <label className="space-y-1.5 text-xs">
               <div className="flex justify-between font-mono">
                 <span>Shuffle / Input Volume</span>
-                <strong className="text-cyan-500">{dataGb} GB</strong>
+                <strong className="text-indigo-600 dark:text-indigo-400">{dataGb} GB</strong>
               </div>
               <input
                 type="range"
@@ -318,10 +329,10 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
                 step={10}
                 value={dataGb}
                 onChange={(e) => setDataGb(Number(e.target.value))}
-                className="w-full accent-orange-500"
+                className="w-full accent-indigo-600"
               />
             </label>
-            <label className="text-xs space-y-1.5">
+            <label className="space-y-1.5 text-xs">
               <div className="flex justify-between font-mono">
                 <span>Cluster Total Cores</span>
                 <strong className="text-orange-500">{totalCores} cores</strong>
@@ -333,18 +344,18 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
                 step={4}
                 value={totalCores}
                 onChange={(e) => setTotalCores(Number(e.target.value))}
-                className="w-full accent-cyan-500"
+                className="w-full accent-orange-500"
               />
             </label>
           </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-4 font-mono text-xs pt-3 border-t border-[var(--border-subtle)]">
+          <div className="mt-4 grid gap-3 border-t border-[var(--border-subtle)] pt-3 font-mono text-xs sm:grid-cols-4">
             <div>
               <div className="text-[10px] text-[var(--text-muted)]">executor.cores</div>
-              <div className="font-bold text-emerald-500">4–5 cores</div>
+              <div className="font-bold text-emerald-600 dark:text-emerald-400">4–5 cores</div>
             </div>
             <div>
               <div className="text-[10px] text-[var(--text-muted)]">executor.memory</div>
-              <div className="font-bold text-cyan-500">16–24 GB</div>
+              <div className="font-bold text-indigo-600 dark:text-indigo-400">16–24 GB</div>
             </div>
             <div>
               <div className="text-[10px] text-[var(--text-muted)]">shuffle.partitions</div>
@@ -352,26 +363,24 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
             </div>
             <div>
               <div className="text-[10px] text-[var(--text-muted)]">adaptive.enabled</div>
-              <div className="font-bold text-violet-500">true</div>
+              <div className="font-bold text-violet-600 dark:text-violet-400">true</div>
             </div>
           </div>
         </section>
       )}
 
-      {/* Interactive Spark Architecture Map (Crisp Vector Cards Connected by Flow!) */}
+      {/* Interactive Spark Architecture Explorer */}
       <section className="space-y-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
-              Interactive Spark Architecture Explorer
-            </h2>
-            <p className="text-xs text-[var(--text-muted)]">
-              Click any engine component to preview and launch its interactive visual lessons
-            </p>
-          </div>
+        <div>
+          <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
+            Interactive Spark Architecture Explorer
+          </h2>
+          <p className="text-xs text-[var(--text-muted)]">
+            Select any layer of the Spark engine to explore its animated lessons
+          </p>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
           {ARCH_NODES.map((node) => {
             const Icon = node.icon;
             const selected = activeArchId === node.id;
@@ -380,13 +389,13 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
                 key={node.id}
                 type="button"
                 onClick={() => setActiveArchId(node.id)}
-                className={`flex items-start gap-3.5 rounded-2xl border p-4 text-left transition-all ${
+                className={`elevated-card flex items-start gap-3.5 rounded-2xl border p-4 text-left transition-all ${
                   selected
-                    ? `${node.accent} bg-[var(--bg-surface)] shadow-md ring-1 ring-current/30`
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 hover:border-[var(--border-strong)]'
+                    ? 'border-indigo-500 ring-2 ring-indigo-500/20'
+                    : 'border-[var(--border-subtle)] hover:border-indigo-500/35'
                 }`}
               >
-                <div className="mt-0.5 rounded-lg bg-[var(--bg-elevated)] p-2">
+                <div className={`mt-0.5 rounded-xl p-2.5 ${node.iconBg}`}>
                   <Icon className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -394,8 +403,8 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
                     {node.label}
                   </div>
                   <p className="mt-0.5 text-xs text-[var(--text-muted)]">{node.sub}</p>
-                  <div className="mt-2 font-mono text-[10px] font-semibold opacity-80">
-                    {node.topicIds.length} interactive lessons
+                  <div className="mt-2 font-mono text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+                    {node.topicIds.length} lessons
                   </div>
                 </div>
               </button>
@@ -403,8 +412,8 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
           })}
         </div>
 
-        {/* Selected Subsystem Quick-Launch Tray */}
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3">
+        {/* Quick Launch Tray */}
+        <div className="elevated-card flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-subtle)] px-4 py-3">
           <span className="mr-2 text-xs font-bold text-[var(--text-primary)]">
             {selectedArch.label}:
           </span>
@@ -413,7 +422,7 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
               key={t.id}
               type="button"
               onClick={() => onSelectTopic(t.id)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-orange-500/50 hover:text-orange-500"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-indigo-500/50 hover:text-indigo-600 dark:hover:text-indigo-300"
             >
               <span className="font-mono text-[10px] text-[var(--text-muted)]">
                 #{String(t.number).padStart(2, '0')}
@@ -428,20 +437,18 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
       {/* Track-by-Track Visual Syllabus */}
       <section className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
-          <div>
-            <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
-              All {topics.length} Visual Lessons (Zero → 40-Year Principal)
-            </h2>
-          </div>
+          <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
+            All {topics.length} Animated Lessons
+          </h2>
 
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
               onClick={() => setTrackFilter('all')}
-              className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                 trackFilter === 'all'
-                  ? 'bg-[var(--text-primary)] text-[var(--bg-canvas)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
               }`}
             >
               All Tracks
@@ -451,10 +458,10 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
                 key={tr.id}
                 type="button"
                 onClick={() => setTrackFilter(tr.id)}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                   trackFilter === tr.id
-                    ? 'bg-[var(--text-primary)] text-[var(--bg-canvas)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {tr.badgeText}
@@ -471,7 +478,7 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
               <div key={track.id} className="space-y-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="flex items-baseline gap-2.5">
-                    <span className="font-mono text-xs font-bold text-orange-500">
+                    <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-xs font-bold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
                       {track.badgeText}
                     </span>
                     <h3 className="text-base font-bold text-[var(--text-primary)]">
@@ -483,7 +490,7 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
                   </span>
                 </div>
 
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
                   {trackTopics.map((topic) => {
                     const isDone = completedIds.has(topic.id);
 
@@ -492,23 +499,22 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
                         key={topic.id}
                         type="button"
                         onClick={() => onSelectTopic(topic.id)}
-                        className="group flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-orange-500/45 hover:shadow-md"
+                        className="elevated-card group flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-500/50"
                       >
                         <div className="space-y-2.5">
                           <div className="flex items-center justify-between font-mono text-[11px]">
-                            <span className="font-bold text-orange-500">
+                            <span className="font-bold text-indigo-600 dark:text-indigo-400">
                               LESSON {String(topic.number).padStart(2, '0')}
                             </span>
                             <span className="flex items-center gap-1.5 text-[var(--text-muted)]">
-                              <Activity className="h-3 w-3 text-cyan-500" />
-                              Animated
+                              {topic.readMinutes}m
                               {isDone && (
                                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
                               )}
                             </span>
                           </div>
 
-                          <h4 className="text-sm font-bold leading-snug text-[var(--text-primary)] group-hover:text-orange-500 transition">
+                          <h4 className="text-sm font-bold leading-snug text-[var(--text-primary)] transition group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
                             {topic.title}
                           </h4>
 
@@ -518,9 +524,10 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
                         </div>
 
                         <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3 text-[11px] text-[var(--text-muted)]">
-                          <span>{topic.difficulty} · {topic.readMinutes}m</span>
-                          <span className="inline-flex items-center gap-1 font-semibold text-cyan-500">
-                            Open <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
+                          <span>{topic.difficulty}</span>
+                          <span className="inline-flex items-center gap-1 font-semibold text-indigo-600 dark:text-indigo-400">
+                            Open{' '}
+                            <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
                           </span>
                         </div>
                       </button>

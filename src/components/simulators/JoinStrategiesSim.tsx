@@ -132,9 +132,9 @@ export const JoinStrategiesSim: React.FC = () => {
               className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-bold transition ${
                 strategy === s
                   ? s === 'BNLJ'
-                    ? 'border-rose-500 bg-rose-500/20 text-rose-300'
-                    : 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
-                  : 'border-slate-700 bg-slate-900 text-slate-400'
+                    ? 'border-rose-500/50 bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                    : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
               }`}
             >
               {s}
@@ -144,32 +144,26 @@ export const JoinStrategiesSim: React.FC = () => {
       }
     >
       <div className="grid gap-4 md:grid-cols-3 items-center font-mono text-xs">
-        {/* Left Tables */}
         <div className="space-y-2.5">
-          <div className="rounded-xl border border-orange-500/40 bg-orange-950/20 p-3">
-            <div className="font-bold text-orange-300">Orders (500 GB)</div>
-            <div className="mt-1 text-[10px] text-slate-300">
-              Row(id=42, amt=$180)
-            </div>
-            <div className="mt-1 text-[10px] text-slate-400">
+          <div className="rounded-xl border border-orange-500/40 bg-[var(--bg-node)] p-3 shadow-xs">
+            <div className="font-bold text-orange-600 dark:text-orange-300">Orders (500 GB)</div>
+            <div className="mt-1 text-[10px] text-[var(--text-primary)]">Row(id=42, amt=$180)</div>
+            <div className="mt-1 text-[10px] text-[var(--text-muted)]">
               {strategy === 'BHJ' || strategy === 'BNLJ' ? 'Stays Local (0 GB Shuffle!)' : 'Shuffles 500 GB'}
             </div>
           </div>
 
-          <div className="rounded-xl border border-cyan-500/40 bg-cyan-950/20 p-3">
-            <div className="font-bold text-cyan-300">
+          <div className="rounded-xl border border-indigo-500/40 bg-[var(--bg-node)] p-3 shadow-xs">
+            <div className="font-bold text-indigo-600 dark:text-indigo-300">
               Customers ({strategy === 'BHJ' || strategy === 'BNLJ' ? '8 MB' : '200 GB'})
             </div>
-            <div className="mt-1 text-[10px] text-slate-300">
-              Row(id=42, tier="GOLD")
-            </div>
-            <div className="mt-1 text-[10px] text-slate-400">
+            <div className="mt-1 text-[10px] text-[var(--text-primary)]">Row(id=42, tier="GOLD")</div>
+            <div className="mt-1 text-[10px] text-[var(--text-muted)]">
               {strategy === 'BHJ' || strategy === 'BNLJ' ? 'Driver TorrentBroadcast' : 'Shuffles 200 GB'}
             </div>
           </div>
         </div>
 
-        {/* Connector Pipe */}
         <div className="flex flex-col items-center justify-center text-center">
           <svg className="h-14 w-full max-w-[160px]" viewBox="0 0 160 56">
             <line
@@ -177,7 +171,7 @@ export const JoinStrategiesSim: React.FC = () => {
               y1="16"
               x2="150"
               y2="28"
-              stroke={strategy === 'BHJ' || strategy === 'BNLJ' ? '#fb923c' : '#a855f7'}
+              stroke={strategy === 'BHJ' || strategy === 'BNLJ' ? '#f97316' : '#6366f1'}
               strokeWidth="2"
               className={strategy === 'SMJ' || strategy === 'SHJ' ? 'animate-flow' : ''}
             />
@@ -186,12 +180,12 @@ export const JoinStrategiesSim: React.FC = () => {
               y1="40"
               x2="150"
               y2="28"
-              stroke="#22d3ee"
+              stroke="#6366f1"
               strokeWidth="2.5"
               className="animate-flow"
             />
           </svg>
-          <span className="text-[10px] text-slate-400">
+          <span className="text-[10px] text-[var(--text-muted)]">
             {strategy === 'BHJ'
               ? 'Broadcast Small Only'
               : strategy === 'BNLJ'
@@ -200,16 +194,15 @@ export const JoinStrategiesSim: React.FC = () => {
           </span>
         </div>
 
-        {/* Result */}
         <div
           className={`rounded-xl border p-4 transition ${
             strategy === 'BNLJ'
-              ? 'border-rose-500 bg-rose-950/25'
-              : 'border-emerald-500/50 bg-emerald-950/15'
+              ? 'border-rose-500/50 bg-rose-50/70 dark:bg-rose-950/25'
+              : 'border-emerald-500/45 bg-emerald-50/60 dark:bg-emerald-950/20'
           }`}
         >
-          <div className="font-bold text-white">Executor Output</div>
-          <div className="mt-2 rounded-lg bg-slate-950/80 p-2.5 text-[11px] text-emerald-300">
+          <div className="font-bold text-[var(--text-primary)]">Executor Output</div>
+          <div className="mt-2 rounded-lg bg-[var(--bg-node)] border border-[var(--border-subtle)] p-2.5 text-[11px] text-emerald-700 dark:text-emerald-300">
             {anim.step >= 2
               ? 'Row(id=42, amt=$180, tier="GOLD") ✓'
               : anim.step === 1

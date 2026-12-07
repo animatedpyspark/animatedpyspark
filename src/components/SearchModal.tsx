@@ -54,7 +54,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-[var(--border-subtle)] px-4 py-3">
-          <Search className="h-4 w-4 text-cyan-400" />
+          <Search className="h-4 w-4 text-indigo-500" />
           <input
             ref={inputRef}
             value={query}
@@ -90,7 +90,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-[11px] font-bold text-orange-400">
+                      <span className="font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
                         #{String(topic.number).padStart(2, '0')}
                       </span>
                       <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
@@ -104,7 +104,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                       {topic.tuningKnobs.slice(0, 2).map((k) => (
                         <span
                           key={k.key}
-                          className="inline-flex items-center gap-1 rounded bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] text-cyan-400"
+                          className="inline-flex items-center gap-1 rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[10px] text-indigo-600 dark:text-indigo-300"
                         >
                           <Terminal className="h-2.5 w-2.5" />
                           {k.key}

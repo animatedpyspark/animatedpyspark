@@ -17,8 +17,8 @@ function parseTopicFromHash(): string | null {
 
 export function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    const saved = localStorage.getItem('sparkforge_theme');
-    return saved === 'light' ? 'light' : 'dark';
+    const saved = localStorage.getItem('animatedpyspark_theme_v2');
+    return saved === 'dark' ? 'dark' : 'light';
   });
 
   const [activeTopicId, setActiveTopicId] = useState<string | null>(() =>
@@ -42,7 +42,7 @@ export function App() {
     const root = document.documentElement;
     if (theme === 'dark') root.classList.add('dark');
     else root.classList.remove('dark');
-    localStorage.setItem('sparkforge_theme', theme);
+    localStorage.setItem('animatedpyspark_theme_v2', theme);
   }, [theme]);
 
   // Persist completion

@@ -16,7 +16,6 @@ const STEPS: StoryStep[] = [
     caption:
       'Calling read, filter, withColumn, and groupBy does NOT process a single row yet. Spark simply records a DAG recipe.',
     activeLines: [0, 1, 2],
-    deepNote: 'Because Spark waits until an Action (.write / .count), Catalyst optimizes the whole tree globally before touching disk.',
   },
   {
     title: '1. DAGScheduler Splits at Wide Shuffle Boundary',
@@ -35,7 +34,6 @@ const STEPS: StoryStep[] = [
     caption:
       'Stage 1 Reducers fetch matching keys across the network via Netty and write final output. (Try crashing Partition P1!)',
     activeLines: [2, 3],
-    deepNote: 'If Executor holding P1 crashes, FetchFailedException triggers lineage recomputation of ONLY P1—leaving P0 and P2 intact!',
   },
 ];
 
@@ -71,21 +69,22 @@ export const DagLineageSim: React.FC = () => {
           }}
           className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
             crashed
-              ? 'border-rose-500 bg-rose-500/20 text-rose-300'
-              : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-rose-500/50'
+              ? 'border-rose-500/60 bg-rose-500/15 text-rose-700 dark:text-rose-300'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-rose-500/50'
           }`}
         >
-          <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
+          <AlertTriangle className="h-3.5 w-3.5 text-rose-500" />
           {crashed ? 'P1 Crashed → Lineage Healing!' : 'Simulate Partition P1 Crash'}
         </button>
       }
     >
       <div className="grid gap-4 md:grid-cols-11 items-center">
-        {/* Stage 0 */}
-        <div className="md:col-span-5 rounded-xl border border-cyan-500/40 bg-slate-900/80 p-3.5 space-y-2.5">
+        <div className="md:col-span-5 rounded-xl border border-indigo-500/35 bg-[var(--bg-node)] p-3.5 space-y-2.5">
           <div className="flex items-center justify-between font-mono text-[11px]">
-            <span className="font-bold text-cyan-300">STAGE 0 (ShuffleMapStage)</span>
-            <span className="text-[10px] text-slate-400">Narrow Pipelined</span>
+            <span className="font-bold text-indigo-700 dark:text-indigo-300">
+              STAGE 0 (ShuffleMapStage)
+            </span>
+            <span className="text-[10px] text-[var(--text-muted)]">Narrow</span>
           </div>
 
           {[0, 1, 2].map((p) => {
@@ -98,12 +97,12 @@ export const DagLineageSim: React.FC = () => {
                 key={p}
                 className={`flex items-center justify-between rounded-lg border px-3 py-2 font-mono text-[11px] transition-all ${
                   pCrash
-                    ? 'border-rose-500 bg-rose-500/20 text-rose-100 animate-pulse'
+                    ? 'border-rose-500 bg-rose-500/15 text-rose-700 dark:text-rose-200 animate-pulse'
                     : pDone
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                      ? 'border-emerald-500/45 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200'
                       : pRun
-                        ? 'border-cyan-400 bg-cyan-500/20 text-cyan-100'
-                        : 'border-slate-800 bg-slate-950 text-slate-500'
+                        ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-100'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-muted)]'
                 }`}
               >
                 <span className="font-bold">Task P{p}</span>
@@ -116,15 +115,14 @@ export const DagLineageSim: React.FC = () => {
                         ? 'Scan → Filter → Map'
                         : 'Waiting on Action'}
                 </span>
-                {pCrash && <RefreshCw className="h-3.5 w-3.5 animate-spin text-rose-400" />}
+                {pCrash && <RefreshCw className="h-3.5 w-3.5 animate-spin text-rose-500" />}
               </div>
             );
           })}
         </div>
 
-        {/* Shuffle Cut */}
         <div className="md:col-span-2 flex flex-col items-center justify-center gap-1.5 text-center">
-          <span className="rounded border border-violet-500/50 bg-violet-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-violet-300">
+          <span className="rounded border border-violet-500/40 bg-violet-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-violet-700 dark:text-violet-300">
             SHUFFLE CUT
           </span>
           <svg className="h-16 w-24" viewBox="0 0 96 64">
@@ -136,7 +134,7 @@ export const DagLineageSim: React.FC = () => {
                   y1={y1}
                   x2="92"
                   y2={y2}
-                  stroke={crashed && i === 1 ? '#f43f5e' : anim.step >= 3 ? '#a855f7' : '#334155'}
+                  stroke={crashed && i === 1 ? '#f43f5e' : anim.step >= 3 ? '#6366f1' : '#cbd5e1'}
                   strokeWidth={anim.step >= 3 ? '1.8' : '1'}
                   className={anim.step >= 3 ? 'animate-flow' : ''}
                 />
@@ -145,11 +143,12 @@ export const DagLineageSim: React.FC = () => {
           </svg>
         </div>
 
-        {/* Stage 1 */}
-        <div className="md:col-span-4 rounded-xl border border-orange-500/40 bg-slate-900/80 p-3.5 space-y-2.5">
+        <div className="md:col-span-4 rounded-xl border border-orange-500/35 bg-[var(--bg-node)] p-3.5 space-y-2.5">
           <div className="flex items-center justify-between font-mono text-[11px]">
-            <span className="font-bold text-orange-300">STAGE 1 (ResultStage)</span>
-            <span className="text-[10px] text-slate-400">Output</span>
+            <span className="font-bold text-orange-600 dark:text-orange-300">
+              STAGE 1 (ResultStage)
+            </span>
+            <span className="text-[10px] text-[var(--text-muted)]">Output</span>
           </div>
 
           {[0, 1].map((r) => (
@@ -157,8 +156,8 @@ export const DagLineageSim: React.FC = () => {
               key={r}
               className={`rounded-lg border px-3 py-2.5 font-mono text-[11px] transition ${
                 anim.step >= 3
-                  ? 'border-orange-400/60 bg-orange-500/15 text-orange-100'
-                  : 'border-slate-800 bg-slate-950 text-slate-500'
+                  ? 'border-orange-500/50 bg-orange-50 text-orange-900 dark:bg-orange-500/15 dark:text-orange-100'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-muted)]'
               }`}
             >
               <div className="flex justify-between">
@@ -169,7 +168,7 @@ export const DagLineageSim: React.FC = () => {
           ))}
 
           {crashed && (
-            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2 text-[10px] text-emerald-200">
+            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2 text-[10px] text-emerald-700 dark:text-emerald-200">
               P0 &amp; P2 stay intact—only P1 re-runs!
             </div>
           )}

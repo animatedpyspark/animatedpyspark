@@ -42,10 +42,10 @@ export const ComplexTypesSim: React.FC = () => {
           <button
             type="button"
             onClick={() => setUseHof((v) => !v)}
-            className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] transition ${
+            className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
               useHof
-                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
-                : 'border-rose-500/50 bg-rose-500/15 text-rose-300'
+                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                : 'border-rose-500/50 bg-rose-500/15 text-rose-700 dark:text-rose-300'
             }`}
           >
             Mode: {useHof ? 'Higher-Order F.aggregate (0 Shuffle)' : 'explode() + groupBy (Shuffle + Drop!)'}
@@ -53,11 +53,13 @@ export const ComplexTypesSim: React.FC = () => {
         }
       />
 
-      <div className="sim-grid-bg rounded-xl border border-[var(--border-subtle)] bg-[#080d18] p-4 sm:p-5 text-slate-100 space-y-3">
+      <div className="stage-dots rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-4 sm:p-5 space-y-3">
         <div className="grid gap-3 md:grid-cols-3 font-mono text-xs">
-          <div className="rounded-xl border border-cyan-500/40 bg-slate-900/80 p-3">
-            <div className="font-bold text-cyan-300">Order #1 (items: [10, 25, 30])</div>
-            <div className="mt-1.5 text-[11px] text-slate-300">
+          <div className="rounded-xl border border-indigo-500/35 bg-[var(--bg-node)] p-3 shadow-xs">
+            <div className="font-bold text-indigo-700 dark:text-indigo-300">
+              Order #1 (items: [10, 25, 30])
+            </div>
+            <div className="mt-1.5 text-[11px] text-[var(--text-secondary)]">
               {anim.step === 0
                 ? 'Nested ArrayType(3)'
                 : useHof
@@ -69,10 +71,10 @@ export const ComplexTypesSim: React.FC = () => {
           </div>
 
           <div
-            className={`rounded-xl border p-3 transition ${
+            className={`rounded-xl border p-3 transition shadow-xs ${
               !useHof && anim.step >= 1
-                ? 'border-rose-500/60 bg-rose-950/20 text-rose-300'
-                : 'border-emerald-500/40 bg-slate-900/80'
+                ? 'border-rose-500/50 bg-rose-50 text-rose-700 dark:bg-rose-950/20 dark:text-rose-300'
+                : 'border-emerald-500/35 bg-[var(--bg-node)]'
             }`}
           >
             <div className="font-bold">Order #2 (items: [])</div>
@@ -86,10 +88,10 @@ export const ComplexTypesSim: React.FC = () => {
           </div>
 
           <div
-            className={`rounded-xl border p-3 transition ${
+            className={`rounded-xl border p-3 transition shadow-xs ${
               !useHof && anim.step >= 1
-                ? 'border-rose-500/60 bg-rose-950/20 text-rose-300'
-                : 'border-emerald-500/40 bg-slate-900/80'
+                ? 'border-rose-500/50 bg-rose-50 text-rose-700 dark:bg-rose-950/20 dark:text-rose-300'
+                : 'border-emerald-500/35 bg-[var(--bg-node)]'
             }`}
           >
             <div className="font-bold">Order #3 (items: NULL)</div>
@@ -103,16 +105,16 @@ export const ComplexTypesSim: React.FC = () => {
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-900/80 px-4 py-2.5 flex flex-wrap justify-between font-mono text-xs">
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] px-4 py-2.5 flex flex-wrap justify-between font-mono text-xs">
           <span>
             Network Shuffle:{' '}
-            <strong className={useHof ? 'text-emerald-400' : 'text-rose-400'}>
+            <strong className={useHof ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
               {useHof ? '0 Bytes (100% Narrow *(1) Project)' : 'Full Exchange Required'}
             </strong>
           </span>
           <span>
             Rows Preserved:{' '}
-            <strong className={useHof ? 'text-emerald-400' : 'text-rose-400'}>
+            <strong className={useHof ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
               {useHof || anim.step === 0 ? '3 / 3 Orders' : '1 / 3 Orders (2 Lost!)'}
             </strong>
           </span>

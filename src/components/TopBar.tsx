@@ -33,7 +33,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   isHome,
 }) => {
   return (
-    <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/90 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-lg">
       <div className="mx-auto flex h-14 max-w-[1520px] items-center justify-between px-4 lg:px-8">
         <div className="flex items-center gap-3">
           <button
@@ -50,21 +50,23 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={onGoHome}
             className="flex items-center gap-2.5 text-left group"
           >
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500 text-white transition group-hover:scale-105">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 via-indigo-500 to-orange-500 text-white shadow-sm transition group-hover:scale-105">
               <Flame className="h-4 w-4" />
             </div>
-            <span className="text-sm font-bold tracking-tight text-[var(--text-primary)]">
-              AnimatedPySpark
-            </span>
+            <div>
+              <span className="text-sm font-extrabold tracking-tight text-[var(--text-primary)]">
+                AnimatedPySpark
+              </span>
+            </div>
           </button>
 
           {!isHome && (
             <button
               type="button"
               onClick={onGoHome}
-              className="hidden sm:inline-block rounded-md px-2 py-1 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              className="hidden sm:inline-block rounded-lg px-2.5 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
             >
-              / Engine Map
+              ← Home Overview
             </button>
           )}
         </div>
@@ -73,18 +75,18 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={onOpenSearch}
-            className="flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-muted)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/65 px-3 py-1.5 text-xs text-[var(--text-muted)] transition hover:border-indigo-500/40 hover:text-[var(--text-primary)]"
           >
-            <Search className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Search topics &amp; configs</span>
-            <kbd className="hidden rounded border border-[var(--border-subtle)] px-1.5 py-0.5 font-mono text-[10px] sm:inline-block">
+            <Search className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
+            <span className="hidden md:inline">Search lessons &amp; configs...</span>
+            <kbd className="hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] sm:inline-block">
               Ctrl K
             </kbd>
           </button>
 
           <div
-            className="hidden md:flex items-center gap-1.5 px-2 text-xs font-mono text-[var(--text-muted)]"
-            title="Completed modules"
+            className="hidden md:flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-mono text-[var(--text-secondary)]"
+            title="Completed lessons"
           >
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
             <span>
@@ -96,12 +98,12 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             onClick={onToggleTheme}
             aria-label="Toggle dark/light theme"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition hover:border-indigo-500/40 hover:text-[var(--text-primary)]"
           >
             {theme === 'dark' ? (
               <Sun className="h-4 w-4 text-amber-400" />
             ) : (
-              <Moon className="h-4 w-4 text-slate-700" />
+              <Moon className="h-4 w-4 text-indigo-600" />
             )}
           </button>
         </div>

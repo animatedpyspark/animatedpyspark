@@ -21,7 +21,7 @@ const STEPS = [
   {
     title: '3. Layer 3 — Columnar Projection (Vectorized Decode of 2/30 Columns)',
     narrative:
-      'Instead of deserializing all 30 columns, Parquet only performs HTTP Range GETs on `tx_id` and `amount` column chunks—slashing 1,200 GB I/O down to 5.5 GB!',
+      'Instead of deserializing all 30 columns, Parquet only performs HTTP Range GETs on `tx_id` and `amount` column chunks—slashing 1,200 GB I/O down to 6.6 GB!',
   },
 ];
 
@@ -74,21 +74,20 @@ export const ParquetPruningSim: React.FC = () => {
           <button
             type="button"
             onClick={() => setSortedLayout((v) => !v)}
-            className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] transition ${
+            className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
               sortedLayout
-                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
-                : 'border-rose-500/50 bg-rose-500/15 text-rose-300'
+                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                : 'border-rose-500/50 bg-rose-500/15 text-rose-700 dark:text-rose-300'
             }`}
           >
-            File Layout: {sortedLayout ? 'Sorted / Z-Ordered (Tight Min/Max)' : 'Unsorted Random'}
+            File Layout: {sortedLayout ? 'Sorted / Z-Ordered' : 'Unsorted Random'}
           </button>
         }
       />
 
-      <div className="sim-grid-bg rounded-xl border border-[var(--border-subtle)] bg-[#080d18] p-4 sm:p-5 text-slate-100 space-y-4">
-        {/* Layer 1: Partition Folders */}
+      <div className="stage-dots rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-4 sm:p-5 space-y-4">
         <div className="space-y-1.5">
-          <div className="font-mono text-[11px] font-bold uppercase text-cyan-400">
+          <div className="font-mono text-[11px] font-bold uppercase text-indigo-600 dark:text-indigo-300">
             Layer 1: Date Partition Directories (WHERE event_date = '2026-12-01')
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs">
@@ -97,10 +96,10 @@ export const ParquetPruningSim: React.FC = () => {
               return (
                 <div
                   key={p}
-                  className={`rounded-lg border p-2.5 text-center transition-all ${
+                  className={`rounded-xl border p-2.5 text-center transition-all ${
                     pruned
-                      ? 'border-slate-800 bg-slate-950/40 text-slate-600 line-through'
-                      : 'border-cyan-400/70 bg-cyan-500/15 text-cyan-200 font-bold'
+                      ? 'border-[var(--border-subtle)] bg-[var(--bg-node)]/40 text-[var(--text-muted)] line-through opacity-50'
+                      : 'border-indigo-500 bg-indigo-50 text-indigo-800 font-bold dark:bg-indigo-500/15 dark:text-indigo-200'
                   }`}
                 >
                   <div>event_date={p}</div>
@@ -113,9 +112,8 @@ export const ParquetPruningSim: React.FC = () => {
           </div>
         </div>
 
-        {/* Layer 2: Parquet Row Groups inside 2026-12-01 */}
         <div className="space-y-1.5">
-          <div className="font-mono text-[11px] font-bold uppercase text-amber-400">
+          <div className="font-mono text-[11px] font-bold uppercase text-amber-600 dark:text-amber-300">
             Layer 2: Parquet Row Groups Inside 2026-12-01 (PushedFilter: amount &gt; 900)
           </div>
           <div className="grid gap-2.5 sm:grid-cols-3 font-mono text-xs">
@@ -126,8 +124,8 @@ export const ParquetPruningSim: React.FC = () => {
                   key={rg.id}
                   className={`rounded-xl border p-3 transition-all ${
                     skipped
-                      ? 'border-slate-800 bg-slate-950/40 text-slate-500 opacity-55'
-                      : 'border-amber-400/60 bg-amber-500/10 text-amber-100'
+                      ? 'border-[var(--border-subtle)] bg-[var(--bg-node)]/45 text-[var(--text-muted)] opacity-55'
+                      : 'border-amber-500/50 bg-amber-50/70 text-amber-900 dark:bg-amber-500/10 dark:text-amber-100'
                   }`}
                 >
                   <div className="flex items-center justify-between">
@@ -135,29 +133,27 @@ export const ParquetPruningSim: React.FC = () => {
                     <span
                       className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${
                         skipped
-                          ? 'bg-emerald-500/20 text-emerald-300'
-                          : 'bg-amber-500/25 text-amber-200'
+                          ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-amber-500/25 text-amber-800 dark:text-amber-200'
                       }`}
                     >
                       {skipped ? 'SKIPPED VIA FOOTER' : 'MUST READ'}
                     </span>
                   </div>
                   <div className="mt-1.5 text-[11px]">
-                    Footer stats: min=<strong className="text-white">{rg.min}</strong>, max=
-                    <strong className="text-white">{rg.max}</strong>
+                    Footer: min=<strong>{rg.min}</strong>, max=<strong>{rg.max}</strong>
                   </div>
 
-                  {/* Layer 3 Columns Preview inside active RG */}
                   {!skipped && anim.step >= 3 && (
                     <div className="mt-2 flex gap-1 text-[9px]">
-                      <span className="rounded bg-emerald-500/25 px-1.5 py-0.5 text-emerald-200">
+                      <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-200">
                         tx_id ✓
                       </span>
-                      <span className="rounded bg-emerald-500/25 px-1.5 py-0.5 text-emerald-200">
+                      <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-200">
                         amount ✓
                       </span>
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-500">
-                        +28 cols skipped
+                      <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[var(--text-muted)]">
+                        +28 skipped
                       </span>
                     </div>
                   )}
@@ -167,9 +163,9 @@ export const ParquetPruningSim: React.FC = () => {
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-900/80 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
           <span>Total S3/Disk Bytes Read:</span>
-          <strong className="text-sm text-emerald-400">{scannedGb}</strong>
+          <strong className="text-sm text-emerald-600 dark:text-emerald-400">{scannedGb}</strong>
         </div>
       </div>
     </div>

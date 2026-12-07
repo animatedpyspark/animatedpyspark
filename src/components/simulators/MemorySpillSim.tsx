@@ -34,8 +34,6 @@ const STEPS: StoryStep[] = [
     caption:
       'Unable to evict below the 2.9 GB Storage floor, UnsafeExternalSorter serializes sorted shuffle/join buffers to local disk instead of crashing!',
     activeLines: [3],
-    deepNote:
-      'Unlike Unified Memory, User Memory (40%) NEVER spills to disk—giant Python/JVM dicts inside UDFs throw immediate Java Heap OutOfMemoryError!',
   },
 ];
 
@@ -73,8 +71,8 @@ export const MemorySpillSim: React.FC = () => {
           onClick={() => setUserOomTest((v) => !v)}
           className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
             userOomTest
-              ? 'border-rose-500 bg-rose-500/20 text-rose-300'
-              : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-rose-500/50'
+              ? 'border-rose-500/60 bg-rose-500/15 text-rose-700 dark:text-rose-300'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-rose-500/50'
           }`}
         >
           {userOomTest ? 'UDF Dict > 3.9 GB: HEAP OOM!' : 'Simulate User Memory OOM'}
@@ -82,14 +80,16 @@ export const MemorySpillSim: React.FC = () => {
       }
     >
       <div className="space-y-4 font-mono text-xs">
-        <div className="flex h-16 w-full overflow-hidden rounded-xl border border-slate-700 bg-slate-950 text-[10.5px]">
-          <div className="flex w-[6%] items-center justify-center border-r border-slate-700 bg-slate-800 text-slate-300">
+        <div className="flex h-16 w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] text-[10.5px]">
+          <div className="flex w-[6%] items-center justify-center border-r border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)]">
             300M
           </div>
 
           <div
-            className={`flex w-[36%] flex-col items-center justify-center border-r border-slate-700 px-2 transition ${
-              userOomTest ? 'bg-rose-600/35 text-rose-100 animate-pulse' : 'bg-violet-950/35 text-violet-200'
+            className={`flex w-[36%] flex-col items-center justify-center border-r border-[var(--border-subtle)] px-2 transition ${
+              userOomTest
+                ? 'bg-rose-500/25 text-rose-800 dark:text-rose-100 animate-pulse'
+                : 'bg-violet-500/12 text-violet-800 dark:text-violet-200'
             }`}
           >
             <span className="font-bold">User (3.9 GB)</span>
@@ -98,35 +98,37 @@ export const MemorySpillSim: React.FC = () => {
             </span>
           </div>
 
-          <div className="relative flex flex-1 bg-slate-900">
+          <div className="relative flex flex-1 bg-[var(--bg-stage)]">
             <div
-              className="flex items-center justify-center border-r border-emerald-400/50 bg-emerald-500/25 px-2 font-bold text-emerald-200 transition-all duration-500"
+              className="flex items-center justify-center border-r border-emerald-500/50 bg-emerald-500/20 px-2 font-bold text-emerald-800 dark:text-emerald-200 transition-all duration-500"
               style={{ width: `${(storageGb / 5.8) * 100}%` }}
             >
               Storage {storageGb.toFixed(1)}G
             </div>
             <div
-              className="ml-auto flex items-center justify-center bg-orange-500/30 px-2 font-bold text-orange-100 transition-all duration-500"
+              className="ml-auto flex items-center justify-center bg-orange-500/25 px-2 font-bold text-orange-800 dark:text-orange-100 transition-all duration-500"
               style={{ width: `${(execGb / 5.8) * 100}%` }}
             >
               Exec {execGb.toFixed(1)}G
             </div>
 
-            <div className="pointer-events-none absolute top-0 bottom-0 left-1/2 border-l border-dashed border-amber-300" />
+            <div className="pointer-events-none absolute top-0 bottom-0 left-1/2 border-l-2 border-dashed border-amber-500" />
           </div>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-3 text-[11px]">
-          <div className="rounded-xl border border-slate-800 bg-slate-900/75 p-3">
-            <div className="text-[10px] text-slate-400">Protected Storage Floor</div>
-            <div className="mt-1 font-bold text-amber-300">2.9 GB (50% Unified)</div>
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] p-3">
+            <div className="text-[10px] text-[var(--text-muted)]">Protected Storage Floor</div>
+            <div className="mt-1 font-bold text-amber-600 dark:text-amber-300">
+              2.9 GB (50% Unified)
+            </div>
           </div>
 
           <div
             className={`rounded-xl border p-3 transition ${
               spillGb > 0
-                ? 'border-orange-500 bg-orange-500/15 text-orange-200'
-                : 'border-slate-800 bg-slate-900/75 text-slate-400'
+                ? 'border-orange-500 bg-orange-50 text-orange-800 dark:bg-orange-500/15 dark:text-orange-200'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-node)] text-[var(--text-muted)]'
             }`}
           >
             <div className="flex items-center gap-1.5 text-[10px]">
@@ -139,8 +141,8 @@ export const MemorySpillSim: React.FC = () => {
           <div
             className={`rounded-xl border p-3 transition ${
               userOomTest
-                ? 'border-rose-500 bg-rose-500/20 text-rose-200'
-                : 'border-emerald-500/40 bg-emerald-950/15 text-emerald-300'
+                ? 'border-rose-500 bg-rose-50 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200'
+                : 'border-emerald-500/40 bg-emerald-50/70 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-300'
             }`}
           >
             <div className="flex items-center gap-1.5 text-[10px]">

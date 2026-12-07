@@ -37,11 +37,7 @@ export const NullLogicSim: React.FC = () => {
       : r.country === null
         ? 'UNKNOWN'
         : r.country !== 'US';
-    const notInMatch = useSafeSql
-      ? r.id !== 99
-      : subqueryHasNull
-        ? 'UNKNOWN'
-        : r.id !== 99;
+    const notInMatch = useSafeSql ? r.id !== 99 : subqueryHasNull ? 'UNKNOWN' : r.id !== 99;
     const keeps = countryMatch === true && notInMatch === true;
     return { countryMatch, notInMatch, keeps };
   };
@@ -65,10 +61,10 @@ export const NullLogicSim: React.FC = () => {
             <button
               type="button"
               onClick={() => setSubqueryHasNull((v) => !v)}
-              className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] ${
+              className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold ${
                 subqueryHasNull
-                  ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
-                  : 'border-slate-700 bg-[var(--bg-surface)] text-slate-300'
+                  ? 'border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
               }`}
             >
               banned = {subqueryHasNull ? '[99, NULL]' : '[99]'}
@@ -76,10 +72,10 @@ export const NullLogicSim: React.FC = () => {
             <button
               type="button"
               onClick={() => setUseSafeSql((v) => !v)}
-              className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] ${
+              className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold ${
                 useSafeSql
-                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                  : 'border-rose-500/50 bg-rose-500/15 text-rose-300'
+                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-rose-500/50 bg-rose-500/15 text-rose-700 dark:text-rose-300'
               }`}
             >
               {useSafeSql ? 'Safe: ~eqNullSafe + left_anti' : 'Trap: != "US" + NOT IN'}
@@ -88,35 +84,47 @@ export const NullLogicSim: React.FC = () => {
         }
       />
 
-      <div className="sim-grid-bg rounded-xl border border-[var(--border-subtle)] bg-[#080d18] p-4 sm:p-5 text-slate-100 space-y-3">
+      <div className="stage-dots rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-4 sm:p-5">
         <div className="grid gap-3 md:grid-cols-3 font-mono text-xs">
           {rows.map((r) => {
             const res = evalRow(r);
             return (
               <div
                 key={r.id}
-                className={`rounded-xl border p-3.5 transition ${
+                className={`rounded-xl border p-3.5 transition shadow-xs ${
                   anim.step >= 1
                     ? res.keeps
-                      ? 'border-emerald-500/60 bg-emerald-950/20 text-emerald-100'
-                      : 'border-rose-500/50 bg-rose-950/20 text-rose-200'
-                    : 'border-slate-700 bg-slate-900/80'
+                      ? 'border-emerald-500/50 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/20 dark:text-emerald-100'
+                      : 'border-rose-400/50 bg-rose-50 text-rose-800 dark:bg-rose-950/20 dark:text-rose-200'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-node)]'
                 }`}
               >
-                <div className="font-bold text-white">
+                <div className="font-bold">
                   id={r.id}, country={r.country === null ? 'NULL' : `"${r.country}"`}
                 </div>
                 {anim.step >= 1 && (
                   <div className="mt-2 space-y-1 text-[10.5px]">
                     <div>
                       country check:{' '}
-                      <strong className={res.countryMatch === true ? 'text-emerald-300' : 'text-amber-300'}>
+                      <strong
+                        className={
+                          res.countryMatch === true
+                            ? 'text-emerald-600 dark:text-emerald-300'
+                            : 'text-amber-600 dark:text-amber-300'
+                        }
+                      >
                         {String(res.countryMatch)}
                       </strong>
                     </div>
                     <div>
                       banned check:{' '}
-                      <strong className={res.notInMatch === true ? 'text-emerald-300' : 'text-rose-300'}>
+                      <strong
+                        className={
+                          res.notInMatch === true
+                            ? 'text-emerald-600 dark:text-emerald-300'
+                            : 'text-rose-600 dark:text-rose-300'
+                        }
+                      >
                         {String(res.notInMatch)}
                       </strong>
                     </div>
