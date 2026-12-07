@@ -451,7 +451,7 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
                   : 'text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
               }`}
             >
-              All Tracks
+              All Chapters
             </button>
             {tracks.map((tr) => (
               <button

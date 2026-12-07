@@ -8,7 +8,7 @@ export const TRACKS: Track[] = [
     subtitle: 'Why single-machine Python crashes, distributed partitions, RDDs vs DataFrames & Spark SQL',
     experienceRange: '0–1 Years',
     accentColor: 'amber',
-    badgeText: 'Track 00',
+    badgeText: 'Foundations',
   },
   {
     id: 'core-architecture',
@@ -17,7 +17,7 @@ export const TRACKS: Track[] = [
     subtitle: 'Driver/Executors/Py4J IPC, lazy lineage stage cuts, fault tolerance & Spark 4.0 gRPC',
     experienceRange: '1–5 Years',
     accentColor: 'orange',
-    badgeText: 'Track 01',
+    badgeText: 'Architecture',
   },
   {
     id: 'engine-optimizer',
@@ -26,7 +26,7 @@ export const TRACKS: Track[] = [
     subtitle: 'AST rewrites, off-heap UnsafeRow bytes, Janino CodeGen & Higher-Order Functions',
     experienceRange: '5–12 Years',
     accentColor: 'cyan',
-    badgeText: 'Track 02',
+    badgeText: 'Optimizer',
   },
   {
     id: 'shuffles-joins',
@@ -35,7 +35,7 @@ export const TRACKS: Track[] = [
     subtitle: 'SortShuffle files, 2-phase skew salting, BHJ/SMJ/SHJ/BNLJ & runtime AQE re-planning',
     experienceRange: '10–20 Years',
     accentColor: 'violet',
-    badgeText: 'Track 03',
+    badgeText: 'Shuffles & Joins',
   },
   {
     id: 'memory-correctness',
@@ -44,7 +44,7 @@ export const TRACKS: Track[] = [
     subtitle: 'Unified memory eviction, checkpoint lineage cuts, 3-valued NULL traps & Decimal math',
     experienceRange: '15–25 Years',
     accentColor: 'emerald',
-    badgeText: 'Track 04',
+    badgeText: 'Memory & Safety',
   },
   {
     id: 'vectorization-lakehouse',
@@ -53,15 +53,15 @@ export const TRACKS: Track[] = [
     subtitle: 'Arrow columnar IPC, ROWS vs RANGE frames, Parquet row-group skipping & Delta/Iceberg MVCC',
     experienceRange: '20–35 Years',
     accentColor: 'sky',
-    badgeText: 'Track 05',
+    badgeText: 'Storage & ACID',
   },
   {
     id: 'streaming-forensics',
     order: 6,
-    title: 'Streaming Watermarks & UI Forensics',
-    subtitle: 'RocksDB state eviction, late events, Spark UI timeline diagnostics & G1GC JVM tuning',
+    title: 'Streaming Watermarks & Spark UI Mastery',
+    subtitle: 'RocksDB state eviction, late events, every Spark UI tab & G1GC JVM forensics',
     experienceRange: '30–40+ Years Master',
     accentColor: 'rose',
-    badgeText: 'Track 06',
+    badgeText: 'Streaming & UI',
   },
 ];
