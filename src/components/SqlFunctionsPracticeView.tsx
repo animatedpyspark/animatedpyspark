@@ -18,6 +18,8 @@ import {
   GitBranch,
   Layers,
   Lightbulb,
+  Monitor,
+  Network,
   Pause,
   Play,
   RotateCcw,
@@ -32,6 +34,12 @@ import { SQL_BANK_PART_2 } from '../data/sqlBankPart2';
 import { SQL_BANK_PART_3 } from '../data/sqlBankPart3';
 import { SQL_BANK_PART_4 } from '../data/sqlBankPart4';
 import { SQL_FUNCTION_GUIDES } from '../data/sqlFunctionGuides';
+import {
+  RealSparkUiFunctionEmulator,
+  SparkSessionCallScopeVisualizer,
+  MemoryArchitectureDeepDive,
+} from './visuals/FunctionSparkUiAndScope';
+import type { MemoryTelemetrySnapshot, LineStageTag } from '../types/functionsLab';
 import type {
   SqlBankQuestion,
   SqlDifficulty,
@@ -268,6 +276,9 @@ export function SqlFunctionsPracticeView() {
   );
   const [solvedIds, setSolvedIds] = useState<Set<string>>(() => loadSolvedSet());
   const [showConceptGuide, setShowConceptGuide] = useState(true);
+  const [rightWorkspaceTab, setRightWorkspaceTab] = useState<
+    'animation' | 'spark-ui' | 'scope-memory'
+  >('animation');
   const [showSolution, setShowSolution] = useState(false);
   const [copiedKey, setCopiedKey] = useState<'input' | 'solution' | null>(null);
 
@@ -373,6 +384,72 @@ export function SqlFunctionsPracticeView() {
 
   const dagMeta = DAG_META[activeFn.dagPattern];
   const fnGuide = SQL_FUNCTION_GUIDES[activeFn.id];
+
+  const sqlStageTag: LineStageTag =
+    activeFn.dagPattern === 'narrow' || activeFn.dagPattern === 'explode'
+      ? 'NARROW CPU'
+      : 'SHUFFLE NET';
+
+  const sqlMemSnapshot: MemoryTelemetrySnapshot = useMemo(() => {
+    if (activeFn.dagPattern === 'window') {
+      return {
+        driverHeapPct: 14,
+        driverNote: 'Catalyst Window planning + Exchange/Sort metadata on Driver JVM',
+        executorJvmHeapPct: 24,
+        jvmHeapNote: 'TimSort row pointers & partition metadata inside Executor heap',
+        tungstenOffHeapPct: 68,
+        tungstenNote: 'UnsafeExternalRowSorter + WindowExec frame buffers in Unified Execution RAM',
+        pythonOverheadPct: 4,
+        pythonNote: '0 Python UDF callbacks (native JVM WindowExec)',
+        networkShufflePct: 58,
+        diskSpillRisk: 'Medium',
+        gcPressure: 'Moderate',
+      };
+    }
+    if (activeFn.dagPattern === 'shuffle' || activeFn.dagPattern === 'distinct') {
+      return {
+        driverHeapPct: 14,
+        driverNote: 'Tracks shuffle map output locations in MapOutputTrackerMaster',
+        executorJvmHeapPct: 20,
+        jvmHeapNote: 'Partial -> Merge hash aggregation state wrappers',
+        tungstenOffHeapPct: 62,
+        tungstenNote: 'BytesToBytesMap off-heap hash aggregation buffers & shuffle write blocks',
+        pythonOverheadPct: 4,
+        pythonNote: 'Native JVM aggregation (zero Python worker IPC)',
+        networkShufflePct: 52,
+        diskSpillRisk: 'Low',
+        gcPressure: 'Minimal',
+      };
+    }
+    if (activeFn.dagPattern === 'explode') {
+      return {
+        driverHeapPct: 8,
+        driverNote: 'Lightweight LogicalPlan Generate rule in Driver JVM',
+        executorJvmHeapPct: 22,
+        jvmHeapNote: 'Creates N child row views per array element inside Task thread',
+        tungstenOffHeapPct: 40,
+        tungstenNote: 'Reads UnsafeArrayData off-heap slices with row cardinality amplification',
+        pythonOverheadPct: 4,
+        pythonNote: 'Native Catalyst GenerateExec (no Python fork)',
+        networkShufflePct: 0,
+        diskSpillRisk: 'Low',
+        gcPressure: 'Minimal',
+      };
+    }
+    return {
+      driverHeapPct: 8,
+      driverNote: 'Catalyst plans expression tree & sends compiled bytecode via TaskSet',
+      executorJvmHeapPct: 12,
+      jvmHeapNote: 'Minimal heap pressure — zero shuffle buffers allocated',
+      tungstenOffHeapPct: 28,
+      tungstenNote: 'Operates directly on UnsafeRow off-heap registers inside WholeStageCodegen *(1)',
+      pythonOverheadPct: 3,
+      pythonNote: 'Native JVM execution (0 Python workers forked)',
+      networkShufflePct: 0,
+      diskSpillRisk: 'None',
+      gcPressure: 'Zero',
+    };
+  }, [activeFn.dagPattern]);
 
   const selectFunction = (fn: SqlFunctionModule) => {
     setActiveFunctionId(fn.id);
@@ -905,9 +982,81 @@ export function SqlFunctionsPracticeView() {
           </div>
         </div>
 
-        {/* Right: Genuine 3-Stage Live Transformation Animator + DAG + Solution */}
+        {/* Right: Code Opposite 3-Mode Studio (Row Animation | Real Spark UI Emulator | Call Scope & Memory Depth) */}
         <div className="xl:col-span-7 space-y-5">
-          {/* Interactive Execution & Transformation Theater */}
+          {/* Mode Switcher Bar Opposite Code Side */}
+          <div className="elevated-card flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] p-2">
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ['animation', 'Row Transform & DAG', Zap],
+                  ['spark-ui', 'Real Spark UI & DAG', Monitor],
+                  ['scope-memory', 'SparkSession Scope & Memory', Network],
+                ] as const
+              ).map(([tabId, label, Icon]) => (
+                <button
+                  key={tabId}
+                  type="button"
+                  onClick={() => setRightWorkspaceTab(tabId)}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                    rightWorkspaceTab === tabId
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-stage)]'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span className="px-2 font-mono text-[10.5px] text-[var(--text-muted)]">
+              Compare Left Code ↔ Right Live View
+            </span>
+          </div>
+
+          {rightWorkspaceTab === 'spark-ui' && (
+            <RealSparkUiFunctionEmulator
+              functionName={activeFn.name}
+              activeLineCode={
+                activeQuestion.solutionCode.split('\n').pop()?.trim() ||
+                `${activeFn.name}(...)`
+              }
+              stageTag={sqlStageTag}
+              dagKind={activeFn.dagPattern}
+              sparkUiAppearanceWhy={
+                activeFn.dagPattern === 'narrow' || activeFn.dagPattern === 'explode'
+                  ? `Running \`${activeFn.name}()\` + \`.show()\` triggers 1 Stage (\`Map-only\`) with a single solid blue \`#5bc0de\` task progress bar and **0 B Shuffle Read/Write** because every row is evaluated locally inside the partition.`
+                  : activeFn.dagPattern === 'window'
+                    ? `Window function \`${activeFn.name}()\` requires clustering & ordering rows by key, so Spark UI displays **2 Stages** (\`Exchange\` Shuffle Write -> \`Sort\` + \`WindowExec\` Shuffle Read) plus visible Shuffle Read/Write MB.`
+                    : `Aggregation/Distinct \`${activeFn.name}()\` executes **2 Stages**: Stage 0 performs map-side partial combining inside Executors, crosses a **Shuffle Exchange**, and Stage 1 reduces final counts/sums per group.`
+              }
+              dagReadingGuide={activeQuestion.animationHint}
+              memory={sqlMemSnapshot}
+            />
+          )}
+
+          {rightWorkspaceTab === 'scope-memory' && (
+            <div className="space-y-4">
+              <SparkSessionCallScopeVisualizer
+                stageTag={sqlStageTag}
+                callBoundarySummary={`PySpark translates \`${activeFn.name}()\` lazily inside Driver \`SparkSession\` via Py4J into a Catalyst expression AST. Once \`.show()\` executes on this example, \`DAGScheduler\` & \`TaskScheduler\` dispatch compiled bytecode tasks to Executors, processing partition rows in parallel.`}
+                sparkSessionScopeNote={`\`${activeFn.name}()\` expressions belong to the DataFrame built inside your \`SparkSession\`. Configs like \`spark.sql.shuffle.partitions\` & \`spark.sql.ansi.enabled\` come from \`SparkSession\`, cluster tasks execute under shared \`SparkContext\` Executors, and Tasks never touch Driver \`SparkSession\` directly.`}
+              />
+
+              <MemoryArchitectureDeepDive
+                driverMemoryDepth={`Driver JVM Heap holds only the Catalyst AST plan and receives the final tiny \`.show(20)\` sample rows over Netty RPC (${sqlMemSnapshot.driverHeapPct}% load). Never swap \`.show()\` for unbounded \`.collect()\` on billion-row outputs!`}
+                executorMemoryDepth={
+                  activeFn.dagPattern === 'narrow' || activeFn.dagPattern === 'explode'
+                    ? `Executors stream rows directly through WholeStageCodegen \`UnsafeRow\` registers in off-heap Execution memory. \`${activeFn.name}()\` avoids Shuffle Exchange buffers completely (0 B network spill).`
+                    : `Executors allocate Unified Execution Memory (\`BytesToBytesMap\` or \`UnsafeExternalRowSorter\`) for shuffle/sort buffers (~${sqlMemSnapshot.tungstenOffHeapPct}% pressure) and spill sorted intermediate runs to local SSD if Partition memory exceeds container RAM.`
+                }
+                memory={sqlMemSnapshot}
+              />
+            </div>
+          )}
+
+          {/* Interactive Execution & Transformation Theater (Tab 1) */}
+          {rightWorkspaceTab === 'animation' && (
           <div className="elevated-card rounded-2xl border border-indigo-500/35 p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
@@ -1154,6 +1303,7 @@ export function SqlFunctionsPracticeView() {
               </div>
             </div>
           </div>
+          )}
 
           {/* Solution Reveal Card */}
           <div className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-5 space-y-4">

@@ -15,6 +15,10 @@ import {
   Copy,
   Check,
   Code2,
+  Monitor,
+  Network,
+  Zap,
+  Compass,
 } from 'lucide-react';
 import {
   FUNCTION_CATEGORIES,
@@ -23,12 +27,41 @@ import {
 } from '../types/functionsLab';
 import { FUNCTIONS_CATALOG_A } from '../data/functionsCatalogA';
 import { FUNCTIONS_CATALOG_B } from '../data/functionsCatalogB';
+import { FUNCTIONS_INTERNALS_META } from '../data/functionsInternalsMeta';
 import { RichInlineText } from './RichInlineText';
 import { LiveMemoryRequestFlow } from './visuals/LiveMemoryRequestFlow';
 import { StepDagGraph } from './visuals/StepDagGraph';
+import {
+  RealSparkUiFunctionEmulator,
+  SparkSessionCallScopeVisualizer,
+  MemoryArchitectureDeepDive,
+  SparkUiEmulatorInput,
+} from './visuals/FunctionSparkUiAndScope';
 import { getFunctionLineDag } from '../data/stepDagSpecs';
 
 const ALL_FUNCTIONS = [...FUNCTIONS_CATALOG_A, ...FUNCTIONS_CATALOG_B];
+
+function resolveDagKind(
+  fnId: string,
+  stageTag: LineStageTag
+): SparkUiEmulatorInput['dagKind'] {
+  if (stageTag === 'DRIVER PLAN' || stageTag === 'PY4J RPC' || stageTag === 'CATALYST RULE') {
+    return 'lazy';
+  }
+  if (stageTag === 'PYTHON WORKER' || fnId === 'fn-udf-arrow-ipc') return 'python';
+  if (fnId === 'fn-window-ranking-frames') return 'window';
+  if (fnId === 'fn-arrays-higher-order') return 'explode';
+  if (fnId === 'fn-joins-union') return 'broadcast';
+  if (fnId === 'fn-rollup-cube-pivot') return 'expand';
+  if (
+    stageTag === 'SHUFFLE NET' ||
+    fnId === 'fn-repartition-coalesce' ||
+    fnId === 'fn-agg-distinct-collect'
+  ) {
+    return 'shuffle';
+  }
+  return 'narrow';
+}
 
 const STAGE_TAG_STYLE: Record<LineStageTag, string> = {
   'DRIVER PLAN': 'bg-amber-500/15 text-amber-300 border-amber-500/30',
@@ -48,7 +81,7 @@ export const FunctionsLabView: React.FC = () => {
   const [activeLineIdx, setActiveLineIdx] = useState<number>(0);
   const [playing, setPlaying] = useState<boolean>(false);
   const [copiedSig, setCopiedSig] = useState<boolean>(false);
-  const [rightFocus, setRightFocus] = useState<'both' | 'flow'>('both');
+  const [rightFocus, setRightFocus] = useState<'spark-ui' | 'call-scope' | 'memory' | 'all'>('spark-ui');
 
   const filteredFunctions = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -76,6 +109,8 @@ export const FunctionsLabView: React.FC = () => {
   const safeLineIdx = Math.min(activeLineIdx, activeFn.lines.length - 1);
   const currentLine = activeFn.lines[safeLineIdx] || activeFn.lines[0];
   const mem = currentLine.memorySnapshot;
+  const fnMeta = FUNCTIONS_INTERNALS_META[activeFn.id];
+  const dagKind = resolveDagKind(activeFn.id, currentLine.stageTag);
 
   useEffect(() => {
     if (!playing) return;
@@ -226,6 +261,30 @@ export const FunctionsLabView: React.FC = () => {
                 </span>
               ))}
             </div>
+
+            {fnMeta && (
+              <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-3">
+                <div className="rounded-xl border border-indigo-500/25 bg-[var(--bg-stage)] p-3 space-y-1">
+                  <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
+                    <Compass className="h-3.5 w-3.5" />
+                    1. Where to Use &amp; Why (Use Case)
+                  </div>
+                  <p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
+                    <RichInlineText text={fnMeta.useCaseWhereAndWhy} />
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.04] p-3 space-y-1">
+                  <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                    <Zap className="h-3.5 w-3.5" />
+                    2. Impact &amp; Execution Effect
+                  </div>
+                  <p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
+                    <RichInlineText text={fnMeta.productionImpact} />
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Interactive Line-by-Line Code Panel */}
@@ -331,38 +390,38 @@ export const FunctionsLabView: React.FC = () => {
           </div>
         </div>
 
-        {/* RIGHT COLUMN (7/12): Crystal-Clear Takeaway -> Execution DAG -> Live Memory -> Deep Breakdown */}
+        {/* RIGHT COLUMN (7/12): Code Opposite Real Spark UI Emulator, DAG, Call Scope & Memory Depth */}
         <div className="xl:col-span-7 space-y-4 xl:sticky xl:top-16">
-          {/* Plain-English Takeaway First (Instant Concept Clarity!) */}
-          <div className="elevated-card rounded-2xl border border-indigo-500/35 bg-gradient-to-br from-indigo-500/8 to-cyan-500/5 p-4 sm:p-5 space-y-2.5">
+          {/* Plain-English Takeaway First + Interactive Inspector Switcher */}
+          <div className="elevated-card rounded-2xl border border-indigo-500/35 bg-gradient-to-br from-indigo-500/8 to-cyan-500/5 p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
                 <Layers className="h-3.5 w-3.5" />
                 Line {String(currentLine.lineNumber).padStart(2, '0')} · What Happens Here
               </div>
-              <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 font-mono text-[10.5px]">
-                <button
-                  type="button"
-                  onClick={() => setRightFocus('both')}
-                  className={`rounded-md px-2.5 py-1 font-semibold transition ${
-                    rightFocus === 'both'
-                      ? 'bg-indigo-600 text-white'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Full Trace
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRightFocus('flow')}
-                  className={`rounded-md px-2.5 py-1 font-semibold transition ${
-                    rightFocus === 'flow'
-                      ? 'bg-indigo-600 text-white'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  DAG + Memory Focus
-                </button>
+              <div className="inline-flex flex-wrap gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 font-mono text-[10.5px]">
+                {(
+                  [
+                    ['spark-ui', 'Spark UI + DAG', Monitor],
+                    ['call-scope', 'Call Scope (Driver → Exec)', Network],
+                    ['memory', 'Driver & Exec Memory', HardDrive],
+                    ['all', 'All Internals', Layers],
+                  ] as const
+                ).map(([id, label, Icon]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setRightFocus(id)}
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 font-semibold transition ${
+                      rightFocus === id
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <Icon className="h-3 w-3" />
+                    {label}
+                  </button>
+                ))}
               </div>
             </div>
             <p className="text-[15px] font-medium leading-relaxed text-[var(--text-primary)]">
@@ -370,58 +429,93 @@ export const FunctionsLabView: React.FC = () => {
             </p>
           </div>
 
-          {/* Live Spark Execution DAG Graph for This Exact Code Line */}
-          <StepDagGraph
-            spec={getFunctionLineDag(
-              activeFn.id,
-              currentLine.lineNumber,
-              currentLine.stageTag,
-              currentLine.code
-            )}
-          />
+          {/* PANEL 1: Real Apache Spark Web UI Emulator + What DAG Shows */}
+          {(rightFocus === 'spark-ui' || rightFocus === 'all') && (
+            <div className="space-y-4">
+              <RealSparkUiFunctionEmulator
+                functionName={activeFn.name}
+                activeLineCode={currentLine.code}
+                stageTag={currentLine.stageTag}
+                dagKind={dagKind}
+                sparkUiAppearanceWhy={
+                  fnMeta?.sparkUiAppearanceWhy || currentLine.executorBackend
+                }
+                dagReadingGuide={fnMeta?.dagReadingGuide || currentLine.driverAndCatalyst}
+                memory={mem}
+              />
 
-          {/* Live Animated Cluster Request & Memory Impact Flow */}
-          <LiveMemoryRequestFlow
-            stepLabel={`LINE ${String(currentLine.lineNumber).padStart(2, '0')} OF ${activeFn.lines.length}`}
-            stageTag={currentLine.stageTag}
-            requestSummary={currentLine.driverAndCatalyst}
-            memory={mem}
-          />
-
-          {/* Clean 3-Card Backend Architecture Deep Dive (No Duplicate Memory Bars!) */}
-          {rightFocus === 'both' && (
-            <div className="grid gap-3.5">
-              <div className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-4">
-                <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                  <Cpu className="h-3.5 w-3.5" />
-                  1. Driver JVM &amp; Catalyst Optimizer Internals
-                </div>
-                <p className="mt-1.5 text-[14px] leading-relaxed text-[var(--text-secondary)]">
-                  <RichInlineText text={currentLine.driverAndCatalyst} />
-                </p>
-              </div>
-
-              <div className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-4">
-                <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                  <Database className="h-3.5 w-3.5" />
-                  2. Executor Threads, Execution Engine &amp; Shuffle
-                </div>
-                <p className="mt-1.5 text-[14px] leading-relaxed text-[var(--text-secondary)]">
-                  <RichInlineText text={currentLine.executorBackend} />
-                </p>
-              </div>
-
-              <div className="elevated-card rounded-2xl border border-indigo-500/30 bg-indigo-50/45 p-4 dark:bg-indigo-500/8">
-                <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300">
-                  <HardDrive className="h-3.5 w-3.5" />
-                  3. Deep Memory Internals: JVM Heap vs Off-Heap Tungsten vs Spill
-                </div>
-                <p className="mt-1.5 text-[14px] leading-relaxed text-[var(--text-primary)]">
-                  <RichInlineText text={currentLine.memoryAndHeapDeepDive} />
-                </p>
-              </div>
+              <StepDagGraph
+                spec={getFunctionLineDag(
+                  activeFn.id,
+                  currentLine.lineNumber,
+                  currentLine.stageTag,
+                  currentLine.code
+                )}
+              />
             </div>
           )}
+
+          {/* PANEL 2: SparkSession Driver -> Executor Call Reach & Scope */}
+          {(rightFocus === 'call-scope' || rightFocus === 'all') && fnMeta && (
+            <SparkSessionCallScopeVisualizer
+              stageTag={currentLine.stageTag}
+              callBoundarySummary={fnMeta.callBoundarySummary}
+              sparkSessionScopeNote={fnMeta.sparkSessionScopeNote}
+            />
+          )}
+
+          {/* PANEL 3: Driver & Executor Memory Depth + Live Flow */}
+          {(rightFocus === 'memory' || rightFocus === 'all') && (
+            <div className="space-y-4">
+              {fnMeta && (
+                <MemoryArchitectureDeepDive
+                  driverMemoryDepth={fnMeta.driverMemoryDepth}
+                  executorMemoryDepth={fnMeta.executorMemoryDepth}
+                  memory={mem}
+                />
+              )}
+
+              <LiveMemoryRequestFlow
+                stepLabel={`LINE ${String(currentLine.lineNumber).padStart(2, '0')} OF ${activeFn.lines.length}`}
+                stageTag={currentLine.stageTag}
+                requestSummary={currentLine.driverAndCatalyst}
+                memory={mem}
+              />
+            </div>
+          )}
+
+          {/* Line-Specific Internals Strip (shown inside Spark UI + All modes) */}
+          <div className="grid gap-3.5">
+            <div className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-4">
+              <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                <Cpu className="h-3.5 w-3.5" />
+                Line {String(currentLine.lineNumber).padStart(2, '0')} · Driver JVM &amp; Catalyst Internals
+              </div>
+              <p className="mt-1.5 text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
+                <RichInlineText text={currentLine.driverAndCatalyst} />
+              </p>
+            </div>
+
+            <div className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-4">
+              <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                <Database className="h-3.5 w-3.5" />
+                Line {String(currentLine.lineNumber).padStart(2, '0')} · Executor Threads &amp; Engine Backend
+              </div>
+              <p className="mt-1.5 text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
+                <RichInlineText text={currentLine.executorBackend} />
+              </p>
+            </div>
+
+            <div className="elevated-card rounded-2xl border border-indigo-500/30 bg-indigo-50/45 p-4 dark:bg-indigo-500/8">
+              <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+                <HardDrive className="h-3.5 w-3.5" />
+                Line {String(currentLine.lineNumber).padStart(2, '0')} · Memory Internals (Heap vs Off-Heap vs Spill)
+              </div>
+              <p className="mt-1.5 text-[13.5px] leading-relaxed text-[var(--text-primary)]">
+                <RichInlineText text={currentLine.memoryAndHeapDeepDive} />
+              </p>
+            </div>
+          </div>
         </div>
       </section>
     </div>
