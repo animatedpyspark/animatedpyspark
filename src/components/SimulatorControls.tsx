@@ -8,11 +8,14 @@ import {
   Gauge,
   Code2,
   Cpu,
+  GitBranch,
 } from 'lucide-react';
 import { RichInlineText } from './RichInlineText';
 import { LiveMemoryRequestFlow } from './visuals/LiveMemoryRequestFlow';
+import { StepDagGraph } from './visuals/StepDagGraph';
 import { useSimulatorId } from '../context/SimulatorTelemetryContext';
 import { SIMULATOR_STEP_SPECS } from '../data/simulatorStepSpecs';
+import { getSimulatorStepDag } from '../data/stepDagSpecs';
 
 interface SimulatorControlsProps {
   isPlaying: boolean;
@@ -44,6 +47,7 @@ export const SimulatorControls: React.FC<SimulatorControlsProps> = ({
   extraControls,
 }) => {
   const simulatorId = useSimulatorId();
+  const [showStepDag, setShowStepDag] = useState(true);
   const [showMemoryFlow, setShowMemoryFlow] = useState(true);
   const [showCodeSplit, setShowCodeSplit] = useState(true);
 
@@ -52,6 +56,7 @@ export const SimulatorControls: React.FC<SimulatorControlsProps> = ({
     simBundle?.steps[Math.min(step, (simBundle?.steps.length ?? 1) - 1)] ||
     simBundle?.steps[0];
   const codeLines = simBundle?.codeLines;
+  const stepDag = simulatorId ? getSimulatorStepDag(simulatorId, step) : undefined;
 
   return (
     <div className="space-y-3">
@@ -140,6 +145,21 @@ export const SimulatorControls: React.FC<SimulatorControlsProps> = ({
             </button>
           )}
 
+          {stepDag && (
+            <button
+              type="button"
+              onClick={() => setShowStepDag((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[10.5px] font-semibold transition ${
+                showStepDag
+                  ? 'border-indigo-500/45 bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+              }`}
+            >
+              <GitBranch className="h-3 w-3" />
+              Step DAG
+            </button>
+          )}
+
           {telemetry && (
             <button
               type="button"
@@ -209,7 +229,8 @@ export const SimulatorControls: React.FC<SimulatorControlsProps> = ({
         </div>
       </div>
 
-      {/* Live Per-Step Driver Request & Memory Impact Telemetry */}
+      {/* Live Per-Step Spark Execution DAG + Driver Request & Memory Telemetry */}
+      {showStepDag && stepDag && <StepDagGraph spec={stepDag} />}
       {showMemoryFlow && telemetry && (
         <LiveMemoryRequestFlow
           stepLabel={`Step ${step + 1}/${totalSteps}`}

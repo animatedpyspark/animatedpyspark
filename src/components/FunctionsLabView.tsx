@@ -25,6 +25,8 @@ import { FUNCTIONS_CATALOG_A } from '../data/functionsCatalogA';
 import { FUNCTIONS_CATALOG_B } from '../data/functionsCatalogB';
 import { RichInlineText } from './RichInlineText';
 import { LiveMemoryRequestFlow } from './visuals/LiveMemoryRequestFlow';
+import { StepDagGraph } from './visuals/StepDagGraph';
+import { getFunctionLineDag } from '../data/stepDagSpecs';
 
 const ALL_FUNCTIONS = [...FUNCTIONS_CATALOG_A, ...FUNCTIONS_CATALOG_B];
 
@@ -364,10 +366,20 @@ export const FunctionsLabView: React.FC = () => {
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                Focus Memory Flow Animation
+                Focus DAG + Memory Animation
               </button>
             </div>
           </div>
+
+          {/* Live Spark Execution DAG Graph for This Exact Code Line */}
+          <StepDagGraph
+            spec={getFunctionLineDag(
+              activeFn.id,
+              currentLine.lineNumber,
+              currentLine.stageTag,
+              currentLine.code
+            )}
+          />
 
           {/* Live Animated Cluster Request & Memory Impact Flow */}
           <LiveMemoryRequestFlow

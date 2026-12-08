@@ -11,11 +11,14 @@ import {
   Code2,
   Cpu,
   PanelLeft,
+  GitBranch,
 } from 'lucide-react';
 import { RichInlineText } from '../RichInlineText';
 import { LiveMemoryRequestFlow } from './LiveMemoryRequestFlow';
+import { StepDagGraph } from './StepDagGraph';
 import { useSimulatorId } from '../../context/SimulatorTelemetryContext';
 import { SIMULATOR_STEP_SPECS } from '../../data/simulatorStepSpecs';
+import { getSimulatorStepDag } from '../../data/stepDagSpecs';
 
 export interface StoryStep {
   title: string;
@@ -57,6 +60,7 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
 }) => {
   const simulatorId = useSimulatorId();
   const [showDeepNote, setShowDeepNote] = useState(false);
+  const [showStepDag, setShowStepDag] = useState(true);
   const [showMemoryFlow, setShowMemoryFlow] = useState(true);
   const [showCodeSplit, setShowCodeSplit] = useState(true);
 
@@ -67,6 +71,7 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
   const telemetry =
     simBundle?.steps[Math.min(safeStepIdx, simBundle.steps.length - 1)] ||
     simBundle?.steps[0];
+  const stepDag = simulatorId ? getSimulatorStepDag(simulatorId, safeStepIdx) : undefined;
 
   // Jump to whichever step owns the clicked line
   const handleClickCodeLine = (lineIdx: number) => {
@@ -168,6 +173,21 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
             </button>
           )}
 
+          {stepDag && (
+            <button
+              type="button"
+              onClick={() => setShowStepDag((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[10.5px] font-semibold transition ${
+                showStepDag
+                  ? 'border-indigo-500/45 bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+              }`}
+            >
+              <GitBranch className="h-3 w-3" />
+              Step DAG
+            </button>
+          )}
+
           {telemetry && (
             <button
               type="button"
@@ -243,18 +263,21 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
         </div>
       </div>
 
-      {/* Live Per-Step Driver Request & Memory Impact Telemetry */}
-      {showMemoryFlow && telemetry && (
-        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 sm:p-4">
-          <LiveMemoryRequestFlow
-            stepLabel={`Step ${safeStepIdx + 1}/${steps.length}`}
-            stageTag={telemetry.stageTag}
-            requestSummary={telemetry.requestSummary}
-            memory={telemetry.memory}
-            compact
-          />
+      {/* Live Per-Step Spark Execution DAG + Driver Request & Memory Telemetry */}
+      {(showStepDag && stepDag) || (showMemoryFlow && telemetry) ? (
+        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 sm:p-4 space-y-3">
+          {showStepDag && stepDag && <StepDagGraph spec={stepDag} />}
+          {showMemoryFlow && telemetry && (
+            <LiveMemoryRequestFlow
+              stepLabel={`Step ${safeStepIdx + 1}/${steps.length}`}
+              stageTag={telemetry.stageTag}
+              requestSummary={telemetry.requestSummary}
+              memory={telemetry.memory}
+              compact
+            />
+          )}
         </div>
-      )}
+      ) : null}
 
       {/* Teaching Caption Bar */}
       <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3.5">
