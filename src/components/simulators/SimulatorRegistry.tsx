@@ -1,5 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { SimulatorId } from '../../types/curriculum';
+import { SimulatorTelemetryProvider } from '../../context/SimulatorTelemetryContext';
 
 const SingleVsDistributedSim = lazy(() =>
   import('./SingleVsDistributedSim').then((m) => ({ default: m.SingleVsDistributedSim }))
@@ -126,5 +127,9 @@ export const SimulatorRegistry: React.FC<{ simulatorId: SimulatorId }> = ({
     }
   };
 
-  return <Suspense fallback={<SimulatorFallback />}>{renderSim()}</Suspense>;
+  return (
+    <SimulatorTelemetryProvider simulatorId={simulatorId}>
+      <Suspense fallback={<SimulatorFallback />}>{renderSim()}</Suspense>
+    </SimulatorTelemetryProvider>
+  );
 };

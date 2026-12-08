@@ -9,8 +9,13 @@ import {
   ChevronDown,
   ChevronUp,
   Code2,
+  Cpu,
+  PanelLeft,
 } from 'lucide-react';
 import { RichInlineText } from '../RichInlineText';
+import { LiveMemoryRequestFlow } from './LiveMemoryRequestFlow';
+import { useSimulatorId } from '../../context/SimulatorTelemetryContext';
+import { SIMULATOR_STEP_SPECS } from '../../data/simulatorStepSpecs';
 
 export interface StoryStep {
   title: string;
@@ -50,21 +55,41 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
   controls,
   children,
 }) => {
+  const simulatorId = useSimulatorId();
   const [showDeepNote, setShowDeepNote] = useState(false);
-  const current = steps[Math.min(step, steps.length - 1)];
+  const [showMemoryFlow, setShowMemoryFlow] = useState(true);
+  const [showCodeSplit, setShowCodeSplit] = useState(true);
+
+  const safeStepIdx = Math.min(step, steps.length - 1);
+  const current = steps[safeStepIdx];
+
+  const simBundle = simulatorId ? SIMULATOR_STEP_SPECS[simulatorId] : undefined;
+  const telemetry =
+    simBundle?.steps[Math.min(safeStepIdx, simBundle.steps.length - 1)] ||
+    simBundle?.steps[0];
+
+  // Jump to whichever step owns the clicked line
+  const handleClickCodeLine = (lineIdx: number) => {
+    const matchIdx = steps.findIndex((s) => s.activeLines?.includes(lineIdx));
+    if (matchIdx >= 0) {
+      onSelectStep(matchIdx);
+    }
+  };
+
+  const hasCode = Boolean(codeLines && codeLines.length > 0);
 
   return (
     <div className="elevated-card overflow-hidden rounded-2xl border border-[var(--border-subtle)]">
       {/* Top Transport + Interactive Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/55 px-4 py-3">
-        <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/55 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={onTogglePlay}
             className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-500 active:scale-[0.98]"
           >
             {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-            {isPlaying ? 'Pause' : 'Play Lesson'}
+            {isPlaying ? 'Pause' : 'Play'}
           </button>
 
           <button
@@ -99,32 +124,64 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
           <button
             type="button"
             onClick={onCycleSpeed}
-            className="ml-1 inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 font-mono text-[11px] text-[var(--text-secondary)] transition hover:border-indigo-500/40"
+            className="ml-0.5 inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 font-mono text-[11px] text-[var(--text-secondary)] transition hover:border-indigo-500/40"
           >
             <Gauge className="h-3 w-3 text-indigo-500" />
             {speed}x
           </button>
         </div>
 
-        {/* Step Pills */}
-        <div className="flex flex-wrap items-center gap-1">
-          {steps.map((s, idx) => (
+        {/* Clickable Step Pills + Code/Memory Toggles */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1">
+            {steps.map((s, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => onSelectStep(idx)}
+                title={s.title}
+                className={`h-6 min-w-6 rounded-md px-2 font-mono text-[11px] font-semibold transition ${
+                  idx === step
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : idx < step
+                      ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                      : 'bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {idx + 1}
+              </button>
+            ))}
+          </div>
+
+          {hasCode && (
             <button
-              key={idx}
               type="button"
-              onClick={() => onSelectStep(idx)}
-              title={s.title}
-              className={`h-6 min-w-6 rounded-md px-2 font-mono text-[11px] font-semibold transition ${
-                idx === step
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : idx < step
-                    ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
-                    : 'bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              onClick={() => setShowCodeSplit((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[10.5px] font-semibold transition ${
+                showCodeSplit
+                  ? 'border-indigo-500/45 bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
               }`}
             >
-              {idx + 1}
+              <PanelLeft className="h-3 w-3" />
+              Code Split
             </button>
-          ))}
+          )}
+
+          {telemetry && (
+            <button
+              type="button"
+              onClick={() => setShowMemoryFlow((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[10.5px] font-semibold transition ${
+                showMemoryFlow
+                  ? 'border-cyan-500/45 bg-cyan-500/12 text-cyan-700 dark:text-cyan-300'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+              }`}
+            >
+              <Cpu className="h-3 w-3" />
+              Memory Flow
+            </button>
+          )}
         </div>
 
         {controls && (
@@ -134,31 +191,42 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
         )}
       </div>
 
-      {/* Main Split Theater */}
-      <div className={`grid ${codeLines && codeLines.length > 0 ? 'lg:grid-cols-12' : ''}`}>
-        {codeLines && codeLines.length > 0 && (
+      {/* Main Split Theater: Clickable Code Side + Animated Visual Side */}
+      <div className={`grid ${hasCode && showCodeSplit ? 'lg:grid-cols-12' : ''}`}>
+        {hasCode && showCodeSplit && codeLines && (
           <div className="border-b border-slate-800/60 bg-[var(--bg-code)] p-4 lg:col-span-4 lg:border-r lg:border-b-0">
-            <div className="mb-2.5 flex items-center gap-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
-              <Code2 className="h-3.5 w-3.5 text-indigo-400" />
-              Synced PySpark Execution
+            <div className="mb-2.5 flex items-center justify-between font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <span className="inline-flex items-center gap-1.5">
+                <Code2 className="h-3.5 w-3.5 text-indigo-400" />
+                Click Any Code Line
+              </span>
+              <span className="text-[9.5px] text-indigo-300">Traces Right Side →</span>
             </div>
             <div className="space-y-1 font-mono text-[11.5px] leading-relaxed">
               {codeLines.map((line, i) => {
                 const isActive = current.activeLines?.includes(i);
+                const mappedStep = steps.findIndex((s) => s.activeLines?.includes(i));
+                const clickable = mappedStep >= 0;
                 return (
-                  <div
+                  <button
                     key={i}
-                    className={`rounded-md px-2.5 py-1 transition-all duration-300 ${
+                    type="button"
+                    disabled={!clickable}
+                    onClick={() => handleClickCodeLine(i)}
+                    title={clickable ? `Jump to Step ${mappedStep + 1}` : undefined}
+                    className={`flex w-full items-start rounded-md px-2.5 py-1.5 text-left transition-all duration-200 ${
                       isActive
-                        ? 'bg-indigo-500/25 text-indigo-100 ring-1 ring-indigo-400/60 font-semibold translate-x-1'
-                        : 'text-slate-400/85'
+                        ? 'bg-indigo-500/25 text-indigo-100 ring-1 ring-indigo-400/60 font-semibold translate-x-0.5'
+                        : clickable
+                          ? 'text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer'
+                          : 'text-slate-500 cursor-default'
                     }`}
                   >
-                    <span className="mr-2.5 inline-block w-3 select-none text-[10px] opacity-45">
+                    <span className="mr-2.5 inline-block w-3 shrink-0 select-none text-[10px] opacity-45">
                       {i + 1}
                     </span>
-                    <span className="break-all">{line}</span>
-                  </div>
+                    <span className="break-all flex-1">{line}</span>
+                  </button>
                 );
               })}
             </div>
@@ -168,12 +236,25 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
         {/* Theme-Adaptive Visual Stage */}
         <div
           className={`stage-dots bg-[var(--bg-stage)] p-4 sm:p-6 text-[var(--text-primary)] ${
-            codeLines && codeLines.length > 0 ? 'lg:col-span-8' : ''
+            hasCode && showCodeSplit ? 'lg:col-span-8' : ''
           }`}
         >
           {children}
         </div>
       </div>
+
+      {/* Live Per-Step Driver Request & Memory Impact Telemetry */}
+      {showMemoryFlow && telemetry && (
+        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 sm:p-4">
+          <LiveMemoryRequestFlow
+            stepLabel={`Step ${safeStepIdx + 1}/${steps.length}`}
+            stageTag={telemetry.stageTag}
+            requestSummary={telemetry.requestSummary}
+            memory={telemetry.memory}
+            compact
+          />
+        </div>
+      )}
 
       {/* Teaching Caption Bar */}
       <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3.5">

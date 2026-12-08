@@ -24,6 +24,7 @@ import {
 import { FUNCTIONS_CATALOG_A } from '../data/functionsCatalogA';
 import { FUNCTIONS_CATALOG_B } from '../data/functionsCatalogB';
 import { RichInlineText } from './RichInlineText';
+import { LiveMemoryRequestFlow } from './visuals/LiveMemoryRequestFlow';
 
 const ALL_FUNCTIONS = [...FUNCTIONS_CATALOG_A, ...FUNCTIONS_CATALOG_B];
 
@@ -52,6 +53,7 @@ export const FunctionsLabView: React.FC = () => {
   const [activeLineIdx, setActiveLineIdx] = useState<number>(0);
   const [playing, setPlaying] = useState<boolean>(false);
   const [copiedSig, setCopiedSig] = useState<boolean>(false);
+  const [rightFocus, setRightFocus] = useState<'both' | 'flow'>('both');
 
   const filteredFunctions = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -336,44 +338,58 @@ export const FunctionsLabView: React.FC = () => {
 
         {/* RIGHT COLUMN (7/12): Live Memory, Heap, Off-Heap & Backend Execution X-Ray */}
         <div className="xl:col-span-7 space-y-4 xl:sticky xl:top-16">
-          {/* Live Cluster Memory Footprint Snapshot for Selected Code Line */}
-          <div className="elevated-card rounded-2xl border border-[var(--border-strong)] p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
+          {/* View Option Pill Bar inside Right Panel */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-3.5 py-2 font-mono text-[10.5px]">
+            <span className="font-bold text-indigo-600 dark:text-indigo-300">
+              Line {String(currentLine.lineNumber).padStart(2, '0')} Animated Flow &amp; Internals
+            </span>
+            <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
+              <button
+                type="button"
+                onClick={() => setRightFocus('both')}
+                className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                  rightFocus === 'both'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                Animation + Deep Internals
+              </button>
+              <button
+                type="button"
+                onClick={() => setRightFocus('flow')}
+                className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                  rightFocus === 'flow'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                Focus Memory Flow Animation
+              </button>
+            </div>
+          </div>
+
+          {/* Live Animated Cluster Request & Memory Impact Flow */}
+          <LiveMemoryRequestFlow
+            stepLabel={`LINE ${String(currentLine.lineNumber).padStart(2, '0')} OF ${activeFn.lines.length}`}
+            stageTag={currentLine.stageTag}
+            requestSummary={currentLine.driverAndCatalyst}
+            memory={mem}
+          />
+
+          {/* 4 Live Animated Memory Plane Bars */}
+          <div className="elevated-card rounded-2xl border border-[var(--border-strong)] p-4 sm:p-5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
               <div className="flex items-center gap-2">
-                <span className="rounded-lg bg-indigo-600 px-2.5 py-1 font-mono text-xs font-bold text-white">
-                  LINE {String(currentLine.lineNumber).padStart(2, '0')} X-RAY
+                <span className="rounded-lg bg-indigo-600 px-2 py-0.5 font-mono text-[11px] font-bold text-white">
+                  LINE {String(currentLine.lineNumber).padStart(2, '0')}
                 </span>
                 <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
-                  Live Memory &amp; Backend State
-                </span>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
-                <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-2 py-0.5">
-                  Network Shuffle: <strong>{mem.networkShufflePct}%</strong>
-                </span>
-                <span
-                  className={`rounded-md border px-2 py-0.5 font-bold ${
-                    mem.diskSpillRisk === 'HIGH / SPILL'
-                      ? 'border-rose-500/45 bg-rose-500/12 text-rose-600 dark:text-rose-300'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-secondary)]'
-                  }`}
-                >
-                  Spill Risk: {mem.diskSpillRisk}
-                </span>
-                <span
-                  className={`rounded-md border px-2 py-0.5 font-bold ${
-                    mem.gcPressure === 'Red G1GC Risk'
-                      ? 'border-rose-500/45 bg-rose-500/12 text-rose-600 dark:text-rose-300'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-secondary)]'
-                  }`}
-                >
-                  GC: {mem.gcPressure}
+                  Memory Pool Impact Breakdown
                 </span>
               </div>
             </div>
 
-            {/* 4 Live Animated Memory Plane Bars */}
             <div className="grid gap-3.5 sm:grid-cols-2 font-mono text-xs">
               {[
                 {
@@ -422,6 +438,7 @@ export const FunctionsLabView: React.FC = () => {
           </div>
 
           {/* 4 Surgical Line-Level Internals Deep Dives */}
+          {rightFocus === 'both' && (
           <div className="grid gap-3.5">
             <div className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-4">
               <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
@@ -463,6 +480,7 @@ export const FunctionsLabView: React.FC = () => {
               </p>
             </div>
           </div>
+          )}
         </div>
       </section>
     </div>
