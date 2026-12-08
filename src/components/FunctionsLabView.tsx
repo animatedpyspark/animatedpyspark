@@ -28,6 +28,7 @@ import {
 import { FUNCTIONS_CATALOG_A } from '../data/functionsCatalogA';
 import { FUNCTIONS_CATALOG_B } from '../data/functionsCatalogB';
 import { FUNCTIONS_INTERNALS_META } from '../data/functionsInternalsMeta';
+import { FUNCTIONS_CORNER_CASES } from '../data/functionsCornerCases';
 import { RichInlineText } from './RichInlineText';
 import { LiveMemoryRequestFlow } from './visuals/LiveMemoryRequestFlow';
 import { StepDagGraph } from './visuals/StepDagGraph';
@@ -117,6 +118,7 @@ export const FunctionsLabView: React.FC<{ initialFunctionId?: string | null }> =
   const currentLine = activeFn.lines[safeLineIdx] || activeFn.lines[0];
   const mem = currentLine.memorySnapshot;
   const fnMeta = FUNCTIONS_INTERNALS_META[activeFn.id];
+  const cornerData = FUNCTIONS_CORNER_CASES[activeFn.id];
   const dagKind = resolveDagKind(activeFn.id, currentLine.stageTag);
 
   useEffect(() => {
@@ -279,10 +281,22 @@ export const FunctionsLabView: React.FC<{ initialFunctionId?: string | null }> =
 
             {fnMeta && (
               <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-3">
+                {cornerData && (
+                  <div className="rounded-xl border border-rose-500/25 bg-rose-500/[0.04] p-3 space-y-1">
+                    <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      Problem Statement (What Breaks Without This)
+                    </div>
+                    <p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
+                      <RichInlineText text={cornerData.problemStatement} />
+                    </p>
+                  </div>
+                )}
+
                 <div className="rounded-xl border border-indigo-500/25 bg-[var(--bg-stage)] p-3 space-y-1">
                   <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
                     <Compass className="h-3.5 w-3.5" />
-                    1. Where to Use &amp; Why (Use Case)
+                    Why &amp; Where to Use (Use Case)
                   </div>
                   <p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
                     <RichInlineText text={fnMeta.useCaseWhereAndWhy} />
@@ -292,7 +306,7 @@ export const FunctionsLabView: React.FC<{ initialFunctionId?: string | null }> =
                 <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.04] p-3 space-y-1">
                   <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                     <Zap className="h-3.5 w-3.5" />
-                    2. Impact &amp; Execution Effect
+                    Impact &amp; Execution Effect
                   </div>
                   <p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
                     <RichInlineText text={fnMeta.productionImpact} />
@@ -403,6 +417,35 @@ export const FunctionsLabView: React.FC<{ initialFunctionId?: string | null }> =
               </p>
             </div>
           </div>
+
+          {/* All Corner Cases Matrix for Active Function */}
+          {cornerData && cornerData.cornerCases.length > 0 && (
+            <div className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-4 space-y-2.5">
+              <div className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-300">
+                All Corner Cases &amp; Gotchas ({cornerData.cornerCases.length})
+              </div>
+              <div className="space-y-2">
+                {cornerData.cornerCases.map((cc, idx) => (
+                  <div
+                    key={cc.caseName}
+                    className="flex items-start gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-3 py-2.5"
+                  >
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-amber-500/15 font-mono text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="text-xs font-bold text-[var(--text-primary)] leading-snug">
+                        <RichInlineText text={cc.caseName} />
+                      </div>
+                      <div className="text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                        <RichInlineText text={cc.behavior} />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* RIGHT COLUMN (7/12): Code Opposite Real Spark UI Emulator, DAG, Call Scope & Memory Depth */}

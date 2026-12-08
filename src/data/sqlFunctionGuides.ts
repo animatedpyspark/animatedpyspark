@@ -1,7 +1,13 @@
+import { SQL_GUIDES_EXTRA_1, SqlCornerCase } from './sqlGuidesExtra1';
+import { SQL_GUIDES_EXTRA_2 } from './sqlGuidesExtra2';
+
 export interface SqlFunctionGuide {
   plainEnglish: string;
   howItTransforms: string;
   nullAndEdgeRule: string;
+  problemStatement?: string;
+  whyUseIt?: string;
+  cornerCases?: SqlCornerCase[];
   sampleTrace: {
     input: string;
     operation: string;
@@ -9,7 +15,7 @@ export interface SqlFunctionGuide {
   };
 }
 
-export const SQL_FUNCTION_GUIDES: Record<string, SqlFunctionGuide> = {
+const BASE_SQL_FUNCTION_GUIDES: Record<string, SqlFunctionGuide> = {
   'fn-col': {
     plainEnglish:
       'Creates a Column expression pointing to a named column in your DataFrame so you can select, filter, sort, or compute math on it cleanly.',
@@ -479,3 +485,15 @@ export const SQL_FUNCTION_GUIDES: Record<string, SqlFunctionGuide> = {
     },
   },
 };
+
+const ALL_SUPPLEMENTS = {
+  ...SQL_GUIDES_EXTRA_1,
+  ...SQL_GUIDES_EXTRA_2,
+};
+
+export const SQL_FUNCTION_GUIDES: Record<string, SqlFunctionGuide> = Object.fromEntries(
+  Object.entries(BASE_SQL_FUNCTION_GUIDES).map(([id, base]) => {
+    const extra = ALL_SUPPLEMENTS[id];
+    return [id, extra ? { ...base, ...extra } : base];
+  })
+);

@@ -842,14 +842,43 @@ export function SqlFunctionsPracticeView({
           )}
         </div>
 
-        {/* Dedicated Concept Blueprint Guide for Active Function */}
+        {/* Dedicated Concept Blueprint + Problem Statement + Why + ALL Corner Cases Encyclopedia */}
         {fnGuide && showConceptGuide && (
-          <div className="space-y-3 rounded-xl border border-indigo-500/25 bg-[var(--bg-stage)] p-4 sm:p-5">
+          <div className="space-y-4 rounded-xl border border-indigo-500/25 bg-[var(--bg-stage)] p-4 sm:p-5">
+            {/* Problem Statement & Why Should We Use This */}
+            {(fnGuide.problemStatement || fnGuide.whyUseIt) && (
+              <div className="grid gap-3.5 lg:grid-cols-2">
+                {fnGuide.problemStatement && (
+                  <div className="rounded-xl border border-rose-500/25 bg-rose-500/[0.04] p-3.5 space-y-1.5">
+                    <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      Problem Statement (Why This Exists)
+                    </div>
+                    <p className="text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
+                      <RichInlineText text={fnGuide.problemStatement} />
+                    </p>
+                  </div>
+                )}
+
+                {fnGuide.whyUseIt && (
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.05] p-3.5 space-y-1.5">
+                    <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Why Use {activeFn.name}() (vs Alternatives)
+                    </div>
+                    <p className="text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
+                      <RichInlineText text={fnGuide.whyUseIt} />
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="grid gap-3.5 lg:grid-cols-3">
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 space-y-1.5">
                 <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
                   <Lightbulb className="h-3.5 w-3.5" />
-                  1. What It Does
+                  1. Plain-English Definition
                 </div>
                 <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
                   <RichInlineText text={fnGuide.plainEnglish} />
@@ -869,7 +898,7 @@ export function SqlFunctionsPracticeView({
               <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-3.5 space-y-1.5">
                 <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
                   <AlertTriangle className="h-3.5 w-3.5" />
-                  3. NULL &amp; Interview Trap
+                  3. Key Null / Edge Warning
                 </div>
                 <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
                   <RichInlineText text={fnGuide.nullAndEdgeRule} />
@@ -894,6 +923,35 @@ export function SqlFunctionsPracticeView({
                 {fnGuide.sampleTrace.output}
               </span>
             </div>
+
+            {/* Exhaustive Corner Cases Matrix */}
+            {fnGuide.cornerCases && fnGuide.cornerCases.length > 0 && (
+              <div className="space-y-2.5 pt-1">
+                <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                  All Corner Cases &amp; Gotchas for {activeFn.name}() ({fnGuide.cornerCases.length})
+                </div>
+                <div className="grid gap-2.5 md:grid-cols-2">
+                  {fnGuide.cornerCases.map((cc, idx) => (
+                    <div
+                      key={cc.caseName}
+                      className="flex items-start gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-3"
+                    >
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-amber-500/15 font-mono text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="text-xs font-bold text-[var(--text-primary)] leading-snug">
+                          <RichInlineText text={cc.caseName} />
+                        </div>
+                        <div className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
+                          <RichInlineText text={cc.behavior} />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
