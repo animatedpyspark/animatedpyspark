@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { TRACKS, TOPICS, TOPIC_MAP } from './data/topics';
 import { TopBar } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
@@ -6,13 +6,20 @@ import { CurriculumAtlas } from './components/CurriculumAtlas';
 import { TopicView } from './components/TopicView';
 import { SearchModal } from './components/SearchModal';
 
-function parseTopicFromHash(): string | null {
+const FunctionsLabView = lazy(() =>
+  import('./components/FunctionsLabView').then((m) => ({ default: m.FunctionsLabView }))
+);
+
+function parseRouteFromHash(): { mode: 'home' | 'functions' | 'topic'; topicId: string | null } {
   const hash = window.location.hash;
+  if (hash === '#/functions') {
+    return { mode: 'functions', topicId: null };
+  }
   if (hash.startsWith('#/topic/')) {
     const id = hash.slice('#/topic/'.length);
-    if (TOPIC_MAP[id]) return id;
+    if (TOPIC_MAP[id]) return { mode: 'topic', topicId: id };
   }
-  return null;
+  return { mode: 'home', topicId: null };
 }
 
 export function App() {
@@ -21,9 +28,11 @@ export function App() {
     return saved === 'dark' ? 'dark' : 'light';
   });
 
-  const [activeTopicId, setActiveTopicId] = useState<string | null>(() =>
-    parseTopicFromHash()
+  const [route, setRoute] = useState<{ mode: 'home' | 'functions' | 'topic'; topicId: string | null }>(
+    () => parseRouteFromHash()
   );
+  const activeTopicId = route.mode === 'topic' ? route.topicId : null;
+  const isFunctionsLab = route.mode === 'functions';
 
   const [completedIds, setCompletedIds] = useState<Set<string>>(() => {
     try {
@@ -56,7 +65,7 @@ export function App() {
   // Listen to browser back/forward hash changes (ideal for github.io!)
   useEffect(() => {
     const onHashChange = () => {
-      setActiveTopicId(parseTopicFromHash());
+      setRoute(parseRouteFromHash());
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
     window.addEventListener('hashchange', onHashChange);
@@ -82,12 +91,12 @@ export function App() {
         if (e.key === ']' && idx < TOPICS.length - 1) {
           const next = idx === -1 ? TOPICS[0] : TOPICS[idx + 1];
           window.location.hash = `#/topic/${next.id}`;
-          setActiveTopicId(next.id);
+          setRoute({ mode: 'topic', topicId: next.id });
           window.scrollTo({ top: 0, behavior: 'smooth' });
         } else if (e.key === '[' && idx > 0) {
           const prev = TOPICS[idx - 1];
           window.location.hash = `#/topic/${prev.id}`;
-          setActiveTopicId(prev.id);
+          setRoute({ mode: 'topic', topicId: prev.id });
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
       }
@@ -98,13 +107,19 @@ export function App() {
 
   const selectTopic = useCallback((topicId: string) => {
     window.location.hash = `#/topic/${topicId}`;
-    setActiveTopicId(topicId);
+    setRoute({ mode: 'topic', topicId });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   const goHome = useCallback(() => {
     window.location.hash = '#/';
-    setActiveTopicId(null);
+    setRoute({ mode: 'home', topicId: null });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const openFunctionsLab = useCallback(() => {
+    window.location.hash = '#/functions';
+    setRoute({ mode: 'functions', topicId: null });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -141,7 +156,9 @@ export function App() {
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         onOpenSearch={() => setSearchOpen(true)}
         onGoHome={goHome}
-        isHome={activeTopic === null}
+        onOpenFunctionsLab={openFunctionsLab}
+        isHome={route.mode === 'home'}
+        isFunctionsLab={isFunctionsLab}
       />
 
       <div className="mx-auto flex max-w-[1600px]">
@@ -149,16 +166,28 @@ export function App() {
           tracks={TRACKS}
           topics={TOPICS}
           activeTopicId={activeTopic?.id ?? null}
+          isFunctionsLab={isFunctionsLab}
           completedIds={completedIds}
           onSelectTopic={selectTopic}
           onGoHome={goHome}
+          onOpenFunctionsLab={openFunctionsLab}
           isOpen={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
         />
 
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10">
           <div className="mx-auto max-w-6xl">
-            {activeTopic && activeTrack ? (
+            {isFunctionsLab ? (
+              <Suspense
+                fallback={
+                  <div className="flex h-64 items-center justify-center rounded-2xl border border-[var(--border-subtle)] font-mono text-xs text-indigo-500">
+                    Loading PySpark Functions Line-by-Line Internals Workbench...
+                  </div>
+                }
+              >
+                <FunctionsLabView />
+              </Suspense>
+            ) : activeTopic && activeTrack ? (
               <TopicView
                 key={activeTopic.id}
                 topic={activeTopic}
@@ -175,6 +204,7 @@ export function App() {
                 topics={TOPICS}
                 completedIds={completedIds}
                 onSelectTopic={selectTopic}
+                onOpenFunctionsLab={openFunctionsLab}
               />
             )}
           </div>

@@ -1,14 +1,16 @@
 import React from 'react';
-import { CheckCircle2, Compass } from 'lucide-react';
+import { CheckCircle2, Compass, Code2 } from 'lucide-react';
 import { Topic, Track } from '../types/curriculum';
 
 interface SidebarProps {
   tracks: Track[];
   topics: Topic[];
   activeTopicId: string | null;
+  isFunctionsLab: boolean;
   completedIds: Set<string>;
   onSelectTopic: (topicId: string) => void;
   onGoHome: () => void;
+  onOpenFunctionsLab: () => void;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -17,9 +19,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   tracks,
   topics,
   activeTopicId,
+  isFunctionsLab,
   completedIds,
   onSelectTopic,
   onGoHome,
+  onOpenFunctionsLab,
   isOpen,
   onClose,
 }) => {
@@ -37,21 +41,39 @@ export const Sidebar: React.FC<SidebarProps> = ({
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <button
-          type="button"
-          onClick={() => {
-            onGoHome();
-            onClose();
-          }}
-          className={`mb-5 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition ${
-            activeTopicId === null
-              ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
-              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          <Compass className="h-3.5 w-3.5" />
-          Course Overview
-        </button>
+        <div className="mb-5 space-y-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              onGoHome();
+              onClose();
+            }}
+            className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+              activeTopicId === null && !isFunctionsLab
+                ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Compass className="h-3.5 w-3.5" />
+            Course Overview
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onOpenFunctionsLab();
+              onClose();
+            }}
+            className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+              isFunctionsLab
+                ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs'
+                : 'border-indigo-500/25 bg-indigo-500/8 text-indigo-700 hover:bg-indigo-500/15 dark:text-indigo-300'
+            }`}
+          >
+            <Code2 className="h-3.5 w-3.5" />
+            Functions Internals Lab
+          </button>
+        </div>
 
         <nav className="space-y-6">
           {tracks.map((track) => {

@@ -7,6 +7,7 @@ import {
   Menu,
   X,
   CheckCircle2,
+  Code2,
 } from 'lucide-react';
 
 interface TopBarProps {
@@ -18,7 +19,9 @@ interface TopBarProps {
   onToggleSidebar: () => void;
   onOpenSearch: () => void;
   onGoHome: () => void;
+  onOpenFunctionsLab: () => void;
   isHome: boolean;
+  isFunctionsLab: boolean;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -30,7 +33,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleSidebar,
   onOpenSearch,
   onGoHome,
+  onOpenFunctionsLab,
   isHome,
+  isFunctionsLab,
 }) => {
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-lg">
@@ -60,15 +65,31 @@ export const TopBar: React.FC<TopBarProps> = ({
             </div>
           </button>
 
-          {!isHome && (
+          <nav className="hidden md:flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-0.5">
             <button
               type="button"
               onClick={onGoHome}
-              className="hidden sm:inline-block rounded-lg px-2.5 py-1 text-xs font-medium text-[var(--text-muted)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                !isFunctionsLab
+                  ? 'bg-[var(--bg-surface)] text-indigo-600 shadow-2xs dark:text-indigo-300'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
             >
-              ← Home Overview
+              {isHome ? 'Curriculum' : 'Lessons'}
             </button>
-          )}
+            <button
+              type="button"
+              onClick={onOpenFunctionsLab}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                isFunctionsLab
+                  ? 'bg-indigo-600 text-white shadow-2xs'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Code2 className="h-3.5 w-3.5" />
+              Functions X-Ray Lab
+            </button>
+          </nav>
         </div>
 
         <div className="flex items-center gap-2.5">

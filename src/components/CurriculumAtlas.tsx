@@ -19,6 +19,7 @@ interface CurriculumAtlasProps {
   topics: Topic[];
   completedIds: Set<string>;
   onSelectTopic: (topicId: string) => void;
+  onOpenFunctionsLab: () => void;
 }
 
 const HERO_STEPS = [
@@ -127,6 +128,7 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
   topics,
   completedIds,
   onSelectTopic,
+  onOpenFunctionsLab,
 }) => {
   const [heroStep, setHeroStep] = useState(0);
   const [activeArchId, setActiveArchId] = useState<string>('catalyst');
@@ -188,6 +190,15 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
                 ? `Resume #${String(nextTopic.number).padStart(2, '0')} ${nextTopic.shortTitle}`
                 : 'Start From Zero (Lesson 01)'}
               <ArrowRight className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenFunctionsLab}
+              className="inline-flex items-center gap-2 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-4 py-2.5 text-xs font-semibold text-indigo-700 shadow-xs transition hover:border-indigo-500/60 dark:text-indigo-300"
+            >
+              <Cpu className="h-3.5 w-3.5" />
+              Functions Line-by-Line X-Ray
             </button>
 
             <button

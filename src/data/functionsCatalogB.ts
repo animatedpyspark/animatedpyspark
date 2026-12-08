@@ -1,0 +1,723 @@
+import { PySparkFunctionSpec } from '../types/functionsLab';
+
+export const FUNCTIONS_CATALOG_B: PySparkFunctionSpec[] = [
+  // 8. Window Functions
+  {
+    id: 'fn-window-ranking-frames',
+    name: 'Window (row_number / rank / lag / rowsBetween)',
+    category: 'windows',
+    categoryLabel: 'Window Frames & Ranking',
+    signature: 'fn.over(Window.partitionBy(...).orderBy(...).rowsBetween(start, end))',
+    sparkVersion: 'Spark 1.4 – 4.0',
+    complexityBadge: 'Shuffle + Sort + WindowBuffer Array',
+    coveredApiList: ['row_number', 'rank', 'dense_rank', 'lag', 'lead', 'ntile', 'first', 'last', 'rowsBetween', 'rangeBetween'],
+    summary:
+      'Executes intra-partition window aggregations (`WindowExec`). Reveals why omitting `partitionBy()` funnels the ENTIRE dataset onto 1 machine (`Exchange SinglePartition`) and why `rangeBetween` keeps unbounded peer buffers in RAM/disk!',
+    sampleOutput: `+-------+----------+---+--+-------+
+|user_id|        dt|amt|rn|prev_dt|
++-------+----------+---+--+-------+
+|     u1|2026-01-01|100| 1|   NULL|
+|     u1|2026-01-02|250| 2| 100.0 |
++-------+----------+---+--+-------+`,
+    trapWarning:
+      'Calling `Window.orderBy("dt")` WITHOUT `partitionBy(...)` triggers `Exchange SinglePartition` — crushing 100% of a 10 TB table onto ONE Executor core until container crash!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: 'w = Window.partitionBy("user_id").orderBy(col("ts").desc()).rowsBetween(-2, 0)',
+        stageTag: 'DRIVER PLAN',
+        whatHappensSimple: 'Constructs WindowSpec partition key, descending sort key, and bounded 3-row sliding frame.',
+        driverAndCatalyst:
+          'Creates `WindowSpecDefinition`: hashes `user_id` across `shuffle.partitions`, schedules `SortExec(user_id ASC, ts DESC)` inside `WindowExec`, and tags `SpecifiedWindowFrame(RowFrame, -2, 0)`.',
+        executorBackend: 'No Executor tasks run yet — pure specification metadata inside Catalyst.',
+        memoryAndHeapDeepDive:
+          '`rowsBetween(-2, 0)` bounds Executor RAM strictly to `3 rows` per sliding step instead of buffering an entire user history!',
+        memorySnapshot: {
+          driverHeapPct: 4,
+          driverNote: '2 KB WindowSpec AST descriptor',
+          executorJvmHeapPct: 0,
+          jvmHeapNote: 'No runtime buffer yet',
+          tungstenOffHeapPct: 0,
+          tungstenNote: 'No UnsafeRows allocated',
+          pythonOverheadPct: 2,
+          pythonNote: 'Thin Py4J WindowSpec handle',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Zero',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'ranked = df.withColumn("rn", row_number().over(w)).filter("rn == 1")',
+        stageTag: 'SHUFFLE NET',
+        whatHappensSimple:
+          'Shuffles by `user_id`, sorts partition runs, AND triggers `WindowTopK` pushdown (`TakeOrderedAndProject`)!',
+        driverAndCatalyst:
+          'CRITICAL OPTIMIZATION: When filtering `rn == 1` directly after `row_number()`, Catalyst (`RankLimit` / Spark 3.5+ Top-K window pushdown) pre-filters per partition BEFORE Network Shuffle, cutting shuffle volume by 90%!',
+        executorBackend:
+          '`WindowExec` pulls sorted stream using `ExternalAppendOnlyUnsafeRowArray`; once a partition exceeds `windowExec.buffer.in.memory.threshold` (`4096` rows), it spills remaining frame rows to SSD!',
+        memoryAndHeapDeepDive:
+          '`Tungsten Sort + Window Buffer`: Bounded frame uses tiny circular queue; unbounded `UNBOUNDED FOLLOWING` or huge skewed user keys force `UnsafeExternalSorter` NVMe disk spill!',
+        memorySnapshot: {
+          driverHeapPct: 10,
+          driverNote: 'Plans Exchange + Sort + WindowExec',
+          executorJvmHeapPct: 14,
+          jvmHeapNote: 'Minimal JVM refs; row pointers off-heap',
+          tungstenOffHeapPct: 54,
+          tungstenNote: 'UnsafeExternalRowSorter + ExternalAppendOnlyUnsafeRowArray',
+          pythonOverheadPct: 0,
+          pythonNote: 'Zero Python worker serialization',
+          networkShufflePct: 65,
+          diskSpillRisk: 'Medium',
+          gcPressure: 'Minimal',
+        },
+      },
+    ],
+  },
+
+  // 9. Arrays & Higher-Order Functions vs explode
+  {
+    id: 'fn-arrays-higher-order',
+    name: 'transform() / filter() / explode() / explode_outer()',
+    category: 'arrays-json',
+    categoryLabel: 'Arrays, Structs, Maps & JSON',
+    signature: 'transform(arr, lambda x: ...)  |  filter(arr, lambda x: ...)  |  explode_outer(arr)',
+    sparkVersion: 'Spark 2.4 – 4.0',
+    complexityBadge: 'In-Place Array Byte Loop vs Row Fan-Out',
+    coveredApiList: ['explode', 'explode_outer', 'posexplode', 'transform', 'filter', 'aggregate', 'array_distinct', 'flatten'],
+    summary:
+      'Higher-order array lambdas execute inline inside ONE JVM Tungsten `MapObjects` loop — keeping zero row multiplication. Contrast with `explode()`, which multiplies rows `N` times AND drops NULLs!',
+    sampleOutput: `+---+----------+-------------+
+|id |scores    |scores_boost |
++---+----------+-------------+
+|  1|[10, 20]  |[15, 25]     |
+|  2|[]        |[]           |
++---+----------+-------------+`,
+    trapWarning:
+      'Avoid the old pattern `explode(arr) → groupBy(id).agg(collect_list())`! It triggers a massive Row Explosion + full Network Shuffle + JVM Heap `collect_list` OOM when `transform()` runs locally in milliseconds!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: 'df_fast = df.withColumn("scores_boost", transform(col("scores"), lambda x: x + 5))',
+        stageTag: 'NARROW CPU',
+        whatHappensSimple: 'Mutates array elements inside native JVM bytecode loop — ZERO row fan-out and ZERO Shuffle!',
+        driverAndCatalyst:
+          'Even though written using a Python `lambda x`, Catalyst traces the lambda symbolically ONCE (`LambdaVariable`) and compiles it to pure Java bytecode — Python is NEVER executed per row!',
+        executorBackend:
+          '`ArrayTransform` iterates `ArrayData.numElements()` inside contiguous byte memory writing output `UnsafeArrayData` in-place.',
+        memoryAndHeapDeepDive:
+          '`Off-Heap ArrayData`: Zero Python socket overhead, zero `Row` duplication, zero G1GC Old-Gen allocation!',
+        memorySnapshot: {
+          driverHeapPct: 5,
+          driverNote: 'Symbolic trace captures lambda expression tree',
+          executorJvmHeapPct: 4,
+          jvmHeapNote: 'Zero Python objects or Boxed integers',
+          tungstenOffHeapPct: 18,
+          tungstenNote: 'Contiguous UnsafeArrayData byte copy in Execution RAM',
+          pythonOverheadPct: 0,
+          pythonNote: 'Python lambda NOT called at runtime!',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Zero',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'df_flat = df.select("id", explode_outer("scores").alias("score"))',
+        stageTag: 'NARROW CPU',
+        whatHappensSimple: 'Flattens array into N separate rows (`GenerateExec`) while keeping empty/NULL parent rows.',
+        driverAndCatalyst:
+          'Compiles into `Generate Explode(scores), outer=true` — stays Narrow (no Shuffle!), UNLESS you follow with `.groupBy()`.',
+        executorBackend:
+          '`GenerateExec` yields multiple `UnsafeRow` pointers referencing the repeated `id` column + next `ArrayData` slot.',
+        memoryAndHeapDeepDive:
+          'Note RAM multiplication hazard: if parent row has a 10 KB string alongside a 1,000-element array, emitting 1,000 duplicated rows inflates memory 1,000x downstream (`Shuffles / Spill`)! Always drop wide unused columns BEFORE `explode()`!',
+        memorySnapshot: {
+          driverHeapPct: 5,
+          driverNote: 'GenerateExec AST node',
+          executorJvmHeapPct: 12,
+          jvmHeapNote: 'Duplicated parent reference fields during iteration',
+          tungstenOffHeapPct: 48,
+          tungstenNote: 'Row fan-out multiplies downstream Execution buffer size N times',
+          pythonOverheadPct: 0,
+          pythonNote: 'Native JVM GenerateExec',
+          networkShufflePct: 0,
+          diskSpillRisk: 'Low',
+          gcPressure: 'Minimal',
+        },
+      },
+    ],
+  },
+
+  // 10. JSON & Struct Parsing
+  {
+    id: 'fn-json-struct',
+    name: 'from_json() / to_json() / get_json_object() / struct()',
+    category: 'arrays-json',
+    categoryLabel: 'Arrays, Structs, Maps & JSON',
+    signature: 'from_json(col, schema)  |  get_json_object(col, "$.user.id")  |  struct(*cols)',
+    sparkVersion: 'Spark 2.1 – 4.0',
+    complexityBadge: 'Jackson JSON Parser + Struct UnsafeRow',
+    coveredApiList: ['from_json', 'to_json', 'get_json_object', 'json_tuple', 'struct', 'schema_of_json', 'map_from_arrays'],
+    summary:
+      'Parses messy raw JSON log strings into fast typed binary `StructType` columns using Jackson Streaming Parser. Parsing once with `from_json()` beats calling `get_json_object()` 10 times (`10x` re-parsing cost)!',
+    sampleOutput: `+------------------------+------+-----+
+|raw_json                |u_id  |total|
++------------------------+------+-----+
+|{"user":8,"amt":49.9}   |     8| 49.9|
++------------------------+------+-----+`,
+    trapWarning:
+      'Calling `get_json_object(col, ...)` on 15 different fields runs the Jackson JSON parser FIFTEEN separate times per row! Always call `from_json(col, schema)` ONCE into a `Struct`!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: '# Slow if repeated: a = get_json_object("j", "$.a"); b = get_json_object("j", "$.b")',
+        stageTag: 'HEAP DANGER',
+        whatHappensSimple: 'Re-parses the full JSON text string cleanly from byte 0 for EVERY separate `get_json_object()` call!',
+        driverAndCatalyst: 'Emits independent `GetJsonObject` expressions that cannot share a single Jackson parse pass.',
+        executorBackend: 'Instantiates Jackson `JsonParser` state machine multiple times per single input row.',
+        memoryAndHeapDeepDive:
+          '`Executor JVM Heap`: Creates temporary Jackson `TextBuffer` / char arrays N times per row, burning CPU + Eden GC.',
+        memorySnapshot: {
+          driverHeapPct: 5,
+          driverNote: 'Multiple GetJsonObject AST leaves',
+          executorJvmHeapPct: 52,
+          jvmHeapNote: 'Jackson repeated parser objects in Eden space',
+          tungstenOffHeapPct: 18,
+          tungstenNote: 'Multiple output UTF8String allocations',
+          pythonOverheadPct: 0,
+          pythonNote: 'None',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Moderate',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'parsed = df.withColumn("data", from_json("raw_json", schema)).select("data.user", "data.amt")',
+        stageTag: 'NARROW CPU',
+        whatHappensSimple: 'Parses entire JSON blob ONCE cleanly into native fixed-width Tungsten `UnsafeRow` struct slots!',
+        driverAndCatalyst:
+          '`JsonToStructs` binds Jackson streaming parser directly to `StructType`; Catalyst even supports JSON Schema Pruning (`spark.sql.optimizer.nestedSchemaPruning.enabled`)!',
+        executorBackend:
+          'Reads UTF-8 JSON bytes directly without building intermediate `HashMap` or `String` trees, emitting one compact binary struct.',
+        memoryAndHeapDeepDive:
+          'Saves 70%–85% RAM vs storing raw JSON text strings inside Parquet/Cache, enabling fast columnar analytics downstream.',
+        memorySnapshot: {
+          driverHeapPct: 5,
+          driverNote: 'JsonToStructs + Nested Schema pruning',
+          executorJvmHeapPct: 18,
+          jvmHeapNote: 'Single pooled Jackson parser instance per task thread',
+          tungstenOffHeapPct: 24,
+          tungstenNote: 'Binary UnsafeRow nested struct slots',
+          pythonOverheadPct: 0,
+          pythonNote: 'None',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Minimal',
+        },
+      },
+    ],
+  },
+
+  // 11. Joins, Broadcast & Set Ops
+  {
+    id: 'fn-joins-union',
+    name: 'join() / broadcast() / eqNullSafe() / unionByName()',
+    category: 'joins-sets',
+    categoryLabel: 'Joins, Broadcast & Set Ops',
+    signature: 'df1.join(broadcast(df2), on, how)  |  df1.unionByName(df2, allowMissingColumns=True)',
+    sparkVersion: 'Spark 1.3 – 4.0',
+    complexityBadge: 'Driver RAM Limit vs Hash Shuffle',
+    coveredApiList: ['join', 'broadcast', 'eqNullSafe', 'union', 'unionByName', 'intersect', 'exceptAll'],
+    summary:
+      'Joins or merges datasets across the cluster. Unveils the hidden Driver JVM trap inside `broadcast()` AND why `union()` breaks silently when columns are out of order vs `unionByName()`!',
+    sampleOutput: `+---+-----+----+
+|id |name |dept|
++---+-----+----+
+|  1|Alice| ENG|
+|  2|  Bob|NULL|
++---+-----+----+`,
+    trapWarning:
+      'Forcing `broadcast(big_table)` (e.g., 4 GB!) pulls ALL 4 GB over TCP straight into **Driver JVM Heap**, triggering instant `Driver OutOfMemoryError` or `Broadcast timeout (300s)`!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: 'res = orders.join(broadcast(dim_customers), orders["cid"].eqNullSafe(dim_customers["cid"]), "left")',
+        stageTag: 'DRIVER PLAN',
+        whatHappensSimple: 'Collects small `dim_customers` to Driver, builds Read-Only HashMap (`HashedRelation`), and ships via TorrentBroadcast.',
+        driverAndCatalyst:
+          'Spawns Job #0 on `dim_customers` (`BroadcastExchangeExec`), pulling bytes into Driver JVM to construct `LongHashedRelation` / `BytesToBytesMap`!',
+        executorBackend:
+          'Executors pull 4 MB P2P chunks via `TorrentBroadcast`, storing ONE shared HashMap per Executor JVM (`memoryStore`) accessed read-only by all 4 task threads concurrently!',
+        memoryAndHeapDeepDive:
+          '**Driver & Executor Heap Limit:** The broadcasted table MUST fit comfortably in Driver Memory (`spark.driver.memory`) AND leave room inside Executor Unified Storage (`1x` per Executor JVM, NOT per task core!).',
+        memorySnapshot: {
+          driverHeapPct: 42,
+          driverNote: 'Driver JVM holds materialized HashedRelation before broadcast!',
+          executorJvmHeapPct: 26,
+          jvmHeapNote: '1 shared HashedRelation instance cached per Executor node',
+          tungstenOffHeapPct: 22,
+          tungstenNote: 'UnsafeHashedRelation binary lookup array',
+          pythonOverheadPct: 0,
+          pythonNote: 'Zero Python execution',
+          networkShufflePct: 18,
+          diskSpillRisk: 'None',
+          gcPressure: 'Minimal',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'merged = df_jan.unionByName(df_feb, allowMissingColumns=True)',
+        stageTag: 'NARROW CPU',
+        whatHappensSimple: 'Zero-Shuffle concatenation aligning columns safely by NAME (inserts `NULL` literals for missing fields)!',
+        driverAndCatalyst:
+          'Classic `.union()` aligns strictly by column INDEX (causing silent data corruption if columns reorder!). `unionByName()` aligns Catalyst `AttributeReference` by column name cleanly.',
+        executorBackend:
+          '`UnionExec` simply concatenates task split lists (`partition_0..N` + `partition_N+1..M`) with zero data movement across nodes!',
+        memoryAndHeapDeepDive:
+          'Costs `0 bytes` network traffic & `0` extra heap (`except` when calling `.distinct()` afterward via `union()` — SQL `UNION` deduplicates, DataFrame `.union()` = SQL `UNION ALL`!).',
+        memorySnapshot: {
+          driverHeapPct: 6,
+          driverNote: 'Aligns schemas + fills Literal(NULL) missing projections',
+          executorJvmHeapPct: 4,
+          jvmHeapNote: 'No extra runtime objects',
+          tungstenOffHeapPct: 12,
+          tungstenNote: 'Direct partition concatenation',
+          pythonOverheadPct: 0,
+          pythonNote: 'None',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Zero',
+        },
+      },
+    ],
+  },
+
+  // 12. UDFs vs Arrow
+  {
+    id: 'fn-udf-arrow-ipc',
+    name: '@udf vs @pandas_udf vs mapInPandas()',
+    category: 'udf-arrow',
+    categoryLabel: 'Python UDFs & Arrow Vectorization',
+    signature: '@udf("double")  |  @pandas_udf("double")  |  df.mapInPandas(fn, schema)',
+    sparkVersion: 'Spark 1.3 – 4.0',
+    complexityBadge: 'Pickle OOM vs Zero-Copy Arrow IPC',
+    coveredApiList: ['@udf', '@pandas_udf', 'mapInPandas', 'mapInArrow', 'applyInPandas'],
+    summary:
+      'Shows why naive Python `@udf` starves JVM CPU while inflating Python worker OS RAM (`memoryOverhead` `Exit 137`), whereas `@pandas_udf` / `mapInPandas` streams columnar C Arrow buffers across shared pipes.',
+    sampleOutput: `+------+----------+
+|val   |scored    |
++------+----------+
+| 100.0|  1.414213|
++------+----------+`,
+    trapWarning:
+      'Every Spark core (`--executor-cores 4`) launches its OWN independent OS `python3` daemon (`4` processes/container)! Loading a 3 GB ML model inside Python UDF × 4 cores = **12 GB off-JVM OS RAM** → instant Linux `OOMKill 137`!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: '@udf("double")\ndef row_udf(x): return math.sqrt(x)  # Row-by-Row Pickle!',
+        stageTag: 'PYTHON WORKER',
+        whatHappensSimple: 'Serializes EVERY SINGLE ROW out of Tungsten JVM memory over local loopback socket into Python!',
+        driverAndCatalyst: 'Completely opaque black box (`BatchEvalPythonExec`) — disables `WholeStageCodegen` & filter pushdown around output!',
+        executorBackend:
+          'Spawns separate `python3` worker OS process per CPU slot; JVM unpacks `UnsafeRow` → Pickle → TCP socket → Python executes 1 row → Pickle back!',
+        memoryAndHeapDeepDive:
+          '**Dual Memory Spike:** Consumes BOTH Executor JVM Heap (serialization staging) AND Linux `Container memoryOverhead` (`python3` OS RSS)!',
+        memorySnapshot: {
+          driverHeapPct: 10,
+          driverNote: 'Pickles closed Python function into every Task closure',
+          executorJvmHeapPct: 35,
+          jvmHeapNote: 'Serialization staging buffers in JVM',
+          tungstenOffHeapPct: 10,
+          tungstenNote: 'Forced out of Tungsten binary format',
+          pythonOverheadPct: 82,
+          pythonNote: '4x separate python3 OS worker processes risk Exit 137!',
+          networkShufflePct: 15,
+          diskSpillRisk: 'None',
+          gcPressure: 'Moderate',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'df.mapInPandas(batch_infer, schema=out_schema)  # Stateful Model Init Once/Partition!',
+        stageTag: 'NARROW CPU',
+        whatHappensSimple: 'Initializes heavy ML objects ONCE per partition iterator, streaming zero-copy C Arrow batches!',
+        driverAndCatalyst:
+          '`MapInPandasExec` (`ArrowEvalPythonExec` for `@pandas_udf`) slices data via `spark.sql.execution.arrow.maxRecordsPerBatch` (`10,000`).',
+        executorBackend:
+          'JVM converts off-heap Tungsten directly into columnar **Apache Arrow** memory arrays; Pandas operates cleanly in SIMD C / NumPy arrays!',
+        memoryAndHeapDeepDive:
+          'Still runs inside Python OS `memoryOverhead` (size `spark.executor.memoryOverhead` generously!), while cutting per-row serialization overhead by **95%**!',
+        memorySnapshot: {
+          driverHeapPct: 8,
+          driverNote: 'Lightweight Arrow schema negotiation',
+          executorJvmHeapPct: 10,
+          jvmHeapNote: 'Minimal JVM object copies',
+          tungstenOffHeapPct: 26,
+          tungstenNote: 'Off-heap Tungsten → Arrow IPC direct copy',
+          pythonOverheadPct: 48,
+          pythonNote: 'Vectorized Arrow DataFrames bounded cleanly by maxRecordsPerBatch',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Zero',
+        },
+      },
+    ],
+  },
+
+  // 13. Streaming & ACID Lakehouse
+  {
+    id: 'fn-streaming-watermark-merge',
+    name: 'withWatermark() + window() + MERGE INTO (RocksDB State)',
+    category: 'streaming-acid',
+    categoryLabel: 'Streaming & Delta Lake ACID',
+    signature: 'stream.withWatermark(col, delay).groupBy(window(col, dur)).count()  |  MERGE INTO ...',
+    sparkVersion: 'Spark 2.2 – 4.0',
+    complexityBadge: 'RocksDB Off-Heap SSTables + S3 WAL Log',
+    coveredApiList: ['readStream', 'writeStream', 'withWatermark', 'window', 'trigger', 'MERGE INTO', 'VACUUM', 'OPTIMIZE'],
+    summary:
+      'Coordinates real-time sliding state across crashes (`checkpointLocation`). Exposes why default HDFS-backed StateStore blows up JVM Old-Gen Heap vs RocksDB off-heap SSTables!',
+    sampleOutput: `Batch #42 Progress:
+inputRowsPerSec: 45,000 | processRowsPerSec: 62,140
+RocksDB State Rows: 4,210,000 (Watermark 10:02:00Z evicted expired)`,
+    trapWarning:
+      'Default `HDFSBackedStateStoreProvider` stores ALL live stateful streaming hash maps inside **Executor JVM Heap**! Millions of keys freeze cluster with 90% Red GC pauses — ALWAYS switch to `RocksDBStateStoreProvider`!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: 'agg = stream.withWatermark("event_time", "10 minutes").groupBy(window("event_time", "5 minutes")).count()',
+        stageTag: 'SHUFFLE NET',
+        whatHappensSimple: 'Tracks per-event timestamp watermarks cleanly to bound and delete expired window buckets.',
+        driverAndCatalyst:
+          'Inserts `EventTimeWatermarkExec` + stateful `StateStoreSaveExec`; Driver propagates `globalWatermark` (`max(batch) - 10m`) across micro-batch commits.',
+        executorBackend:
+          'Default `HDFSBackedStateStore` stores every key-value in JVM Heap `ConcurrentHashMap`; setting `RocksDBStateStoreProvider` offloads state into C++ native **RocksDB** off-heap + NVMe SSTables!',
+        memoryAndHeapDeepDive:
+          '**JVM vs C++ Off-Heap:** RocksDB keeps JVM Heap flat near `< 5% GC`, shifting lookup cache cleanly into OS `memoryOverhead` C++ memory (`writeChangelog` checkpoints incrementally to S3)!',
+        memorySnapshot: {
+          driverHeapPct: 12,
+          driverNote: 'Tracks OffsetSeqLog + CommitLog JSONs in S3 checkpoint',
+          executorJvmHeapPct: 12,
+          jvmHeapNote: 'Flat & safe when RocksDB provider enabled (90% GC if HDFS provider!)',
+          tungstenOffHeapPct: 24,
+          tungstenNote: 'UnsafeRow window aggregates encoded cleanly',
+          pythonOverheadPct: 45,
+          pythonNote: 'Native C++ RocksDB off-heap block cache + SSTables in memoryOverhead',
+          networkShufflePct: 52,
+          diskSpillRisk: 'Low',
+          gcPressure: 'Minimal',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'agg.writeStream.foreachBatch(upsert_delta_merge).option("checkpointLocation", "s3a://chk/clicks").start()',
+        stageTag: 'ACTION DISK',
+        whatHappensSimple: 'Executes atomic Delta `MERGE INTO` per micro-batch committed cleanly against durable checkpoint offsets.',
+        driverAndCatalyst:
+          'Locks batch epoch ID (`batch_id`) inside S3 WAL before running `DeltaMergeCommand` optimistic concurrency protocol.',
+        executorBackend:
+          '`foreachBatch` writes new Parquet parts + `_delta_log/0000x.json`, guaranteeing idempotent recovery if a node restarts mid-batch.',
+        memoryAndHeapDeepDive:
+          'If restarting from an existing checkpoint, NEVER change `spark.sql.shuffle.partitions` (StateStore directories `0..N-1` are tightly bound to original partition count!).',
+        memorySnapshot: {
+          driverHeapPct: 16,
+          driverNote: 'Atomic WAL + Delta Log JSON MVCC transaction commit',
+          executorJvmHeapPct: 18,
+          jvmHeapNote: 'Standard batch execution inside foreachBatch epoch',
+          tungstenOffHeapPct: 38,
+          tungstenNote: 'Join hash + Parquet encoder buffers',
+          pythonOverheadPct: 25,
+          pythonNote: 'Incremental RocksDB changelog upload',
+          networkShufflePct: 40,
+          diskSpillRisk: 'Low',
+          gcPressure: 'Minimal',
+        },
+      },
+    ],
+  },
+
+  // 14. filter / where + Predicate Pushdown
+  {
+    id: 'fn-filter-pushdown',
+    name: 'filter() / where() & PushDownPredicate Internals',
+    category: 'columns-logic',
+    categoryLabel: 'Columns, Nulls & Conditions',
+    signature: 'df.filter(condition)  |  df.where("dt >= \'2026-01-01\' AND amt > 0")',
+    sparkVersion: 'Spark 1.3 – 4.0',
+    complexityBadge: 'Partition Pruning + Parquet Min/Max Skip',
+    coveredApiList: ['filter', 'where', 'PushedFilters', 'PartitionFilters', 'UnwrapCast'],
+    summary:
+      'Drops non-matching rows at 3 physical boundaries simultaneously: Folder Partition Pruning, Parquet Footer RowGroup Skipping, and CPU Branchless SIMD Masks (`VectorizedColumnar`)!',
+    sampleOutput: `PartitionFilters: [(dt = 2026-12-01)]
+PushedFilters: [IsNotNull(amt), GreaterThan(amt,100.0)]
+Files Skipped: 4,188 / 4,500 (93%)`,
+    trapWarning:
+      'Wrapping partition column `dt` inside ANY Python/SQL function (`year(dt) == 2026`, `cast(dt as string)`) prevents folder pushdown cleanly unless Spark rewrites simple expressions — causing full 100 TB S3 scans!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: 'bad = df.filter(year(col("dt")) == 2026)  # Forces Full Table Scan!',
+        stageTag: 'CATALYST RULE',
+        whatHappensSimple: 'Function wrapping partition key hides raw folder values from `PruneFileSourcePartitions`.',
+        driverAndCatalyst:
+          'Analyzer checks `PartitionFilters`; because expression checks `year(dt#1)`, Driver cannot eliminate ANY `dt=2025-*` folder statically and lists EVERY object in cloud storage!',
+        executorBackend: 'All tasks launch opening 100% of historical Parquet files across the cluster just to extract dates and discard 90% of rows after deserialization.',
+        memoryAndHeapDeepDive:
+          '`Driver + Executor I/O Waste`: Inflates Driver `InMemoryFileIndex` listing cache AND burns S3 bandwidth decoding discarded compressed column chunks!',
+        memorySnapshot: {
+          driverHeapPct: 45,
+          driverNote: 'Lists all unpruned historical S3 file paths',
+          executorJvmHeapPct: 22,
+          jvmHeapNote: 'Allocates unused buffers for dropped partitions',
+          tungstenOffHeapPct: 55,
+          tungstenNote: 'Decodes billions of discarded Parquet dictionary strings',
+          pythonOverheadPct: 0,
+          pythonNote: 'Zero Python execution',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Minimal',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'fast = df.filter((col("dt") >= "2026-01-01") & (col("dt") <= "2026-12-31"))',
+        stageTag: 'NARROW CPU',
+        whatHappensSimple: 'Direct boundary comparison pushes down into folder pruning AND Parquet RowGroup footer skips!',
+        driverAndCatalyst:
+          '`PushDownPredicate` converts string bounds straight into `PartitionFilters`, dropping 95% of folders on Driver BEFORE launching a single Executor task!',
+        executorBackend:
+          '`ParquetFilters` compares `(min_stat, max_stat)` inside each 128 MB Parquet footer — skipping entire blocks cleanly in microseconds without decompressing data pages!',
+        memoryAndHeapDeepDive:
+          'Near-zero RAM & GC footprint: non-matching chunks are never even loaded into Tungsten off-heap buffers.',
+        memorySnapshot: {
+          driverHeapPct: 6,
+          driverNote: 'Lists ONLY matching 2026 folders cleanly',
+          executorJvmHeapPct: 4,
+          jvmHeapNote: 'Minimal wrapper state',
+          tungstenOffHeapPct: 10,
+          tungstenNote: 'Loads ONLY kept column chunks into off-heap vectors',
+          pythonOverheadPct: 0,
+          pythonNote: 'None',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Zero',
+        },
+      },
+    ],
+  },
+
+  // 15. cache / persist / localCheckpoint
+  {
+    id: 'fn-cache-persist-memory',
+    name: 'cache() / persist() / localCheckpoint()',
+    category: 'core-df',
+    categoryLabel: 'DataFrame Core & Partitioning',
+    signature: 'df.persist(StorageLevel.MEMORY_AND_DISK)  |  df.localCheckpoint(eager=True)  |  df.unpersist()',
+    sparkVersion: 'Spark 1.3 – 4.0',
+    complexityBadge: 'Unified Memory Storage vs Lineage Truncation',
+    coveredApiList: ['cache', 'persist', 'unpersist', 'checkpoint', 'localCheckpoint', 'StorageLevel'],
+    summary:
+      'Controls whether reused DataFrames reside compressed in Executor Storage Memory (`InMemoryTableScan`) vs truncating massive iterative Catalyst/RDD DAG plans cleanly.',
+    sampleOutput: `Storage Tab:
+RDD: InMemoryTableScan [orders_hot] | Cached Partitions: 200/200 (100%)
+Size in Memory: 8.4 GB (Compressed Columnar) | Size on Disk: 0 B`,
+    trapWarning:
+      'Calling `.cache()` on a DataFrame before ONE single `.write()` adds pure RAM/serialization overhead for ZERO speedup — caching ONLY wins when a filtered table is reused `>= 2` times!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: 'hot = orders.filter("status == \'PAID\'").persist(StorageLevel.MEMORY_AND_DISK)',
+        stageTag: 'DRIVER PLAN',
+        whatHappensSimple: 'Lazy flag wrapping plan in `InMemoryRelation`; consumes 0 bytes until Action #1 runs!',
+        driverAndCatalyst:
+          'Wraps `FilterExec` inside `InMemoryRelation` / `InMemoryTableScan`, compressing repeated values using Spark column encodings (`RLE`, `Dictionary`, `IntDelta`, `LZ4`).',
+        executorBackend: 'Nothing cached on Executors yet (`0%` RAM used until Action triggers computation).',
+        memoryAndHeapDeepDive:
+          '**Storage Pool Boundary:** `spark.memory.fraction` (`60%`) × `spark.memory.storageFraction` (`50%`) protects `~30%` of Executor JVM heap from eviction during normal runs!',
+        memorySnapshot: {
+          driverHeapPct: 6,
+          driverNote: 'InMemoryRelation plan wrapper metadata',
+          executorJvmHeapPct: 0,
+          jvmHeapNote: 'Lazy until first Action',
+          tungstenOffHeapPct: 0,
+          tungstenNote: 'No columnar cache blocks materialized yet',
+          pythonOverheadPct: 0,
+          pythonNote: 'None',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Zero',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'count1 = hot.count(); count2 = hot.groupBy("country").sum("amt").collect(); hot.unpersist()',
+        stageTag: 'NARROW CPU',
+        whatHappensSimple: 'Action #1 populates columnar Storage blocks in Executor RAM; Action #2 reads straight from RAM (`PROCESS_LOCAL`); `.unpersist()` releases!',
+        driverAndCatalyst:
+          '`BlockManagerMaster` registers each cached partition block ID on Driver (`PROCESS_LOCAL` task locality scheduled automatically on Action #2!).',
+        executorBackend:
+          'Action #1 streams compressed `CachedBatch` pages into `MemoryStore`; if Storage exceeds free Unified Pool, overflow serializes cleanly to NVMe (`DiskStore`) instead of throwing OOM!',
+        memoryAndHeapDeepDive:
+          'Compressed `InMemoryRelation` uses 3x–5x LESS RAM than old RDD `Java` serialized objects (`MEMORY_ONLY`) — ALWAYS call `.unpersist()` afterward so downstream Shuffles reclaim full Execution RAM!',
+        memorySnapshot: {
+          driverHeapPct: 10,
+          driverNote: 'BlockManagerMaster tracks 200 block locations',
+          executorJvmHeapPct: 44,
+          jvmHeapNote: 'Columnar CachedBatches inside Unified Storage Memory pool',
+          tungstenOffHeapPct: 20,
+          tungstenNote: 'Execution pool operates alongside cached blocks',
+          pythonOverheadPct: 0,
+          pythonNote: 'None',
+          networkShufflePct: 22,
+          diskSpillRisk: 'Low',
+          gcPressure: 'Minimal',
+        },
+      },
+    ],
+  },
+
+  // 16. rollup / cube / pivot
+  {
+    id: 'fn-rollup-cube-pivot',
+    name: 'pivot() / rollup() / cube() & ExpandExec Explosion',
+    category: 'agg-pivot',
+    categoryLabel: 'Aggregations, Distinct & Pivot',
+    signature: 'df.groupBy("yr").pivot("country", ["US", "IN"]).sum("rev")  |  df.cube("a", "b", "c").sum("x")',
+    sparkVersion: 'Spark 1.6 – 4.0',
+    complexityBadge: '2^N Row ExpandExec Multiplier',
+    coveredApiList: ['pivot', 'rollup', 'cube', 'unpivot', 'stack'],
+    summary:
+      'Computes multi-dimensional OLAP subtotals or dynamic column pivots. Unveils the hidden `pivot()` pre-Action Job #0 AND why `cube()` multiplies cluster Shuffle traffic by `2^N`!',
+    sampleOutput: `+----+----+----+
+|yr  |  US|  IN|
++----+----+----+
+|2026| 900| 620|
++----+----+----+`,
+    trapWarning:
+      'Calling `.pivot("col")` WITHOUT providing an explicit value list `["US", "IN"]` forces Spark to run an extra full-table `DISTINCT` Action BEFORE building the pivot plan — AND >1000 distinct values crashes Driver schema limits!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: 'pv = sales.groupBy("yr").pivot("country", ["US", "IN", "JP"]).sum("amt")',
+        stageTag: 'CATALYST RULE',
+        whatHappensSimple: 'Providing explicit pivot keys skips extra full-table scan Job #0 cleanly!',
+        driverAndCatalyst:
+          'Compiles directly into 1-pass `HashAggregate` with 3 conditional `PivotFirst` output accumulator registers (`[US, IN, JP]`), saving an entire cluster pass!',
+        executorBackend:
+          'Single `Exchange hashpartitioning(yr)` shuffles rows once; each reducer maintains fixed slots matching `US, IN, JP`.',
+        memoryAndHeapDeepDive:
+          '`Tungsten UnsafeRow`: Fixed 3-slot conditional sum keeps execution memory flat with zero extra Driver metadata jobs.',
+        memorySnapshot: {
+          driverHeapPct: 6,
+          driverNote: 'Skipped pre-pivot DISTINCT Job #0!',
+          executorJvmHeapPct: 6,
+          jvmHeapNote: 'Minimal wrapper state',
+          tungstenOffHeapPct: 24,
+          tungstenNote: 'Fixed PivotFirst slots inside Tungsten HashAggregate',
+          pythonOverheadPct: 0,
+          pythonNote: 'None',
+          networkShufflePct: 38,
+          diskSpillRisk: 'Low',
+          gcPressure: 'Zero',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'olap = sales.cube("region", "country", "tier", "channel").sum("amt")',
+        stageTag: 'HEAP DANGER',
+        whatHappensSimple: 'Computes ALL `2^4 = 16` dimensional subtotals simultaneously by cloning every single input row 16 times!',
+        driverAndCatalyst:
+          'Inserts `ExpandExec` right below `Exchange`: takes 1 row `(r, c, t, ch)` and generates **16 copies** containing every NULL subtotal combination before hashing across cluster!',
+        executorBackend:
+          'If input has 1 Billion rows, `ExpandExec` pumps **16 Billion rows** across the Shuffle network and `BytesToBytesMap`!',
+        memoryAndHeapDeepDive:
+          '**Shuffle & Spill Multiplier:** On 5+ cube dimensions (`2^5 = 32x`), Reducer buffers saturate Execution RAM triggering heavy NVMe Spill — prefer `.rollup()` (`N+1` copies) or separate filtered queries!',
+        memorySnapshot: {
+          driverHeapPct: 10,
+          driverNote: 'ExpandExec generates 2^N projection masks',
+          executorJvmHeapPct: 18,
+          jvmHeapNote: 'Moderate JVM container tracking',
+          tungstenOffHeapPct: 78,
+          tungstenNote: '16x multiplied rows flood UnsafeExternalSorter / HashAggregate!',
+          pythonOverheadPct: 0,
+          pythonNote: 'None',
+          networkShufflePct: 90,
+          diskSpillRisk: 'HIGH / SPILL',
+          gcPressure: 'Moderate',
+        },
+      },
+    ],
+  },
+
+  // 17. Global orderBy() vs Local sortWithinPartitions()
+  {
+    id: 'fn-sort-orderby',
+    name: 'orderBy() / sort() vs sortWithinPartitions()',
+    category: 'core-df',
+    categoryLabel: 'DataFrame Core & Partitioning',
+    signature: 'df.orderBy(col("ts").desc())  vs  df.sortWithinPartitions("user_id")',
+    sparkVersion: 'Spark 1.3 – 4.0',
+    complexityBadge: 'RangePartition Sampling Shuffle vs 0-Net Sort',
+    coveredApiList: ['orderBy', 'sort', 'sortWithinPartitions', 'limit'],
+    summary:
+      'Explains why `df.orderBy()` launches a hidden sampling Job #0 + massive global Range Shuffle, whereas `sortWithinPartitions()` sorts locally with zero network transfer cleanly optimizing Parquet RowGroup stats!',
+    sampleOutput: `== orderBy() Physical Plan ==
++- Sort [ts DESC]
+   +- Exchange rangepartitioning(ts DESC, 200)  <-- triggers sampling Job + full Shuffle!`,
+    trapWarning:
+      'Running `df.orderBy("ts").write.parquet(...)` destroys write speed unnecessarily — Parquet queries benefit just as much from `repartition("dt").sortWithinPartitions("ts")` with zero expensive global range shuffle!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: 'globally_sorted = df.orderBy("ts")  # Runs hidden Sampling Job + Global Range Shuffle!',
+        stageTag: 'SHUFFLE NET',
+        whatHappensSimple: 'Triggers `RangePartitioner` to sample quantiles across partitions before shuffling ALL data globally in sorted order.',
+        driverAndCatalyst:
+          'Inserts `Exchange rangepartitioning(ts ASC, 200)` — BEFORE shuffling, Driver runs a quick sampling Job collecting sample boundaries so partition 0 holds lowest timestamps and partition 199 holds highest!',
+        executorBackend:
+          '`UnsafeExternalRowSorter` performs radix/TimSort over raw 8-byte key prefix pointers inside Tungsten; spills sorted LZ4 runs to NVMe if partition > RAM.',
+        memoryAndHeapDeepDive:
+          'Even if input keys are skewed, skewed range boundaries cause 1 Task to sort 40 GB cleanly on NVMe Spill; avoid `.orderBy()` before `.write()` unless strict sequential file order is mandatory!',
+        memorySnapshot: {
+          driverHeapPct: 22,
+          driverNote: 'RangePartitioner collects quantile bounds from partitions to Driver',
+          executorJvmHeapPct: 14,
+          jvmHeapNote: 'Minimal JVM pointers',
+          tungstenOffHeapPct: 64,
+          tungstenNote: 'UnsafeExternalRowSorter key-prefix sort array',
+          pythonOverheadPct: 0,
+          pythonNote: 'None',
+          networkShufflePct: 78,
+          diskSpillRisk: 'Medium',
+          gcPressure: 'Minimal',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'parquet_ready = df.repartition("dt").sortWithinPartitions("user_id")',
+        stageTag: 'NARROW CPU',
+        whatHappensSimple: 'Co-locates each date folder, then sorts `user_id` strictly INSIDE local Task RAM with zero extra network Shuffle!',
+        driverAndCatalyst:
+          'Inserts `Sort [user_id ASC] false` (global=`false`) straight above Parquet writer — keeping `Partition 0..N` completely independent.',
+        executorBackend:
+          'Sorts keys locally inside each Executor core memory before flushing Parquet RowGroups so `[min_user_id, max_user_id]` bounds shrink 50x!',
+        memoryAndHeapDeepDive:
+          'Eliminates 100% of Range Sampling RPCs and 2nd network hops, turning downstream point lookups (`user_id = 8812`) into instant 95% Parquet footer skips!',
+        memorySnapshot: {
+          driverHeapPct: 6,
+          driverNote: 'Single clean hash shuffle + local SortExec',
+          executorJvmHeapPct: 8,
+          jvmHeapNote: 'Minimal objects',
+          tungstenOffHeapPct: 36,
+          tungstenNote: 'Bounded per-partition Tungsten Radix sort buffer',
+          pythonOverheadPct: 0,
+          pythonNote: 'None',
+          networkShufflePct: 32,
+          diskSpillRisk: 'Low',
+          gcPressure: 'Zero',
+        },
+      },
+    ],
+  },
+];
