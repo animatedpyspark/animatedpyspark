@@ -103,18 +103,24 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
             onClick={onStepBack}
             disabled={step <= 0}
             title="Previous step"
-            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] transition hover:border-indigo-500/40 disabled:opacity-35"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-indigo-500/40 disabled:opacity-35"
           >
             <SkipBack className="h-3.5 w-3.5" />
+            <span>Prev</span>
           </button>
+
+          <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-300">
+            Step {safeStepIdx + 1} / {steps.length}
+          </span>
 
           <button
             type="button"
             onClick={onStepForward}
             disabled={step >= steps.length - 1}
             title="Next step"
-            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] transition hover:border-indigo-500/40 disabled:opacity-35"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-indigo-500/40 disabled:opacity-35"
           >
+            <span>Next</span>
             <SkipForward className="h-3.5 w-3.5" />
           </button>
 
