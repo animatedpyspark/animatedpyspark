@@ -41,13 +41,6 @@ const STAGE_TAG_STYLE: Record<LineStageTag, string> = {
   'HEAP DANGER': 'bg-rose-500/20 text-rose-300 border-rose-500/40',
 };
 
-function barColor(pct: number): string {
-  if (pct >= 75) return 'bg-rose-500';
-  if (pct >= 45) return 'bg-amber-500';
-  if (pct >= 15) return 'bg-indigo-500';
-  return 'bg-emerald-500';
-}
-
 export const FunctionsLabView: React.FC = () => {
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState<FunctionCategoryId | 'all'>('all');
@@ -338,37 +331,43 @@ export const FunctionsLabView: React.FC = () => {
           </div>
         </div>
 
-        {/* RIGHT COLUMN (7/12): Live Memory, Heap, Off-Heap & Backend Execution X-Ray */}
+        {/* RIGHT COLUMN (7/12): Crystal-Clear Takeaway -> Execution DAG -> Live Memory -> Deep Breakdown */}
         <div className="xl:col-span-7 space-y-4 xl:sticky xl:top-16">
-          {/* View Option Pill Bar inside Right Panel */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-3.5 py-2 font-mono text-[10.5px]">
-            <span className="font-bold text-indigo-600 dark:text-indigo-300">
-              Line {String(currentLine.lineNumber).padStart(2, '0')} Animated Flow &amp; Internals
-            </span>
-            <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
-              <button
-                type="button"
-                onClick={() => setRightFocus('both')}
-                className={`rounded-md px-2.5 py-1 font-semibold transition ${
-                  rightFocus === 'both'
-                    ? 'bg-indigo-600 text-white'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                Animation + Deep Internals
-              </button>
-              <button
-                type="button"
-                onClick={() => setRightFocus('flow')}
-                className={`rounded-md px-2.5 py-1 font-semibold transition ${
-                  rightFocus === 'flow'
-                    ? 'bg-indigo-600 text-white'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                Focus DAG + Memory Animation
-              </button>
+          {/* Plain-English Takeaway First (Instant Concept Clarity!) */}
+          <div className="elevated-card rounded-2xl border border-indigo-500/35 bg-gradient-to-br from-indigo-500/8 to-cyan-500/5 p-4 sm:p-5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
+                <Layers className="h-3.5 w-3.5" />
+                Line {String(currentLine.lineNumber).padStart(2, '0')} · What Happens Here
+              </div>
+              <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 font-mono text-[10.5px]">
+                <button
+                  type="button"
+                  onClick={() => setRightFocus('both')}
+                  className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                    rightFocus === 'both'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Full Trace
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRightFocus('flow')}
+                  className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                    rightFocus === 'flow'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  DAG + Memory Focus
+                </button>
+              </div>
             </div>
+            <p className="text-[15px] font-medium leading-relaxed text-[var(--text-primary)]">
+              <RichInlineText text={currentLine.whatHappensSimple} />
+            </p>
           </div>
 
           {/* Live Spark Execution DAG Graph for This Exact Code Line */}
@@ -389,109 +388,39 @@ export const FunctionsLabView: React.FC = () => {
             memory={mem}
           />
 
-          {/* 4 Live Animated Memory Plane Bars */}
-          <div className="elevated-card rounded-2xl border border-[var(--border-strong)] p-4 sm:p-5 space-y-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
-              <div className="flex items-center gap-2">
-                <span className="rounded-lg bg-indigo-600 px-2 py-0.5 font-mono text-[11px] font-bold text-white">
-                  LINE {String(currentLine.lineNumber).padStart(2, '0')}
-                </span>
-                <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
-                  Memory Pool Impact Breakdown
-                </span>
-              </div>
-            </div>
-
-            <div className="grid gap-3.5 sm:grid-cols-2 font-mono text-xs">
-              {[
-                {
-                  title: 'Driver JVM Heap',
-                  pct: mem.driverHeapPct,
-                  note: mem.driverNote,
-                },
-                {
-                  title: 'Executor JVM Heap (Old/Eden GC)',
-                  pct: mem.executorJvmHeapPct,
-                  note: mem.jvmHeapNote,
-                },
-                {
-                  title: 'Tungsten Off-Heap (UnsafeRow C RAM)',
-                  pct: mem.tungstenOffHeapPct,
-                  note: mem.tungstenNote,
-                },
-                {
-                  title: 'Python Worker / Container Overhead',
-                  pct: mem.pythonOverheadPct,
-                  note: mem.pythonNote,
-                },
-              ].map((plane) => (
-                <div
-                  key={plane.title}
-                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-3 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-bold text-[var(--text-primary)]">{plane.title}</span>
-                    <span className="font-bold text-indigo-600 dark:text-indigo-300">
-                      {plane.pct}%
-                    </span>
-                  </div>
-                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${barColor(plane.pct)}`}
-                      style={{ width: `${Math.max(plane.pct, 3)}%` }}
-                    />
-                  </div>
-                  <div className="font-sans text-[11px] leading-snug text-[var(--text-muted)]">
-                    <RichInlineText text={plane.note} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* 4 Surgical Line-Level Internals Deep Dives */}
+          {/* Clean 3-Card Backend Architecture Deep Dive (No Duplicate Memory Bars!) */}
           {rightFocus === 'both' && (
-          <div className="grid gap-3.5">
-            <div className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-4">
-              <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                <Layers className="h-3.5 w-3.5" />
-                1. What Happens on This Single Line
+            <div className="grid gap-3.5">
+              <div className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-4">
+                <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                  <Cpu className="h-3.5 w-3.5" />
+                  1. Driver JVM &amp; Catalyst Optimizer Internals
+                </div>
+                <p className="mt-1.5 text-[14px] leading-relaxed text-[var(--text-secondary)]">
+                  <RichInlineText text={currentLine.driverAndCatalyst} />
+                </p>
               </div>
-              <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-primary)]">
-                <RichInlineText text={currentLine.whatHappensSimple} />
-              </p>
-            </div>
 
-            <div className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-4">
-              <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                <Cpu className="h-3.5 w-3.5" />
-                2. Driver JVM &amp; Catalyst Optimizer Internals
+              <div className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-4">
+                <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                  <Database className="h-3.5 w-3.5" />
+                  2. Executor Threads, Execution Engine &amp; Shuffle
+                </div>
+                <p className="mt-1.5 text-[14px] leading-relaxed text-[var(--text-secondary)]">
+                  <RichInlineText text={currentLine.executorBackend} />
+                </p>
               </div>
-              <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                <RichInlineText text={currentLine.driverAndCatalyst} />
-              </p>
-            </div>
 
-            <div className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-4">
-              <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                <Database className="h-3.5 w-3.5" />
-                3. Executor Threads, Execution Engine &amp; Shuffle
+              <div className="elevated-card rounded-2xl border border-indigo-500/30 bg-indigo-50/45 p-4 dark:bg-indigo-500/8">
+                <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+                  <HardDrive className="h-3.5 w-3.5" />
+                  3. Deep Memory Internals: JVM Heap vs Off-Heap Tungsten vs Spill
+                </div>
+                <p className="mt-1.5 text-[14px] leading-relaxed text-[var(--text-primary)]">
+                  <RichInlineText text={currentLine.memoryAndHeapDeepDive} />
+                </p>
               </div>
-              <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                <RichInlineText text={currentLine.executorBackend} />
-              </p>
             </div>
-
-            <div className="elevated-card rounded-2xl border-2 border-indigo-500/30 bg-indigo-50/40 p-4 dark:bg-indigo-500/8">
-              <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300">
-                <HardDrive className="h-3.5 w-3.5" />
-                4. Deep Memory Internals: JVM Heap vs Off-Heap Tungsten vs Spill
-              </div>
-              <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-primary)]">
-                <RichInlineText text={currentLine.memoryAndHeapDeepDive} />
-              </p>
-            </div>
-          </div>
           )}
         </div>
       </section>

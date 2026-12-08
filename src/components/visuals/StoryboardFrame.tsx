@@ -12,6 +12,7 @@ import {
   Cpu,
   PanelLeft,
   GitBranch,
+  Lightbulb,
 } from 'lucide-react';
 import { RichInlineText } from '../RichInlineText';
 import { LiveMemoryRequestFlow } from './LiveMemoryRequestFlow';
@@ -73,7 +74,6 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
     simBundle?.steps[0];
   const stepDag = simulatorId ? getSimulatorStepDag(simulatorId, safeStepIdx) : undefined;
 
-  // Jump to whichever step owns the clicked line
   const handleClickCodeLine = (lineIdx: number) => {
     const matchIdx = steps.findIndex((s) => s.activeLines?.includes(lineIdx));
     if (matchIdx >= 0) {
@@ -82,11 +82,12 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
   };
 
   const hasCode = Boolean(codeLines && codeLines.length > 0);
+  const progressPct = Math.round(((safeStepIdx + 1) / Math.max(1, steps.length)) * 100);
 
   return (
     <div className="elevated-card overflow-hidden rounded-2xl border border-[var(--border-subtle)]">
       {/* Top Transport + Interactive Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/55 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/65 px-4 py-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -211,6 +212,14 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
         )}
       </div>
 
+      {/* Slim Step Progress Bar */}
+      <div className="h-1 w-full bg-[var(--bg-elevated)]">
+        <div
+          className="h-full bg-gradient-to-r from-indigo-500 to-cyan-500 transition-all duration-300"
+          style={{ width: `${progressPct}%` }}
+        />
+      </div>
+
       {/* Main Split Theater: Clickable Code Side + Animated Visual Side */}
       <div className={`grid ${hasCode && showCodeSplit ? 'lg:grid-cols-12' : ''}`}>
         {hasCode && showCodeSplit && codeLines && (
@@ -220,7 +229,7 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
                 <Code2 className="h-3.5 w-3.5 text-indigo-400" />
                 Click Any Code Line
               </span>
-              <span className="text-[9.5px] text-indigo-300">Traces Right Side →</span>
+              <span className="text-[9.5px] text-indigo-300">Traces Visual →</span>
             </div>
             <div className="space-y-1 font-mono text-[11.5px] leading-relaxed">
               {codeLines.map((line, i) => {
@@ -263,33 +272,19 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
         </div>
       </div>
 
-      {/* Live Per-Step Spark Execution DAG + Driver Request & Memory Telemetry */}
-      {(showStepDag && stepDag) || (showMemoryFlow && telemetry) ? (
-        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 sm:p-4 space-y-3">
-          {showStepDag && stepDag && <StepDagGraph spec={stepDag} />}
-          {showMemoryFlow && telemetry && (
-            <LiveMemoryRequestFlow
-              stepLabel={`Step ${safeStepIdx + 1}/${steps.length}`}
-              stageTag={telemetry.stageTag}
-              requestSummary={telemetry.requestSummary}
-              memory={telemetry.memory}
-              compact
-            />
-          )}
-        </div>
-      ) : null}
-
-      {/* Teaching Caption Bar */}
-      <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3.5">
+      {/* Crystal-Clear Active Step Explanation (Placed immediately below visual stage for instant comprehension!) */}
+      <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-bold text-[var(--text-primary)]">
-              <span className="inline-block h-2 w-2 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-indigo-500/12 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                STEP {safeStepIdx + 1}/{steps.length}
+              </span>
               <span>
                 <RichInlineText text={current.title} />
               </span>
             </div>
-            <p className="max-w-3xl text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
+            <p className="max-w-4xl text-sm leading-relaxed text-[var(--text-secondary)]">
               <RichInlineText text={current.caption} />
             </p>
           </div>
@@ -298,8 +293,9 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
             <button
               type="button"
               onClick={() => setShowDeepNote((v) => !v)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-indigo-500/30 bg-indigo-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-50 px-3 py-1.5 font-mono text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300"
             >
+              <Lightbulb className="h-3.5 w-3.5" />
               {showDeepNote ? (
                 <>
                   Hide Internals <ChevronUp className="h-3.5 w-3.5" />
@@ -314,12 +310,28 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
         </div>
 
         {showDeepNote && current.deepNote && (
-          <div className="mt-3 rounded-xl border border-indigo-500/20 bg-indigo-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text-secondary)] dark:bg-indigo-500/10">
+          <div className="mt-3 rounded-xl border border-indigo-500/25 bg-indigo-50/75 px-4 py-3 text-[13px] leading-relaxed text-[var(--text-secondary)] dark:bg-indigo-500/10">
             <strong className="text-indigo-700 dark:text-indigo-300">Under the Hood: </strong>
             <RichInlineText text={current.deepNote} />
           </div>
         )}
       </div>
+
+      {/* Live Per-Step Spark Execution DAG + Driver Request & Memory Telemetry */}
+      {(showStepDag && stepDag) || (showMemoryFlow && telemetry) ? (
+        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-stage)]/65 p-3 sm:p-4 space-y-3">
+          {showStepDag && stepDag && <StepDagGraph spec={stepDag} />}
+          {showMemoryFlow && telemetry && (
+            <LiveMemoryRequestFlow
+              stepLabel={`Step ${safeStepIdx + 1}/${steps.length}`}
+              stageTag={telemetry.stageTag}
+              requestSummary={telemetry.requestSummary}
+              memory={telemetry.memory}
+              compact
+            />
+          )}
+        </div>
+      ) : null}
     </div>
   );
 };

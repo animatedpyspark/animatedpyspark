@@ -3,19 +3,19 @@
 
 @layer base {
   :root {
-    --bg-canvas: #f7f8fc;
+    --bg-canvas: #f6f8fc;
     --bg-surface: #ffffff;
-    --bg-elevated: #eef1f7;
-    --bg-stage: #f3f5fa;
+    --bg-elevated: #eff2f8;
+    --bg-stage: #f8faff;
     --bg-node: #ffffff;
-    --bg-subtle: #f8fafc;
-    --bg-code: #111827;
-    --border-subtle: rgba(15, 23, 42, 0.08);
-    --border-strong: rgba(79, 70, 229, 0.18);
+    --bg-subtle: #f1f5f9;
+    --bg-code: #0f172a;
+    --border-subtle: rgba(15, 23, 42, 0.09);
+    --border-strong: rgba(79, 70, 229, 0.24);
     --text-primary: #0f172a;
     --text-secondary: #334155;
     --text-muted: #64748b;
-    --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px -12px rgba(79, 70, 229, 0.08);
+    --card-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 12px 32px -14px rgba(15, 23, 42, 0.08);
   }
 
   html {
@@ -23,19 +23,19 @@
   }
 
   html.dark {
-    --bg-canvas: #09090e;
-    --bg-surface: #12121a;
-    --bg-elevated: #1b1b27;
-    --bg-stage: #0d0d14;
-    --bg-node: #161621;
-    --bg-subtle: #14141e;
-    --bg-code: #0a0a10;
-    --border-subtle: rgba(255, 255, 255, 0.08);
-    --border-strong: rgba(129, 140, 248, 0.24);
+    --bg-canvas: #090b10;
+    --bg-surface: #11141e;
+    --bg-elevated: #191d2b;
+    --bg-stage: #0d1018;
+    --bg-node: #151926;
+    --bg-subtle: #141722;
+    --bg-code: #090b12;
+    --border-subtle: rgba(255, 255, 255, 0.085);
+    --border-strong: rgba(129, 140, 248, 0.28);
     --text-primary: #f8fafc;
     --text-secondary: #cbd5e1;
     --text-muted: #94a3b8;
-    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 30px -12px rgba(0, 0, 0, 0.65);
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 14px 34px -14px rgba(0, 0, 0, 0.72);
   }
 
   body {
@@ -56,6 +56,12 @@
 .elevated-card {
   background-color: var(--bg-surface);
   box-shadow: var(--card-shadow);
+}
+
+.concept-prose {
+  font-size: 0.9375rem;
+  line-height: 1.72;
+  color: var(--text-secondary);
 }
 
 /* Smooth view & tab entrance */

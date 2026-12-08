@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  ArrowLeft,
   ArrowRight,
+  BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Circle,
   Code2,
   Copy,
@@ -12,6 +17,7 @@ import {
   Filter,
   GitBranch,
   Layers,
+  Lightbulb,
   Pause,
   Play,
   RotateCcw,
@@ -25,6 +31,7 @@ import { SQL_BANK_PART_1 } from '../data/sqlBankPart1';
 import { SQL_BANK_PART_2 } from '../data/sqlBankPart2';
 import { SQL_BANK_PART_3 } from '../data/sqlBankPart3';
 import { SQL_BANK_PART_4 } from '../data/sqlBankPart4';
+import { SQL_FUNCTION_GUIDES } from '../data/sqlFunctionGuides';
 import type {
   SqlBankQuestion,
   SqlDifficulty,
@@ -69,65 +76,70 @@ const DAG_META: Record<
 > = {
   narrow: {
     label: 'Narrow Transform',
-    badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
-    stageLeft: 'Stage 0 · Partition Scan + WholeStageCodegen',
+    badgeClass:
+      'bg-emerald-500/12 text-emerald-700 border-emerald-500/35 dark:text-emerald-300',
+    stageLeft: 'Stage 0 · Read Partition + WholeStageCodegen *(1)',
     connector: '1:1 Pipelined (In-Memory Register)',
     hasShuffle: false,
-    stageRight: 'Emit Row in Same Task',
-    summary: 'Zero network shuffle. Every row stays inside the executor core pipeline.',
+    stageRight: 'Emit Transformed Row in Same Core',
+    summary: 'Zero network shuffle. Every row transforms locally inside the executor core pipeline.',
   },
   shuffle: {
     label: 'Shuffle Exchange',
-    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+    badgeClass:
+      'bg-amber-500/12 text-amber-700 border-amber-500/35 dark:text-amber-300',
     stageLeft: 'Stage 0 · Map-Side Partial HashAggregate',
-    connector: 'SHUFFLE EXCHANGE (Hash Partition Network I/O)',
+    connector: 'SHUFFLE EXCHANGE (Hash Key Network Write/Read)',
     hasShuffle: true,
-    stageRight: 'Stage 1 · Merge Partial Buffers',
-    summary: 'Cross-stage shuffle aligns identical grouping keys onto the same reduce partition.',
+    stageRight: 'Stage 1 · Final Merge Aggregation',
+    summary: 'Wide shuffle moves partial aggregates for identical keys onto the same reduce partition.',
   },
   window: {
     label: 'Shuffle + Sort Window',
-    badgeClass: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/35',
-    stageLeft: 'Stage 0 · Exchange by PARTITION BY Key',
-    connector: 'SHUFFLE + TIMSORT (Executor Spill Guard)',
+    badgeClass:
+      'bg-fuchsia-500/12 text-fuchsia-700 border-fuchsia-500/35 dark:text-fuchsia-300',
+    stageLeft: 'Stage 0 · Repartition by PARTITION BY Key',
+    connector: 'SHUFFLE + TIMSORT (Order Within Partition)',
     hasShuffle: true,
     stageRight: 'Stage 1 · WindowExec Frame Scan',
-    summary: 'Partitions keys over network, sorts each partition in memory, then scans peer frames.',
+    summary: 'Shuffles partition keys, sorts rows in memory, then slides peer/offset pointers per row.',
   },
   explode: {
     label: '1-to-N GenerateExec',
-    badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
+    badgeClass:
+      'bg-sky-500/12 text-sky-700 border-sky-500/35 dark:text-sky-300',
     stageLeft: 'Stage 0 · Read Array / Map Element Buffer',
     connector: 'Generator Iterator (Row Expansion)',
     hasShuffle: false,
     stageRight: 'Emit 0, 1, or N Child Rows',
-    summary: 'Narrow row multiplier. Watch cardinality amplification and null-drop behavior.',
+    summary: 'Narrow row multiplier. Watch output row expansion and null/empty array drop rules.',
   },
   distinct: {
     label: '2-Phase Hash Distinct',
-    badgeClass: 'bg-orange-500/15 text-orange-300 border-orange-500/35',
+    badgeClass:
+      'bg-orange-500/12 text-orange-700 border-orange-500/35 dark:text-orange-300',
     stageLeft: 'Stage 0 · Local Map-Side Dedup Set',
     connector: 'SHUFFLE BY HASH(expr) (Wide Exchange)',
     hasShuffle: true,
     stageRight: 'Stage 1 · Global Exact Count / Dedup',
-    summary: 'First drops local duplicates per partition, then shuffles surviving keys once.',
+    summary: 'Deduplicates locally per partition first, then shuffles surviving unique keys once.',
   },
 };
 
 function difficultyStyles(difficulty: SqlDifficulty, active = false): string {
   if (difficulty === 'Easy') {
     return active
-      ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/60 shadow-sm shadow-emerald-900/40'
-      : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30 hover:border-emerald-400/50';
+      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+      : 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30 hover:border-emerald-500/55 dark:text-emerald-300';
   }
   if (difficulty === 'Medium') {
     return active
-      ? 'bg-amber-500/25 text-amber-200 border-amber-400/60 shadow-sm shadow-amber-900/40'
-      : 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:border-amber-400/50';
+      ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+      : 'bg-amber-500/10 text-amber-700 border-amber-500/30 hover:border-amber-500/55 dark:text-amber-300';
   }
   return active
-    ? 'bg-rose-500/25 text-rose-200 border-rose-400/60 shadow-sm shadow-rose-900/40'
-    : 'bg-rose-500/10 text-rose-300 border-rose-500/30 hover:border-rose-400/50';
+    ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+    : 'bg-rose-500/10 text-rose-700 border-rose-500/30 hover:border-rose-500/55 dark:text-rose-300';
 }
 
 function loadSolvedSet(): Set<string> {
@@ -159,38 +171,36 @@ function DataTableCard({
   table: SqlTableData;
   activeRowIndex?: number;
   revealedUpToIndex?: number;
-  accent: 'sky' | 'emerald' | 'indigo';
+  accent: 'sky' | 'emerald';
   emptyLabel?: string;
 }) {
   const borderAccent =
     accent === 'emerald'
-      ? 'border-emerald-500/35 bg-emerald-950/15'
-      : accent === 'indigo'
-        ? 'border-indigo-500/35 bg-indigo-950/15'
-        : 'border-sky-500/35 bg-sky-950/15';
+      ? 'border-emerald-500/35 bg-emerald-500/[0.03]'
+      : 'border-sky-500/35 bg-sky-500/[0.03]';
 
   const activeRowClass =
     accent === 'emerald'
-      ? 'bg-emerald-500/20 text-emerald-100 ring-1 ring-inset ring-emerald-400/50'
-      : 'bg-sky-500/20 text-sky-100 ring-1 ring-inset ring-sky-400/50';
+      ? 'bg-emerald-500/15 text-[var(--text-primary)] ring-1 ring-inset ring-emerald-500/55 font-semibold'
+      : 'bg-sky-500/15 text-[var(--text-primary)] ring-1 ring-inset ring-sky-500/55 font-semibold';
 
   return (
-    <div className={`rounded-xl border ${borderAccent} overflow-hidden`}>
+    <div className={`overflow-hidden rounded-xl border bg-[var(--bg-surface)] ${borderAccent}`}>
       {table.name && (
-        <div className="flex items-center justify-between px-3 py-1.5 bg-slate-900/80 border-b border-slate-800/80">
-          <span className="text-[11px] font-mono font-semibold text-slate-300 flex items-center gap-1.5">
-            <Table2 className="w-3.5 h-3.5 text-slate-400" />
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/75 px-3 py-1.5">
+          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[var(--text-primary)]">
+            <Table2 className="h-3.5 w-3.5 text-[var(--text-muted)]" />
             {table.name}
           </span>
-          <span className="text-[10px] font-mono text-slate-500">
+          <span className="font-mono text-[10px] text-[var(--text-muted)]">
             {table.rows.length} {table.rows.length === 1 ? 'row' : 'rows'}
           </span>
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse text-xs font-mono">
+        <table className="w-full border-collapse text-left font-mono text-xs">
           <thead>
-            <tr className="bg-slate-900/70 border-b border-slate-800 text-slate-300">
+            <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-secondary)]">
               {table.columns.map((colName) => (
                 <th key={colName} className="px-3 py-2 font-semibold whitespace-nowrap">
                   {colName}
@@ -203,7 +213,7 @@ function DataTableCard({
               <tr>
                 <td
                   colSpan={Math.max(1, table.columns.length)}
-                  className="px-3 py-3 text-slate-500 italic text-center"
+                  className="px-3 py-4 text-center italic text-[var(--text-muted)]"
                 >
                   {emptyLabel ?? '(0 rows)'}
                 </td>
@@ -211,17 +221,16 @@ function DataTableCard({
             ) : (
               table.rows.map((row, idx) => {
                 const isActive = activeRowIndex === idx;
-                const isHidden =
-                  revealedUpToIndex !== undefined && idx > revealedUpToIndex;
+                const isHidden = revealedUpToIndex !== undefined && idx > revealedUpToIndex;
                 return (
                   <tr
                     key={idx}
-                    className={`border-b border-slate-800/60 last:border-b-0 transition-all duration-300 ${
+                    className={`border-b border-[var(--border-subtle)] last:border-b-0 transition-all duration-300 ${
                       isActive
                         ? activeRowClass
                         : isHidden
-                          ? 'opacity-25 bg-slate-950/30 text-slate-600'
-                          : 'text-slate-200 hover:bg-slate-900/50'
+                          ? 'opacity-30 bg-[var(--bg-stage)] text-[var(--text-muted)]'
+                          : 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/40'
                     }`}
                   >
                     {row.map((cell, cIdx) => {
@@ -230,7 +239,7 @@ function DataTableCard({
                         <td
                           key={cIdx}
                           className={`px-3 py-1.5 whitespace-nowrap ${
-                            isNull ? 'text-rose-300/80 italic' : ''
+                            isNull ? 'text-rose-600 dark:text-rose-300 italic font-medium' : ''
                           }`}
                         >
                           {isHidden ? '···' : cell}
@@ -252,18 +261,20 @@ export function SqlFunctionsPracticeView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'All' | SqlFunctionCategory>('All');
   const [selectedDifficulty, setSelectedDifficulty] = useState<'All' | SqlDifficulty>('All');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'todo' | 'solved'>('all');
   const [activeFunctionId, setActiveFunctionId] = useState<string>(ALL_SQL_FUNCTIONS[0].id);
   const [activeQuestionId, setActiveQuestionId] = useState<string>(
     ALL_SQL_FUNCTIONS[0].questions[0].id
   );
   const [solvedIds, setSolvedIds] = useState<Set<string>>(() => loadSolvedSet());
+  const [showConceptGuide, setShowConceptGuide] = useState(true);
   const [showSolution, setShowSolution] = useState(false);
   const [copiedKey, setCopiedKey] = useState<'input' | 'solution' | null>(null);
 
   // Animation state
   const [animStep, setAnimStep] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [speedMs, setSpeedMs] = useState<900 | 550>(900);
+  const [speedMs, setSpeedMs] = useState<1050 | 600>(1050);
 
   const totalQuestions = useMemo(
     () => ALL_SQL_FUNCTIONS.reduce((acc, fn) => acc + fn.questions.length, 0),
@@ -282,8 +293,7 @@ export function SqlFunctionsPracticeView() {
         fn.sparkNote.toLowerCase().includes(q);
       const inQuestions = fn.questions.some(
         (item) =>
-          item.prompt.toLowerCase().includes(q) ||
-          item.solutionCode.toLowerCase().includes(q)
+          item.prompt.toLowerCase().includes(q) || item.solutionCode.toLowerCase().includes(q)
       );
       return inMeta || inQuestions;
     });
@@ -300,6 +310,9 @@ export function SqlFunctionsPracticeView() {
     const q = searchQuery.trim().toLowerCase();
     return activeFn.questions.filter((item) => {
       if (selectedDifficulty !== 'All' && item.difficulty !== selectedDifficulty) return false;
+      const isSolved = solvedIds.has(item.id);
+      if (statusFilter === 'todo' && isSolved) return false;
+      if (statusFilter === 'solved' && !isSolved) return false;
       if (!q) return true;
       if (
         activeFn.name.toLowerCase().includes(q) ||
@@ -307,22 +320,19 @@ export function SqlFunctionsPracticeView() {
       ) {
         return true;
       }
-      return (
-        item.prompt.toLowerCase().includes(q) ||
-        item.solutionCode.toLowerCase().includes(q)
-      );
+      return item.prompt.toLowerCase().includes(q) || item.solutionCode.toLowerCase().includes(q);
     });
-  }, [activeFn, selectedDifficulty, searchQuery]);
+  }, [activeFn, selectedDifficulty, statusFilter, solvedIds, searchQuery]);
 
   const questionListForRender =
     visibleQuestions.length > 0 ? visibleQuestions : activeFn.questions;
 
-  const activeQuestion: SqlBankQuestion = useMemo(() => {
-    return (
-      questionListForRender.find((item) => item.id === activeQuestionId) ??
-      questionListForRender[0]
-    );
+  const activeQuestionIndex = useMemo(() => {
+    const idx = questionListForRender.findIndex((item) => item.id === activeQuestionId);
+    return idx >= 0 ? idx : 0;
   }, [questionListForRender, activeQuestionId]);
+
+  const activeQuestion: SqlBankQuestion = questionListForRender[activeQuestionIndex];
 
   const primaryInputTable = activeQuestion.inputTables[0] ?? {
     name: 'df',
@@ -336,14 +346,12 @@ export function SqlFunctionsPracticeView() {
     return Math.max(2, Math.max(inCount, outCount) + 1);
   }, [primaryInputTable.rows.length, activeQuestion.expectedOutput.rows.length]);
 
-  // Reset animation & solution toggle when switching question
   useEffect(() => {
     setAnimStep(0);
     setIsPlaying(true);
     setShowSolution(false);
   }, [activeQuestion.id]);
 
-  // Auto-advance animation timer
   useEffect(() => {
     if (!isPlaying) return;
     const timer = window.setInterval(() => {
@@ -359,14 +367,12 @@ export function SqlFunctionsPracticeView() {
   }, [isPlaying, totalAnimSteps, speedMs]);
 
   const masteredFunctionsCount = useMemo(
-    () =>
-      ALL_SQL_FUNCTIONS.filter((fn) =>
-        fn.questions.every((q) => solvedIds.has(q.id))
-      ).length,
+    () => ALL_SQL_FUNCTIONS.filter((fn) => fn.questions.every((q) => solvedIds.has(q.id))).length,
     [solvedIds]
   );
 
   const dagMeta = DAG_META[activeFn.dagPattern];
+  const fnGuide = SQL_FUNCTION_GUIDES[activeFn.id];
 
   const selectFunction = (fn: SqlFunctionModule) => {
     setActiveFunctionId(fn.id);
@@ -380,11 +386,8 @@ export function SqlFunctionsPracticeView() {
   const toggleSolved = (qId: string) => {
     setSolvedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(qId)) {
-        next.delete(qId);
-      } else {
-        next.add(qId);
-      }
+      if (next.has(qId)) next.delete(qId);
+      else next.add(qId);
       saveSolvedSet(next);
       return next;
     });
@@ -404,72 +407,99 @@ export function SqlFunctionsPracticeView() {
       ? undefined
       : Math.min(animStep, primaryInputTable.rows.length - 1);
   const revealedOutputRowCount =
-    animStep === 0 && totalAnimSteps > 2 ? 0 : Math.min(animStep, activeQuestion.expectedOutput.rows.length - 1);
+    animStep === 0 && totalAnimSteps > 2
+      ? 0
+      : Math.min(animStep, Math.max(0, activeQuestion.expectedOutput.rows.length - 1));
+
+  const currentInputTuplePairs = useMemo(() => {
+    if (activeInputRow === undefined) return [];
+    const row = primaryInputTable.rows[activeInputRow] || [];
+    return primaryInputTable.columns.map((colName, idx) => ({
+      col: colName,
+      val: row[idx] ?? 'null',
+    }));
+  }, [primaryInputTable, activeInputRow]);
+
+  const activeOutRowValues = useMemo(() => {
+    if (activeQuestion.expectedOutput.rows.length === 0) return [];
+    const idx = isAnimationDone
+      ? activeQuestion.expectedOutput.rows.length - 1
+      : Math.min(revealedOutputRowCount, activeQuestion.expectedOutput.rows.length - 1);
+    const row = activeQuestion.expectedOutput.rows[idx] || [];
+    return activeQuestion.expectedOutput.columns.map((colName, i) => ({
+      col: colName,
+      val: row[i] ?? 'null',
+    }));
+  }, [activeQuestion.expectedOutput, isAnimationDone, revealedOutputRowCount]);
 
   return (
-    <div className="space-y-6 pb-12">
-      {/* Focus Topic Header */}
-      <section className="rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-slate-900 via-slate-900/95 to-indigo-950/60 p-6 shadow-xl">
+    <div className="animate-view-enter space-y-6 pb-16">
+      {/* Unified Light/Dark Adaptive Studio Header */}
+      <section className="elevated-card rounded-2xl border border-[var(--border-strong)] p-5 sm:p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
           <div className="space-y-2 max-w-3xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/35 text-indigo-300 text-xs font-semibold">
-              <Sparkles className="w-3.5 h-3.5" />
-              Focused Practice Arena · Dedicated PySpark SQL Track
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-3 py-1 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+              <Sparkles className="h-3.5 w-3.5" />
+              FOCUSED SQL PRACTICE ARENA · 28 CORE FUNCTIONS
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--text-primary)]">
               28 Core PySpark SQL Functions{' '}
-              <span className="text-indigo-400">· {totalQuestions} Animated Problems</span>
+              <span className="text-emerald-600 dark:text-emerald-400">
+                · {totalQuestions} Animated Problems
+              </span>
             </h1>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Master all <strong className="text-white">28 essential functions</strong> (8 curated problems each: 5 Easy, 2 Medium, 1 Hard) with runnable{' '}
-              <code className="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 font-mono text-xs">
-                spark.createDataFrame(...)
-              </code>{' '}
-              inputs, live row-by-row Catalyst &amp; DAG execution animations, and verified solutions.
+            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+              Study the clear concept guide, null rules, and animated row-by-row transformation for
+              every function, then solve all 8 curated problems (Easy 1–5, Medium 1–2, Hard 1).
             </p>
           </div>
 
           <div className="grid grid-cols-3 gap-3 shrink-0">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3 text-center">
-              <div className="text-xl font-extrabold text-emerald-400 font-mono">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-4 py-3 text-center">
+              <div className="font-mono text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
                 {solvedIds.size}
-                <span className="text-xs text-slate-500 font-normal">/{totalQuestions}</span>
+                <span className="text-xs font-normal text-[var(--text-muted)]">
+                  /{totalQuestions}
+                </span>
               </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Questions Solved</div>
+              <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">Questions Solved</div>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3 text-center">
-              <div className="text-xl font-extrabold text-indigo-400 font-mono">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-4 py-3 text-center">
+              <div className="font-mono text-xl font-extrabold text-indigo-600 dark:text-indigo-400">
                 {masteredFunctionsCount}
-                <span className="text-xs text-slate-500 font-normal">/{ALL_SQL_FUNCTIONS.length}</span>
+                <span className="text-xs font-normal text-[var(--text-muted)]">
+                  /{ALL_SQL_FUNCTIONS.length}
+                </span>
               </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Functions 8/8</div>
+              <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">Mastered 8/8</div>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3 text-center">
-              <div className="text-xl font-extrabold text-amber-400 font-mono">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-4 py-3 text-center">
+              <div className="font-mono text-xl font-extrabold text-amber-600 dark:text-amber-400">
                 {Math.round((solvedIds.size / totalQuestions) * 100)}%
               </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Mastery</div>
+              <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">Progress</div>
             </div>
           </div>
         </div>
 
-        {/* Search & Filter Controls */}
-        <div className="mt-5 pt-5 border-t border-slate-800/80 flex flex-col gap-3">
+        {/* Search & Filters */}
+        <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
           <div className="flex flex-col md:flex-row gap-3">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search function (e.g. coalesce, lag, explode) or question keyword..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700/80 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] py-2 pl-9 pr-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-indigo-500 focus:outline-none"
               />
             </div>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-xs text-slate-400 flex items-center gap-1 mr-1">
-                <Filter className="w-3.5 h-3.5" />
-                Difficulty:
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 inline-flex items-center gap-1 text-xs font-medium text-[var(--text-muted)]">
+                <Filter className="h-3.5 w-3.5" />
+                Level:
               </span>
               {DIFFICULTIES.map((diff) => {
                 const active = selectedDifficulty === diff;
@@ -478,11 +508,11 @@ export function SqlFunctionsPracticeView() {
                     key={diff}
                     type="button"
                     onClick={() => setSelectedDifficulty(diff)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                    className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
                       diff === 'All'
                         ? active
-                          ? 'bg-indigo-500/25 text-indigo-200 border-indigo-400/60'
-                          : 'bg-slate-900/70 text-slate-400 border-slate-700/70 hover:text-slate-200'
+                          ? 'border-indigo-600 bg-indigo-600 text-white'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-secondary)] hover:border-indigo-500/40'
                         : difficultyStyles(diff, active)
                     }`}
                   >
@@ -490,10 +520,27 @@ export function SqlFunctionsPracticeView() {
                   </button>
                 );
               })}
+
+              <span className="mx-1 opacity-30">|</span>
+
+              {(['all', 'todo', 'solved'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold capitalize transition ${
+                    statusFilter === st
+                      ? 'border-emerald-600 bg-emerald-600 text-white'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-secondary)] hover:border-emerald-500/40'
+                  }`}
+                >
+                  {st === 'all' ? 'All Status' : st}
+                </button>
+              ))}
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex flex-wrap items-center gap-1.5">
             {CATEGORIES.map((cat) => {
               const active = selectedCategory === cat;
               return (
@@ -501,10 +548,10 @@ export function SqlFunctionsPracticeView() {
                   key={cat}
                   type="button"
                   onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                  className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                     active
-                      ? 'bg-sky-500/20 text-sky-200 border-sky-400/60'
-                      : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:border-slate-700 hover:text-slate-200'
+                      ? 'border-indigo-600 bg-indigo-600 text-white shadow-2xs'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-secondary)] hover:border-indigo-500/40 hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {cat}
@@ -515,20 +562,20 @@ export function SqlFunctionsPracticeView() {
         </div>
       </section>
 
-      {/* 28-Function Compact Focus Strip */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-        <div className="flex items-center justify-between mb-3">
-          <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-            <Layers className="w-3.5 h-3.5 text-indigo-400" />
+      {/* 28-Function Compact Grid Switcher */}
+      <section className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            <Layers className="h-3.5 w-3.5 text-indigo-500" />
             Select Function ({filteredFunctions.length} matching of {ALL_SQL_FUNCTIONS.length})
           </div>
-          <span className="text-[11px] text-slate-500">
-            8 questions per function · click any pill to focus
+          <span className="text-xs text-[var(--text-muted)]">
+            8 curated questions per function · click any function pill to focus
           </span>
         </div>
 
         {filteredFunctions.length === 0 ? (
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-center text-sm text-slate-400">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-6 text-center text-sm text-[var(--text-muted)]">
             No functions match &ldquo;{searchQuery}&rdquo; in {selectedCategory}.{' '}
             <button
               type="button"
@@ -536,7 +583,7 @@ export function SqlFunctionsPracticeView() {
                 setSearchQuery('');
                 setSelectedCategory('All');
               }}
-              className="text-indigo-400 underline ml-1 cursor-pointer"
+              className="ml-1 cursor-pointer font-semibold text-indigo-600 underline dark:text-indigo-400"
             >
               Reset filters
             </button>
@@ -552,36 +599,38 @@ export function SqlFunctionsPracticeView() {
                   key={fn.id}
                   type="button"
                   onClick={() => selectFunction(fn)}
-                  className={`group rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
+                  className={`cursor-pointer rounded-xl border px-3 py-2 text-left transition ${
                     isSelected
-                      ? 'bg-indigo-600/20 border-indigo-400 shadow-md shadow-indigo-950/50'
-                      : 'bg-slate-950/60 border-slate-800/90 hover:border-slate-600 hover:bg-slate-900'
+                      ? 'border-indigo-500 bg-indigo-500/12 ring-2 ring-indigo-500/20'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] hover:border-indigo-500/40'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
                     <span
-                      className={`font-mono text-xs font-bold truncate ${
-                        isSelected ? 'text-indigo-200' : 'text-slate-200'
+                      className={`truncate font-mono text-xs font-bold ${
+                        isSelected
+                          ? 'text-indigo-700 dark:text-indigo-300'
+                          : 'text-[var(--text-primary)]'
                       }`}
                     >
                       {fn.name}()
                     </span>
                     <span
-                      className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
+                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
                         allDone
-                          ? 'bg-emerald-500/20 text-emerald-300'
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                           : solvedCount > 0
-                            ? 'bg-sky-500/15 text-sky-300'
-                            : 'bg-slate-800 text-slate-400'
+                            ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                            : 'bg-[var(--bg-elevated)] text-[var(--text-muted)]'
                       }`}
                     >
                       {solvedCount}/8
                     </span>
                   </div>
-                  <div className="mt-1.5 h-1 rounded-full bg-slate-800 overflow-hidden">
+                  <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
                     <div
                       className={`h-full transition-all duration-300 ${
-                        allDone ? 'bg-emerald-400' : 'bg-indigo-400'
+                        allDone ? 'bg-emerald-500' : 'bg-indigo-500'
                       }`}
                       style={{ width: `${(solvedCount / fn.questions.length) * 100}%` }}
                     />
@@ -593,95 +642,195 @@ export function SqlFunctionsPracticeView() {
         )}
       </section>
 
-      {/* Active Function Signature & Catalyst Note */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 space-y-4">
+      {/* Active Function Header + Concept Clarity Guide */}
+      <section className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-5 sm:p-6 space-y-4">
         <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
-          <div className="space-y-2">
+          <div className="space-y-2.5 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xl font-extrabold font-mono text-white">
+              <span className="font-mono text-2xl font-extrabold text-[var(--text-primary)]">
                 {activeFn.name}()
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700">
+              <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-secondary)]">
                 {activeFn.category}
               </span>
-              <span
-                className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${dagMeta.badgeClass}`}
-              >
+              <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${dagMeta.badgeClass}`}>
                 {dagMeta.label}
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+              <span className="rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
                 {activeFn.internalsTag}
               </span>
             </div>
 
-            <div className="inline-block rounded-lg bg-slate-950 border border-slate-800 px-3 py-1.5 text-xs font-mono text-sky-300">
+            <div className="inline-block rounded-lg border border-slate-700/50 bg-[var(--bg-code)] px-3 py-1.5 font-mono text-xs text-cyan-200">
               {activeFn.signature}
             </div>
 
-            <p className="text-sm text-slate-300 leading-relaxed max-w-4xl">
+            <p className="text-[14px] leading-relaxed text-[var(--text-secondary)] max-w-4xl">
               <RichInlineText text={activeFn.sparkNote} />
             </p>
           </div>
+
+          {fnGuide && (
+            <button
+              type="button"
+              onClick={() => setShowConceptGuide((v) => !v)}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 self-start rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3.5 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-500/18 dark:text-indigo-300"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              {showConceptGuide ? 'Hide Concept Guide' : 'Show Concept Guide'}
+              {showConceptGuide ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </button>
+          )}
         </div>
 
-        {/* Question Selector Tabs (Easy 1-5, Medium 1-2, Hard 1) */}
-        <div className="pt-4 border-t border-slate-800/80 flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-slate-400 mr-1">Questions:</span>
-          {questionListForRender.map((item) => {
-            const isSelected = item.id === activeQuestion.id;
-            const isSolved = solvedIds.has(item.id);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveQuestionId(item.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                  isSelected
-                    ? difficultyStyles(item.difficulty, true)
-                    : 'bg-slate-950/70 text-slate-300 border-slate-800 hover:border-slate-600'
-                }`}
-              >
-                {isSolved ? (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                ) : (
-                  <Circle className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                )}
-                <span>
-                  {item.difficulty} Q{item.number}
-                </span>
-              </button>
-            );
-          })}
-          {selectedDifficulty !== 'All' && visibleQuestions.length === 0 && (
-            <span className="text-xs text-amber-300 ml-2">
-              No search matches under {selectedDifficulty}; showing all 8 questions for{' '}
-              <code>{activeFn.name}()</code>.
+        {/* Dedicated Concept Blueprint Guide for Active Function */}
+        {fnGuide && showConceptGuide && (
+          <div className="space-y-3 rounded-xl border border-indigo-500/25 bg-[var(--bg-stage)] p-4 sm:p-5">
+            <div className="grid gap-3.5 lg:grid-cols-3">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
+                  <Lightbulb className="h-3.5 w-3.5" />
+                  1. What It Does
+                </div>
+                <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                  <RichInlineText text={fnGuide.plainEnglish} />
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-300">
+                  <Zap className="h-3.5 w-3.5" />
+                  2. How Spark Evaluates It
+                </div>
+                <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                  <RichInlineText text={fnGuide.howItTransforms} />
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-3.5 space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  3. NULL &amp; Interview Trap
+                </div>
+                <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                  <RichInlineText text={fnGuide.nullAndEdgeRule} />
+                </p>
+              </div>
+            </div>
+
+            {/* Visual Micro-Example Trace Strip */}
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 font-mono text-xs">
+              <span className="font-bold uppercase tracking-wider text-[10px] text-[var(--text-muted)]">
+                Quick Visual:
+              </span>
+              <span className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-sky-700 dark:text-sky-300">
+                {fnGuide.sampleTrace.input}
+              </span>
+              <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+              <span className="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 font-semibold text-indigo-700 dark:text-indigo-300">
+                {fnGuide.sampleTrace.operation}
+              </span>
+              <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+              <span className="rounded-md border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 font-bold text-emerald-700 dark:text-emerald-300">
+                {fnGuide.sampleTrace.output}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Question Selector Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs font-semibold text-[var(--text-muted)]">
+              Questions:
             </span>
-          )}
+            {questionListForRender.map((item) => {
+              const isSelected = item.id === activeQuestion.id;
+              const isSolved = solvedIds.has(item.id);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveQuestionId(item.id)}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                    isSelected
+                      ? difficultyStyles(item.difficulty, true)
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-secondary)] hover:border-indigo-500/45'
+                  }`}
+                >
+                  {isSolved ? (
+                    <CheckCircle2
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        isSelected ? 'text-white' : 'text-emerald-500'
+                      }`}
+                    />
+                  ) : (
+                    <Circle
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        isSelected ? 'text-white/75' : 'text-[var(--text-muted)]'
+                      }`}
+                    />
+                  )}
+                  <span>
+                    {item.difficulty} Q{item.number}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={activeQuestionIndex <= 0}
+              onClick={() =>
+                setActiveQuestionId(questionListForRender[activeQuestionIndex - 1].id)
+              }
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-indigo-500/45 disabled:opacity-35"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Prev Q
+            </button>
+            <button
+              type="button"
+              disabled={activeQuestionIndex >= questionListForRender.length - 1}
+              onClick={() =>
+                setActiveQuestionId(questionListForRender[activeQuestionIndex + 1].id)
+              }
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-indigo-500/45 disabled:opacity-35"
+            >
+              Next Q
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </section>
 
-      {/* Main Focused Question & Live Animation Workspace */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        {/* Left: Prompt, Input Setup Code & Input Tables */}
+      {/* Main Question & Interactive Transformation Workspace */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        {/* Left: Prompt, Runnable Setup Code & Input Tables */}
         <div className="xl:col-span-5 space-y-5">
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 space-y-4">
+          <div className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-5 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2">
                   <span
-                    className={`px-2.5 py-0.5 rounded-md text-xs font-bold border ${difficultyStyles(
+                    className={`rounded-md border px-2.5 py-0.5 text-xs font-bold ${difficultyStyles(
                       activeQuestion.difficulty,
                       true
                     )}`}
                   >
                     {activeQuestion.difficulty} · Question {activeQuestion.number}
                   </span>
-                  <span className="text-xs font-mono text-slate-500">
+                  <span className="font-mono text-xs text-[var(--text-muted)]">
                     {activeFn.name}()
                   </span>
                 </div>
-                <h2 className="text-base font-bold text-white leading-snug">
+                <h2 className="text-base font-bold leading-snug text-[var(--text-primary)]">
                   <RichInlineText text={activeQuestion.prompt} />
                 </h2>
               </div>
@@ -689,20 +838,20 @@ export function SqlFunctionsPracticeView() {
               <button
                 type="button"
                 onClick={() => toggleSolved(activeQuestion.id)}
-                className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                   solvedIds.has(activeQuestion.id)
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
-                    : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-emerald-500/50 hover:text-emerald-200'
+                    ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-secondary)] hover:border-emerald-500/45'
                 }`}
               >
                 {solvedIds.has(activeQuestion.id) ? (
                   <>
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
                     Solved
                   </>
                 ) : (
                   <>
-                    <Circle className="w-3.5 h-3.5" />
+                    <Circle className="h-3.5 w-3.5" />
                     Mark Solved
                   </>
                 )}
@@ -710,38 +859,38 @@ export function SqlFunctionsPracticeView() {
             </div>
 
             {/* Runnable Input Code */}
-            <div className="rounded-xl border border-slate-800 bg-slate-950 overflow-hidden">
-              <div className="flex items-center justify-between px-3 py-2 bg-slate-900/90 border-b border-slate-800">
-                <span className="text-[11px] font-mono font-semibold text-slate-300 flex items-center gap-1.5">
-                  <Database className="w-3.5 h-3.5 text-sky-400" />
+            <div className="overflow-hidden rounded-xl border border-slate-700/60 bg-[var(--bg-code)]">
+              <div className="flex items-center justify-between border-b border-white/10 bg-white/5 px-3 py-2">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-slate-200">
+                  <Database className="h-3.5 w-3.5 text-sky-400" />
                   Input DataFrame Setup (PySpark)
                 </span>
                 <button
                   type="button"
                   onClick={() => handleCopy('input', activeQuestion.inputCode)}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-white/10 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-white/20"
                 >
                   {copiedKey === 'input' ? (
                     <>
-                      <Check className="w-3 h-3 text-emerald-400" />
+                      <Check className="h-3 w-3 text-emerald-400" />
                       Copied
                     </>
                   ) : (
                     <>
-                      <Copy className="w-3 h-3" />
+                      <Copy className="h-3 w-3" />
                       Copy Input
                     </>
                   )}
                 </button>
               </div>
-              <pre className="p-3 text-xs font-mono text-sky-200 overflow-x-auto leading-relaxed">
+              <pre className="overflow-x-auto p-3.5 font-mono text-xs leading-relaxed text-sky-200">
                 <code>{activeQuestion.inputCode}</code>
               </pre>
             </div>
 
             {/* Visual Input Tables */}
             <div className="space-y-3">
-              <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+              <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                 Rendered Input Table{activeQuestion.inputTables.length > 1 ? 's' : ''}
               </div>
               {activeQuestion.inputTables.map((tbl, idx) => (
@@ -756,22 +905,22 @@ export function SqlFunctionsPracticeView() {
           </div>
         </div>
 
-        {/* Right: Interactive Execution Animation + DAG + Solution */}
+        {/* Right: Genuine 3-Stage Live Transformation Animator + DAG + Solution */}
         <div className="xl:col-span-7 space-y-5">
-          {/* Interactive Animation Theater */}
-          <div className="rounded-2xl border border-indigo-500/35 bg-slate-900/90 p-5 space-y-4">
+          {/* Interactive Execution & Transformation Theater */}
+          <div className="elevated-card rounded-2xl border border-indigo-500/35 p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
-                <div className="text-xs font-semibold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
-                  <Zap className="w-3.5 h-3.5" />
-                  Row-by-Row Execution &amp; Spark DAG Animation
+                <div className="inline-flex items-center gap-1.5 font-mono text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
+                  <Zap className="h-3.5 w-3.5" />
+                  Row-by-Row Transformation &amp; Spark DAG Animation
                 </div>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                   <RichInlineText text={activeQuestion.animationHint} />
                 </p>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -782,16 +931,16 @@ export function SqlFunctionsPracticeView() {
                       setIsPlaying((p) => !p);
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500"
                 >
                   {isPlaying ? (
                     <>
-                      <Pause className="w-3.5 h-3.5" />
+                      <Pause className="h-3.5 w-3.5" />
                       Pause
                     </>
                   ) : (
                     <>
-                      <Play className="w-3.5 h-3.5" />
+                      <Play className="h-3.5 w-3.5" />
                       {isAnimationDone ? 'Replay' : 'Play'}
                     </>
                   )}
@@ -802,10 +951,10 @@ export function SqlFunctionsPracticeView() {
                     setIsPlaying(false);
                     setAnimStep((s) => Math.min(totalAnimSteps - 1, s + 1));
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-indigo-500/45"
                   title="Advance 1 row step"
                 >
-                  <SkipForward className="w-3.5 h-3.5" />
+                  <SkipForward className="h-3.5 w-3.5" />
                   Step
                 </button>
                 <button
@@ -814,70 +963,161 @@ export function SqlFunctionsPracticeView() {
                     setIsPlaying(false);
                     setAnimStep(0);
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-indigo-500/45"
                   title="Reset animation"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  <RotateCcw className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSpeedMs((s) => (s === 900 ? 550 : 900))}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold bg-slate-800 hover:bg-slate-700 text-sky-300 cursor-pointer"
+                  onClick={() => setSpeedMs((s) => (s === 1050 ? 600 : 1050))}
+                  className="cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-2.5 py-1.5 font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-300"
                   title="Toggle animation speed"
                 >
-                  {speedMs === 900 ? '1x' : '1.6x'}
+                  {speedMs === 1050 ? '1x' : '1.7x'}
                 </button>
+              </div>
+            </div>
+
+            {/* Live Active-Row Transformation Lens (Shows exact row entering operator -> transformed values) */}
+            <div className="stage-dots rounded-xl border border-indigo-500/25 bg-[var(--bg-stage)] p-4">
+              <div className="mb-2.5 flex items-center justify-between font-mono text-[11px]">
+                <span className="font-bold text-indigo-600 dark:text-indigo-300">
+                  LIVE ROW TRACE · FRAME {animStep + 1} / {totalAnimSteps}
+                </span>
+                <span className="text-[var(--text-muted)]">
+                  {isAnimationDone
+                    ? 'Execution Complete — Full Output Materialized'
+                    : `Processing Row #${(activeInputRow ?? 0) + 1}`}
+                </span>
+              </div>
+
+              <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
+                {/* Active Input Tuple Pill */}
+                <div className="flex-1 rounded-xl border border-sky-500/35 bg-[var(--bg-surface)] p-3">
+                  <div className="font-mono text-[10px] font-bold uppercase text-sky-600 dark:text-sky-400">
+                    Input Row #{(activeInputRow ?? 0) + 1}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5 font-mono text-xs">
+                    {currentInputTuplePairs.length > 0 ? (
+                      currentInputTuplePairs.map((pair) => (
+                        <span
+                          key={pair.col}
+                          className="rounded-md border border-sky-500/25 bg-sky-500/10 px-2 py-0.5 text-[var(--text-primary)]"
+                        >
+                          <span className="text-[var(--text-muted)]">{pair.col}=</span>
+                          <strong>{pair.val}</strong>
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-[var(--text-muted)] italic">empty partition</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Animated Arrow + Function Operator Pill */}
+                <div className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-indigo-500/45 bg-indigo-500/10 px-3 py-2 font-mono text-xs font-bold text-indigo-700 dark:text-indigo-300 shrink-0">
+                  <svg viewBox="0 0 24 12" className="h-3 w-5 shrink-0" aria-hidden="true">
+                    <line
+                      x1="1"
+                      y1="6"
+                      x2="18"
+                      y2="6"
+                      stroke="#6366f1"
+                      strokeWidth="2"
+                      className="animate-flow"
+                    />
+                    <polygon points="17,3 23,6 17,9" fill="#6366f1" />
+                  </svg>
+                  <span>{activeFn.name}()</span>
+                  <svg viewBox="0 0 24 12" className="h-3 w-5 shrink-0" aria-hidden="true">
+                    <line
+                      x1="1"
+                      y1="6"
+                      x2="18"
+                      y2="6"
+                      stroke="#10b981"
+                      strokeWidth="2"
+                      className="animate-flow"
+                    />
+                    <polygon points="17,3 23,6 17,9" fill="#10b981" />
+                  </svg>
+                </div>
+
+                {/* Output Sample Tuple Pill */}
+                <div className="flex-1 rounded-xl border border-emerald-500/35 bg-[var(--bg-surface)] p-3">
+                  <div className="font-mono text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400">
+                    {isAnimationDone ? 'Final Output Row' : 'Emitted Stream Row'}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5 font-mono text-xs">
+                    {activeOutRowValues.length > 0 ? (
+                      activeOutRowValues.map((pair) => (
+                        <span
+                          key={pair.col}
+                          className="rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[var(--text-primary)]"
+                        >
+                          <span className="text-[var(--text-muted)]">{pair.col}=</span>
+                          <strong>{pair.val}</strong>
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-[var(--text-muted)] italic">0 rows matched</span>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
 
             {/* Stage DAG Visualizer Strip */}
-            <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-3.5">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-3.5">
               <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5 text-xs">
                 <div className="flex-1 rounded-lg border border-sky-500/35 bg-sky-500/10 px-3 py-2">
-                  <div className="text-[10px] font-mono uppercase text-sky-400">Input Stage</div>
-                  <div className="font-semibold text-slate-200 mt-0.5">{dagMeta.stageLeft}</div>
+                  <div className="font-mono text-[10px] font-bold uppercase text-sky-700 dark:text-sky-400">
+                    Input Stage
+                  </div>
+                  <div className="mt-0.5 font-semibold text-[var(--text-primary)]">
+                    {dagMeta.stageLeft}
+                  </div>
                 </div>
 
-                <div className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-dashed border-slate-700 bg-slate-900/80">
+                <div className="flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5">
                   <GitBranch
-                    className={`w-3.5 h-3.5 shrink-0 ${
-                      dagMeta.hasShuffle ? 'text-amber-400' : 'text-emerald-400'
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      dagMeta.hasShuffle ? 'text-amber-500' : 'text-emerald-500'
                     }`}
                   />
                   <span
-                    className={`font-mono text-[11px] font-semibold ${
-                      dagMeta.hasShuffle ? 'text-amber-300' : 'text-emerald-300'
+                    className={`font-mono text-[11px] font-bold ${
+                      dagMeta.hasShuffle
+                        ? 'text-amber-700 dark:text-amber-300'
+                        : 'text-emerald-700 dark:text-emerald-300'
                     }`}
                   >
                     {dagMeta.connector}
                   </span>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-500 shrink-0 hidden md:block" />
                 </div>
 
                 <div className="flex-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2">
-                  <div className="text-[10px] font-mono uppercase text-emerald-400">
+                  <div className="font-mono text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400">
                     Output Emit · {activeFn.name}()
                   </div>
-                  <div className="font-semibold text-slate-200 mt-0.5">{dagMeta.stageRight}</div>
+                  <div className="mt-0.5 font-semibold text-[var(--text-primary)]">
+                    {dagMeta.stageRight}
+                  </div>
                 </div>
               </div>
-              <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
-                <span>{dagMeta.summary}</span>
-                <span className="font-mono text-indigo-300 shrink-0 ml-3">
-                  Frame {animStep + 1} / {totalAnimSteps}
-                </span>
-              </div>
+              <div className="mt-2 text-xs text-[var(--text-muted)]">{dagMeta.summary}</div>
             </div>
 
-            {/* Live Row Transformation Stream */}
+            {/* Side-by-Side Live Table Reveal */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-sky-300 flex items-center justify-between">
-                  <span>1. Input Row Cursor</span>
-                  <span className="font-mono text-[11px] text-slate-400">
+                <div className="flex items-center justify-between text-xs font-semibold text-sky-700 dark:text-sky-300">
+                  <span>1. Input Partition Cursor</span>
+                  <span className="font-mono text-[11px] text-[var(--text-muted)]">
                     {activeInputRow !== undefined
                       ? `Reading row #${activeInputRow + 1}`
-                      : 'Empty partition'}
+                      : 'Empty'}
                   </span>
                 </div>
                 <DataTableCard
@@ -888,12 +1128,12 @@ export function SqlFunctionsPracticeView() {
               </div>
 
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-emerald-300 flex items-center justify-between">
+                <div className="flex items-center justify-between text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                   <span>2. Animated Output Result</span>
-                  <span className="font-mono text-[11px] text-slate-400">
+                  <span className="font-mono text-[11px] text-[var(--text-muted)]">
                     {isAnimationDone
-                      ? `All ${activeQuestion.expectedOutput.rows.length} rows materialized`
-                      : 'Streaming output...'}
+                      ? `${activeQuestion.expectedOutput.rows.length} row(s) materialized`
+                      : 'Transforming...'}
                   </span>
                 </div>
                 <DataTableCard
@@ -915,14 +1155,16 @@ export function SqlFunctionsPracticeView() {
             </div>
           </div>
 
-          {/* Verified Solution Toggle Panel */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 space-y-4">
+          {/* Solution Reveal Card */}
+          <div className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <Code2 className="w-4 h-4 text-emerald-400" />
-                <h3 className="text-sm font-bold text-white">PySpark Solution Code</h3>
-                <span className="text-xs text-slate-500">
-                  Try solving it first, then reveal to compare
+                <Code2 className="h-4 w-4 text-emerald-500" />
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                  PySpark Solution Code
+                </h3>
+                <span className="text-xs text-[var(--text-muted)]">
+                  Try solving mentally first, then reveal to compare
                 </span>
               </div>
 
@@ -931,16 +1173,16 @@ export function SqlFunctionsPracticeView() {
                   <button
                     type="button"
                     onClick={() => handleCopy('solution', activeQuestion.solutionCode)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-200 hover:text-white border border-slate-700 cursor-pointer"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-indigo-500/45"
                   >
                     {copiedKey === 'solution' ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <Check className="h-3.5 w-3.5 text-emerald-500" />
                         Copied
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3.5 h-3.5" />
+                        <Copy className="h-3.5 w-3.5" />
                         Copy Solution
                       </>
                     )}
@@ -949,20 +1191,20 @@ export function SqlFunctionsPracticeView() {
                 <button
                   type="button"
                   onClick={() => setShowSolution((s) => !s)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition ${
                     showSolution
-                      ? 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
-                      : 'bg-emerald-600/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-600/30'
+                      ? 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-primary)]'
+                      : 'border-emerald-600 bg-emerald-600 text-white shadow-xs hover:bg-emerald-500'
                   }`}
                 >
                   {showSolution ? (
                     <>
-                      <EyeOff className="w-3.5 h-3.5" />
+                      <EyeOff className="h-3.5 w-3.5" />
                       Hide Solution
                     </>
                   ) : (
                     <>
-                      <Eye className="w-3.5 h-3.5" />
+                      <Eye className="h-3.5 w-3.5" />
                       Reveal Solution Code
                     </>
                   )}
@@ -971,18 +1213,16 @@ export function SqlFunctionsPracticeView() {
             </div>
 
             {showSolution ? (
-              <pre className="rounded-xl border border-emerald-500/30 bg-slate-950 p-4 text-xs sm:text-sm font-mono text-emerald-200 overflow-x-auto leading-relaxed">
+              <pre className="overflow-x-auto rounded-xl border border-emerald-500/35 bg-[var(--bg-code)] p-4 font-mono text-xs sm:text-sm leading-relaxed text-emerald-200">
                 <code>{activeQuestion.solutionCode}</code>
               </pre>
             ) : (
-              <div className="rounded-xl border border-dashed border-slate-700/80 bg-slate-950/60 p-4 text-xs text-slate-400 flex items-center justify-between">
-                <span>
-                  Solution hidden for active recall. Check your expected columns{' '}
-                  <code className="text-sky-300 font-mono">
-                    [{activeQuestion.expectedOutput.columns.join(', ')}]
-                  </code>{' '}
-                  against the animated output above!
-                </span>
+              <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-stage)] p-4 text-xs text-[var(--text-muted)]">
+                Solution hidden for active recall. Check your output schema{' '}
+                <code className="font-mono font-semibold text-indigo-600 dark:text-indigo-300">
+                  [{activeQuestion.expectedOutput.columns.join(', ')}]
+                </code>{' '}
+                against the animated result above!
               </div>
             )}
           </div>

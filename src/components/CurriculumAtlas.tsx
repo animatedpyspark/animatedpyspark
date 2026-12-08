@@ -181,54 +181,58 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
             Watch real data rows split across partitions, filter inside Catalyst, pack into Tungsten bytes, shuffle across executors, and light up every tab of Spark UI.
           </p>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => onSelectTopic(nextTopic.id)}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition hover:brightness-110 active:scale-[0.98]"
-            >
-              <Play className="h-4 w-4" />
-              {completedIds.size > 0
-                ? `Resume #${String(nextTopic.number).padStart(2, '0')} ${nextTopic.shortTitle}`
-                : 'Start From Zero (Lesson 01)'}
-              <ArrowRight className="h-4 w-4" />
-            </button>
+          <div className="space-y-3 pt-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onSelectTopic(nextTopic.id)}
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition hover:brightness-110 active:scale-[0.98]"
+              >
+                <Play className="h-4 w-4" />
+                {completedIds.size > 0
+                  ? `Resume #${String(nextTopic.number).padStart(2, '0')} ${nextTopic.shortTitle}`
+                  : 'Start From Zero (Lesson 01)'}
+                <ArrowRight className="h-4 w-4" />
+              </button>
 
-            <button
-              type="button"
-              onClick={onOpenFunctionsLab}
-              className="inline-flex items-center gap-2 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-4 py-2.5 text-xs font-semibold text-indigo-700 shadow-xs transition hover:border-indigo-500/60 dark:text-indigo-300"
-            >
-              <Cpu className="h-3.5 w-3.5" />
-              Functions Line-by-Line X-Ray
-            </button>
+              <button
+                type="button"
+                onClick={onOpenSqlFunctions}
+                className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/45 bg-emerald-500/12 px-4 py-2.5 text-sm font-semibold text-emerald-700 shadow-xs transition hover:bg-emerald-500/20 dark:text-emerald-300"
+              >
+                <Sparkles className="h-4 w-4" />
+                28 SQL Functions · 224 Qs
+              </button>
+            </div>
 
-            <button
-              type="button"
-              onClick={onOpenSqlFunctions}
-              className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/12 px-4 py-2.5 text-xs font-semibold text-emerald-700 shadow-xs transition hover:border-emerald-500/70 dark:text-emerald-300"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              28 SQL Functions · 224 Animated Qs
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onSelectTopic('spark-ui-anatomy')}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--text-primary)] shadow-xs transition hover:border-indigo-500/40"
-            >
-              <Monitor className="h-3.5 w-3.5 text-indigo-500" />
-              Spark UI Blueprint Simulator
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowCalc((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-[var(--text-muted)] transition hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-            >
-              <Sliders className="h-3.5 w-3.5" />
-              Sizing Calc
-            </button>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium text-[var(--text-muted)]">
+              <button
+                type="button"
+                onClick={onOpenFunctionsLab}
+                className="inline-flex items-center gap-1.5 text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                <Cpu className="h-3.5 w-3.5" />
+                Functions Line-by-Line X-Ray
+              </button>
+              <span className="opacity-35">·</span>
+              <button
+                type="button"
+                onClick={() => onSelectTopic('spark-ui-anatomy')}
+                className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] hover:underline"
+              >
+                <Monitor className="h-3.5 w-3.5 text-indigo-500" />
+                Spark UI Blueprint Simulator
+              </button>
+              <span className="opacity-35">·</span>
+              <button
+                type="button"
+                onClick={() => setShowCalc((v) => !v)}
+                className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] hover:underline"
+              >
+                <Sliders className="h-3.5 w-3.5" />
+                {showCalc ? 'Hide Sizing Calc' : 'Cluster Sizing Calc'}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -326,6 +330,75 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
             </div>
           </div>
         </div>
+      </section>
+
+      {/* 3 Clear Study Workspaces */}
+      <section className="grid gap-4 md:grid-cols-3">
+        <button
+          type="button"
+          onClick={() => onSelectTopic(nextTopic.id)}
+          className="elevated-card group flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] p-5 text-left transition hover:-translate-y-0.5 hover:border-indigo-500/50"
+        >
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500/12 px-2.5 py-1 font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-300">
+              <Layers className="h-3.5 w-3.5" />
+              WORKSPACE 01 · {topics.length} TOPICS
+            </div>
+            <h2 className="text-base font-bold text-[var(--text-primary)] group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
+              Visual Engine &amp; Architecture Course
+            </h2>
+            <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+              Go from zero to internals: step through interactive code + animations for partitions, Catalyst, Tungsten, Parquet encryption, and Spark UI.
+            </p>
+          </div>
+          <div className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+            Browse 22 Lessons <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenFunctionsLab}
+          className="elevated-card group flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] p-5 text-left transition hover:-translate-y-0.5 hover:border-cyan-500/50"
+        >
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500/12 px-2.5 py-1 font-mono text-[11px] font-bold text-cyan-700 dark:text-cyan-300">
+              <Cpu className="h-3.5 w-3.5" />
+              WORKSPACE 02 · BACKEND X-RAY
+            </div>
+            <h2 className="text-base font-bold text-[var(--text-primary)] group-hover:text-cyan-600 dark:group-hover:text-cyan-400">
+              Functions Line-by-Line Memory X-Ray
+            </h2>
+            <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+              Click any PySpark code line to trace what the Driver requests, how DAG stages split, and exact JVM Heap vs Tungsten Off-Heap usage.
+            </p>
+          </div>
+          <div className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-cyan-700 dark:text-cyan-400">
+            Open Code X-Ray Lab <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenSqlFunctions}
+          className="elevated-card group flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] p-5 text-left transition hover:-translate-y-0.5 hover:border-emerald-500/50"
+        >
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/12 px-2.5 py-1 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+              <Sparkles className="h-3.5 w-3.5" />
+              WORKSPACE 03 · 28 FUNCTIONS · 224 Qs
+            </div>
+            <h2 className="text-base font-bold text-[var(--text-primary)] group-hover:text-emerald-600 dark:group-hover:text-emerald-400">
+              28 SQL Functions Practice Arena
+            </h2>
+            <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+              <RichInlineText text="Drill `col`, `when`, `coalesce`, `window`, `lag`/`lead`, `explode`, and `get_json_object` with concept rules, animated row traces, and solutions." />
+            </p>
+          </div>
+          <div className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+            Practice 224 Problems <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
+          </div>
+        </button>
       </section>
 
       {/* Optional Cluster Sizing Calculator */}

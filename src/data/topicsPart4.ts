@@ -292,14 +292,14 @@ res = (
               'Driver slices paths into `128 MB` `FilePartition` splits. Executor opens file stream, seeks straight to `EOF - 8` (`4-byte Footer Length + PAR1`), parses `FileMetaData` Thrift struct FIRST before touching 1 row byte!',
           },
           {
-            label: 'Step 2 — Footer Skipping + Dremel Repetition (`R`) & Definition (`D`) Decoding',
+            label: 'Step 2 — Skip Whole Row Groups & Decode Nulls Without Object Overhead',
             detail:
-              '`ParquetFilters` inspects RowGroup `[min, max]` + optional **Parquet Bloom Filters**. Surviving columns encode optional/repeated nested arrays tightly via Google **Dremel `R` / `D` bitpacked integers** without storing heavy NULL pointers.',
+              'Before reading rows, Spark checks each Row Group’s **`[min, max]` summary** and optional **Bloom Filter**. If you filter `amount > 900` and a Row Group’s `max(amount)` is `450`, Spark skips the entire 128 MB chunk! For surviving chunks, Spark stores `null`s and nested lists using compact **Repetition (`R`) and Definition (`D`) bit-numbers** — avoiding heavy Java null-wrapper objects.',
           },
           {
-            label: 'Step 3 — Dictionary/RLE Unpack → Off-Heap `ColumnarBatch` (`4,096 rows`)',
+            label: 'Step 3 — Decode Batches of 4,096 Rows Straight Into Off-Heap RAM',
             detail:
-              '`VectorizedParquetRecordReader` issues coalesced HTTP Range GETs ONLY on projected ColumnChunks, unpacks dictionaries/RLE straight into `OffHeapColumnVector` slices feeding `WholeStageCodegen *(1)` zero-GC loops!',
+              '`VectorizedParquetRecordReader` issues combined byte-range fetches ONLY for columns in your `.select()` and decodes repeating values straight into reusable 4,096-row off-heap arrays (`ColumnarBatch`), keeping JVM Garbage Collection near `0%`!',
           },
         ],
         callout: {
@@ -321,14 +321,14 @@ res = (
               'Cloud storage encrypts the entire `.parquet` file at rest using one key. When Spark reads via `S3AFileSystem`, AWS/Azure decrypts the entire HTTP stream transparently before Executor parses Parquet. **Limitation:** Anyone with S3 bucket + KMS read access can read EVERY column (`ssn`, `salary`, `country`)!',
           },
           {
-            label: 'Mode B: Parquet Modular Encryption (`PME` / `PARE`) — Per-Column & Footer Encryption (`AES_GCM_V1`)',
+            label: 'Mode B: Parquet Modular Encryption (`PME` / `PARE`) — Lock Individual Sensitive Columns',
             detail:
-              'Official Apache Parquet crypto spec encrypts individual sensitive columns (`ssn` with `Key_PII`, `amount` with `Key_Finance`) and Footer metadata (`PAR1` → **`PARE`**!) inside the binary file! Analysts lacking `Key_PII` still run fast aggregate queries over `country` + `amount` while being cryptographically blocked from reading or seeing stats on `ssn`!',
+              'Normal S3 encryption locks the whole file with one key — so if an analyst can open the file for `country`, they can read `ssn` too! **Parquet Modular Encryption** flips the file signature from `PAR1` to **`PARE`** and locks individual columns inside the file (`ssn` gets `Key_PII`, `amount` gets `Key_Finance`). Analysts without `Key_PII` still run fast queries on `country` while `ssn` bytes and min/max stats stay completely unreadable!',
           },
           {
-            label: 'Envelope Key Wrapping (`KEK → DEK` Caching) & Tamper-Proof `AAD` Authentication',
+            label: 'How Envelope Key Caching Works Without Flooding Your KMS Server',
             detail:
-              'Master Keys (`KEK`) NEVER leave AWS KMS / HashiCorp Vault HSM! Spark generates random 128/256-bit File/Column **Data Encryption Keys (`DEK`)**, wraps them once via `KmsClient`, and caches unwrapped DEKs (`parquet.encryption.cache.lifetime.seconds`) so 100k Executor tasks decrypt via hardware **AES-NI** instructions in RAM without DDoSing KMS! Every AES-GCM encrypted Page verifies a **16-byte `AAD` tag** (`file_aad + rowGroup + column + pageIdx`) throwing `AEADBadTagException` on any tampered bit!',
+              'If 100,000 Executor tasks called AWS KMS for every page, KMS would crash from rate limits! Instead, KMS only unwraps a small **Data Key (`DEK`)** once per Executor and caches it briefly (`parquet.encryption.cache.lifetime.seconds`). CPUs then decrypt pages in RAM at wire speed via hardware **AES-NI**, while checking a 16-byte tamper seal (**`AAD` tag**) on every page so corrupted/modified bytes fail immediately!',
           },
         ],
       },

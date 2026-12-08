@@ -16,6 +16,8 @@ import {
   Code2,
   Sliders,
   HelpCircle,
+  Cpu,
+  RotateCcw,
 } from 'lucide-react';
 import { Topic, Track, PlanLine, ExperienceLevel } from '../types/curriculum';
 import { SimulatorRegistry } from './simulators/SimulatorRegistry';
@@ -144,12 +146,42 @@ export const TopicView: React.FC<TopicViewProps> = ({
           <RichInlineText text={topic.tagline} />
         </p>
 
-        {/* Simple Intuition Strip */}
-        <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/25 bg-amber-50/70 px-4 py-3 text-xs leading-relaxed text-[var(--text-secondary)] dark:bg-amber-500/10">
-          <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-          <div>
-            <strong className="text-amber-700 dark:text-amber-300">Simple Intuition: </strong>
-            <RichInlineText text={topic.zeroAnalogy} />
+        {/* 3-Pillar Concept Clarity Blueprint */}
+        <div className="grid gap-3 pt-1 lg:grid-cols-3">
+          <div className="elevated-card flex items-start gap-2.5 rounded-xl border border-amber-500/25 bg-amber-50/70 px-4 py-3.5 text-[13px] leading-relaxed text-[var(--text-secondary)] dark:bg-amber-500/10">
+            <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <div>
+              <div className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                1. Everyday Intuition
+              </div>
+              <div className="mt-1">
+                <RichInlineText text={topic.zeroAnalogy} />
+              </div>
+            </div>
+          </div>
+
+          <div className="elevated-card flex items-start gap-2.5 rounded-xl border border-indigo-500/25 bg-indigo-50/60 px-4 py-3.5 text-[13px] leading-relaxed text-[var(--text-secondary)] dark:bg-indigo-500/10">
+            <Cpu className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+            <div>
+              <div className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                2. Core Engine Rule
+              </div>
+              <div className="mt-1">
+                <RichInlineText text={topic.mentalModel} />
+              </div>
+            </div>
+          </div>
+
+          <div className="elevated-card flex items-start gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-50/60 px-4 py-3.5 text-[13px] leading-relaxed text-[var(--text-secondary)] dark:bg-emerald-500/10">
+            <Zap className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <div>
+              <div className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                3. Real-World Scale Impact
+              </div>
+              <div className="mt-1">
+                <RichInlineText text={topic.scaleImpact} />
+              </div>
+            </div>
           </div>
         </div>
       </header>
@@ -223,47 +255,56 @@ export const TopicView: React.FC<TopicViewProps> = ({
               </div>
             </div>
 
-            <div className="max-w-[82ch] space-y-10">
+            <div className="max-w-4xl space-y-12">
               {visibleSections.map((sec, idx) => {
                 const meta = LEVEL_META[sec.level];
                 const codeKey = `sec-${idx}`;
                 return (
-                  <div key={idx} className={`space-y-4 border-l-2 pl-5 ${meta.accent}`}>
-                    <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-                      <span className={`font-bold uppercase ${meta.tag}`}>{meta.label}</span>
-                      {sec.badge && (
-                        <span className="text-[var(--text-muted)]">· {sec.badge}</span>
-                      )}
+                  <section
+                    key={idx}
+                    className={`elevated-card rounded-2xl border border-[var(--border-subtle)] border-l-4 p-6 sm:p-7 space-y-5 ${meta.accent}`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                        <span className={`font-bold uppercase tracking-wider ${meta.tag}`}>
+                          {meta.label}
+                        </span>
+                        {sec.badge && (
+                          <span className="rounded-md bg-[var(--bg-elevated)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--text-muted)]">
+                            {sec.badge}
+                          </span>
+                        )}
+                      </div>
+
+                      <h3 className="text-xl font-extrabold tracking-tight text-[var(--text-primary)] leading-snug">
+                        <RichInlineText text={sec.title} />
+                      </h3>
+
+                      <p className="concept-prose">
+                        <RichInlineText text={sec.summary} />
+                      </p>
                     </div>
-
-                    <h3 className="text-lg font-bold text-[var(--text-primary)]">
-                      <RichInlineText text={sec.title} />
-                    </h3>
-
-                    <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-                      <RichInlineText text={sec.summary} />
-                    </p>
 
                     {/* SparkByExamples-Style Syntax & Parameters Reference */}
                     {sec.syntax && (
-                      <div className="elevated-card overflow-hidden rounded-xl border border-[var(--border-subtle)]">
-                        <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/65 px-4 py-2 font-mono text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                      <div className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)]">
+                        <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/75 px-4 py-2 font-mono text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
                           Syntax &amp; Parameters
                         </div>
-                        <div className="bg-[var(--bg-code)] px-4 py-2.5 font-mono text-xs text-cyan-200 overflow-x-auto">
+                        <div className="bg-[var(--bg-code)] px-4 py-3 font-mono text-xs text-cyan-200 overflow-x-auto">
                           <code>{sec.syntax.signature}</code>
                         </div>
                         {sec.syntax.params.length > 0 && (
-                          <div className="divide-y divide-[var(--border-subtle)] px-4 text-xs">
+                          <div className="divide-y divide-[var(--border-subtle)] px-4 text-[13px]">
                             {sec.syntax.params.map((p) => (
                               <div
                                 key={p.name}
-                                className="grid gap-2 py-2 sm:grid-cols-12 items-baseline"
+                                className="grid gap-2 py-2.5 sm:grid-cols-12 items-baseline"
                               >
-                                <code className="sm:col-span-4 font-mono font-semibold text-indigo-600 dark:text-indigo-300">
+                                <code className="sm:col-span-4 font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-300">
                                   {p.name}
                                 </code>
-                                <div className="sm:col-span-8 text-[var(--text-secondary)]">
+                                <div className="sm:col-span-8 leading-relaxed text-[var(--text-secondary)]">
                                   <RichInlineText text={p.description} />
                                 </div>
                               </div>
@@ -271,7 +312,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
                           </div>
                         )}
                         {sec.syntax.returns && (
-                          <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-stage)] px-4 py-2 text-[11px] text-[var(--text-muted)]">
+                          <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs text-[var(--text-muted)]">
                             <strong className="text-[var(--text-primary)]">Returns: </strong>
                             <RichInlineText text={sec.syntax.returns} />
                           </div>
@@ -279,21 +320,26 @@ export const TopicView: React.FC<TopicViewProps> = ({
                       </div>
                     )}
 
-                    <ul className="space-y-3 pt-1">
+                    <ol className="space-y-3 pt-1">
                       {sec.bullets.map((b, bIdx) => (
                         <li
                           key={bIdx}
-                          className="elevated-card rounded-xl border border-[var(--border-subtle)] px-4 py-3.5 text-sm leading-relaxed text-[var(--text-secondary)]"
+                          className="flex items-start gap-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)]/70 px-4 py-4 transition hover:border-indigo-500/30"
                         >
-                          <div className="font-semibold text-[var(--text-primary)]">
-                            <RichInlineText text={b.label} />
-                          </div>
-                          <div className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                            <RichInlineText text={b.detail} />
+                          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-500/12 font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-300">
+                            {String(bIdx + 1).padStart(2, '0')}
+                          </span>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="text-[15px] font-bold text-[var(--text-primary)] leading-snug">
+                              <RichInlineText text={b.label} />
+                            </div>
+                            <div className="text-[14px] leading-relaxed text-[var(--text-secondary)]">
+                              <RichInlineText text={b.detail} />
+                            </div>
                           </div>
                         </li>
                       ))}
-                    </ul>
+                    </ol>
 
                     {/* Runnable PySpark Example + Console Output Table */}
                     {sec.codeBlock && (
@@ -372,7 +418,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
                         </div>
                       </div>
                     )}
-                  </div>
+                  </section>
                 );
               })}
             </div>
@@ -557,6 +603,29 @@ export const TopicView: React.FC<TopicViewProps> = ({
         {/* TAB 5: Practice Check */}
         {studioTab === 'quiz' && (
           <div className="animate-view-enter space-y-4">
+            <div className="elevated-card flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] px-4 py-3">
+              <div className="text-xs font-semibold text-[var(--text-secondary)]">
+                Score:{' '}
+                <strong className="font-mono text-emerald-600 dark:text-emerald-400">
+                  {
+                    topic.quiz.filter((q) => quizAnswers[q.id] === q.correctIndex).length
+                  }{' '}
+                  / {topic.quiz.length}
+                </strong>{' '}
+                correct ({Object.keys(quizAnswers).length} answered)
+              </div>
+              {Object.keys(quizAnswers).length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setQuizAnswers({})}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Reset Answers
+                </button>
+              )}
+            </div>
+
             {topic.quiz.map((q, qIdx) => {
               const chosen = quizAnswers[q.id];
               const answered = chosen !== undefined;
