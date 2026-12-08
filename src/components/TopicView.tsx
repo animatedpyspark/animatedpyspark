@@ -20,6 +20,7 @@ import {
 import { Topic, Track, PlanLine, ExperienceLevel } from '../types/curriculum';
 import { SimulatorRegistry } from './simulators/SimulatorRegistry';
 import { RichInlineText } from './RichInlineText';
+import { InlineVisualBlock } from './visuals/InlineVisualBlock';
 
 interface TopicViewProps {
   topic: Topic;
@@ -82,11 +83,11 @@ export const TopicView: React.FC<TopicViewProps> = ({
   onSelectTopic,
 }) => {
   const [studioTab, setStudioTab] = useState<StudioTab>('guide');
-  const [activeLevel, setActiveLevel] = useState<ExperienceLevel | 'all'>('zero');
-  const [copiedBlock, setCopiedBlock] = useState<'bad' | 'good' | null>(null);
+  const [activeLevel, setActiveLevel] = useState<ExperienceLevel | 'all'>('all');
+  const [copiedBlock, setCopiedBlock] = useState<string | null>(null);
   const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
 
-  const copyCode = (text: string, which: 'bad' | 'good') => {
+  const copyCode = (text: string, which: string) => {
     navigator.clipboard.writeText(text).catch(() => {});
     setCopiedBlock(which);
     setTimeout(() => setCopiedBlock(null), 1600);
@@ -163,7 +164,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
         <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border-subtle)] pb-2.5">
           {(
             [
-              ['guide', 'Deep Guide (0→40 Yrs)', BookOpen],
+              ['guide', 'Complete Guide (0→40 Yrs)', BookOpen],
               ['plan', 'Physical Plan', Terminal],
               ['code', 'Code Lab', Code2],
               ['knobs', 'Config Knobs', Sliders],
@@ -194,6 +195,17 @@ export const TopicView: React.FC<TopicViewProps> = ({
           <div className="animate-view-enter space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveLevel('all')}
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                    activeLevel === 'all'
+                      ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Complete Tutorial (All Levels)
+                </button>
                 {levelsOrder.map((lvl) => (
                   <button
                     key={lvl}
@@ -208,25 +220,15 @@ export const TopicView: React.FC<TopicViewProps> = ({
                     {LEVEL_META[lvl].short}
                   </button>
                 ))}
-                <button
-                  type="button"
-                  onClick={() => setActiveLevel('all')}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
-                    activeLevel === 'all'
-                      ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  View All 4
-                </button>
               </div>
             </div>
 
-            <div className="max-w-[78ch] space-y-8">
+            <div className="max-w-[82ch] space-y-10">
               {visibleSections.map((sec, idx) => {
                 const meta = LEVEL_META[sec.level];
+                const codeKey = `sec-${idx}`;
                 return (
-                  <div key={idx} className={`space-y-3 border-l-2 pl-5 ${meta.accent}`}>
+                  <div key={idx} className={`space-y-4 border-l-2 pl-5 ${meta.accent}`}>
                     <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
                       <span className={`font-bold uppercase ${meta.tag}`}>{meta.label}</span>
                       {sec.badge && (
@@ -241,6 +243,41 @@ export const TopicView: React.FC<TopicViewProps> = ({
                     <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
                       <RichInlineText text={sec.summary} />
                     </p>
+
+                    {/* SparkByExamples-Style Syntax & Parameters Reference */}
+                    {sec.syntax && (
+                      <div className="elevated-card overflow-hidden rounded-xl border border-[var(--border-subtle)]">
+                        <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/65 px-4 py-2 font-mono text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                          Syntax &amp; Parameters
+                        </div>
+                        <div className="bg-[var(--bg-code)] px-4 py-2.5 font-mono text-xs text-cyan-200 overflow-x-auto">
+                          <code>{sec.syntax.signature}</code>
+                        </div>
+                        {sec.syntax.params.length > 0 && (
+                          <div className="divide-y divide-[var(--border-subtle)] px-4 text-xs">
+                            {sec.syntax.params.map((p) => (
+                              <div
+                                key={p.name}
+                                className="grid gap-2 py-2 sm:grid-cols-12 items-baseline"
+                              >
+                                <code className="sm:col-span-4 font-mono font-semibold text-indigo-600 dark:text-indigo-300">
+                                  {p.name}
+                                </code>
+                                <div className="sm:col-span-8 text-[var(--text-secondary)]">
+                                  <RichInlineText text={p.description} />
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {sec.syntax.returns && (
+                          <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-stage)] px-4 py-2 text-[11px] text-[var(--text-muted)]">
+                            <strong className="text-[var(--text-primary)]">Returns: </strong>
+                            <RichInlineText text={sec.syntax.returns} />
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     <ul className="space-y-3 pt-1">
                       {sec.bullets.map((b, bIdx) => (
@@ -257,6 +294,54 @@ export const TopicView: React.FC<TopicViewProps> = ({
                         </li>
                       ))}
                     </ul>
+
+                    {/* Runnable PySpark Example + Console Output Table */}
+                    {sec.codeBlock && (
+                      <div className="overflow-hidden rounded-xl border border-indigo-500/25 bg-[var(--bg-code)]">
+                        <div className="flex items-center justify-between border-b border-white/10 bg-white/5 px-4 py-2">
+                          <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold text-cyan-200">
+                            <Code2 className="h-3.5 w-3.5 text-indigo-400" />
+                            <RichInlineText text={sec.codeBlock.title} tone="darkSurface" />
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => copyCode(sec.codeBlock!.code, codeKey)}
+                            className="inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10.5px] text-slate-300 hover:bg-white/10"
+                          >
+                            {copiedBlock === codeKey ? (
+                              <Check className="h-3 w-3 text-emerald-400" />
+                            ) : (
+                              <Copy className="h-3 w-3" />
+                            )}
+                            {copiedBlock === codeKey ? 'Copied' : 'Copy'}
+                          </button>
+                        </div>
+
+                        <pre className="overflow-x-auto p-4 font-mono text-[11.5px] leading-relaxed text-slate-100">
+                          <code>{sec.codeBlock.code}</code>
+                        </pre>
+
+                        {sec.codeBlock.outputTable && (
+                          <div className="border-t border-white/10 bg-black/35 px-4 py-3">
+                            <div className="mb-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                              Console Output (df.show())
+                            </div>
+                            <pre className="overflow-x-auto font-mono text-[11px] leading-snug text-emerald-200">
+                              <code>{sec.codeBlock.outputTable}</code>
+                            </pre>
+                          </div>
+                        )}
+
+                        {sec.codeBlock.note && (
+                          <div className="border-t border-white/10 bg-indigo-950/50 px-4 py-2 text-[11px] leading-relaxed text-indigo-200">
+                            <RichInlineText text={sec.codeBlock.note} tone="darkSurface" />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Animated Interlude Visual Directly Between Tutorial Sections */}
+                    {sec.inlineAnim && <InlineVisualBlock spec={sec.inlineAnim} />}
 
                     {sec.callout && (
                       <div

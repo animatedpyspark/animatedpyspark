@@ -43,11 +43,62 @@ export interface Track {
   badgeText: string;
 }
 
+export interface SyntaxParam {
+  name: string;
+  description: string;
+}
+
+export interface SyntaxSpec {
+  signature: string;
+  params: SyntaxParam[];
+  returns?: string;
+}
+
+export interface InlineCodeBlockSpec {
+  title: string;
+  code: string;
+  outputTable?: string;
+  note?: string;
+}
+
+export interface PipelineAnimStep {
+  label: string;
+  detail: string;
+  metric?: string;
+  accent?: 'indigo' | 'emerald' | 'amber' | 'rose' | 'cyan';
+}
+
+export interface DataTransformRow {
+  input: string[];
+  output: string[] | null;
+  status: 'keep' | 'drop' | 'transform' | 'skew';
+  note?: string;
+}
+
+export type InlineAnimSpec =
+  | {
+      kind: 'pipeline';
+      title: string;
+      subtitle: string;
+      steps: PipelineAnimStep[];
+    }
+  | {
+      kind: 'data-transform';
+      title: string;
+      operationTag: string;
+      inputCols: string[];
+      outputCols: string[];
+      rows: DataTransformRow[];
+    };
+
 export interface DeepSection {
   title: string;
   level: ExperienceLevel;
   badge?: string;
   summary: string;
+  syntax?: SyntaxSpec;
+  codeBlock?: InlineCodeBlockSpec;
+  inlineAnim?: InlineAnimSpec;
   bullets: {
     label: string;
     detail: string;
