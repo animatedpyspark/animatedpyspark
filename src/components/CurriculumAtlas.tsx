@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Topic, Track, TrackId } from '../types/curriculum';
+import { RichInlineText } from './RichInlineText';
 
 interface CurriculumAtlasProps {
   tracks: Track[];
@@ -195,7 +196,7 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
               className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--text-primary)] shadow-xs transition hover:border-indigo-500/40"
             >
               <Monitor className="h-3.5 w-3.5 text-indigo-500" />
-              Interactive Spark UI Blueprint (47 Parts)
+              Spark UI Blueprint Simulator
             </button>
 
             <button
@@ -515,11 +516,11 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
                           </div>
 
                           <h4 className="text-sm font-bold leading-snug text-[var(--text-primary)] transition group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
-                            {topic.title}
+                            <RichInlineText text={topic.title} />
                           </h4>
 
                           <p className="text-xs leading-relaxed text-[var(--text-muted)] line-clamp-2">
-                            {topic.tagline}
+                            <RichInlineText text={topic.tagline} />
                           </p>
                         </div>
 

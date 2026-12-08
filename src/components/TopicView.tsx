@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { Topic, Track, PlanLine, ExperienceLevel } from '../types/curriculum';
 import { SimulatorRegistry } from './simulators/SimulatorRegistry';
+import { RichInlineText } from './RichInlineText';
 
 interface TopicViewProps {
   topic: Topic;
@@ -135,11 +136,11 @@ export const TopicView: React.FC<TopicViewProps> = ({
         </div>
 
         <h1 className="max-w-4xl text-2xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-3xl leading-tight">
-          {topic.title}
+          <RichInlineText text={topic.title} />
         </h1>
 
         <p className="max-w-3xl text-sm leading-relaxed text-[var(--text-secondary)]">
-          {topic.tagline}
+          <RichInlineText text={topic.tagline} />
         </p>
 
         {/* Simple Intuition Strip */}
@@ -147,7 +148,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
           <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <div>
             <strong className="text-amber-700 dark:text-amber-300">Simple Intuition: </strong>
-            {topic.zeroAnalogy}
+            <RichInlineText text={topic.zeroAnalogy} />
           </div>
         </div>
       </header>
@@ -233,22 +234,26 @@ export const TopicView: React.FC<TopicViewProps> = ({
                       )}
                     </div>
 
-                    <h3 className="text-lg font-bold text-[var(--text-primary)]">{sec.title}</h3>
+                    <h3 className="text-lg font-bold text-[var(--text-primary)]">
+                      <RichInlineText text={sec.title} />
+                    </h3>
 
                     <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-                      {sec.summary}
+                      <RichInlineText text={sec.summary} />
                     </p>
 
-                    <ul className="space-y-2.5 pt-1">
+                    <ul className="space-y-3 pt-1">
                       {sec.bullets.map((b, bIdx) => (
                         <li
                           key={bIdx}
-                          className="elevated-card rounded-xl border border-[var(--border-subtle)] px-4 py-3 text-sm leading-relaxed text-[var(--text-secondary)]"
+                          className="elevated-card rounded-xl border border-[var(--border-subtle)] px-4 py-3.5 text-sm leading-relaxed text-[var(--text-secondary)]"
                         >
-                          <strong className="font-semibold text-[var(--text-primary)]">
-                            {b.label}:{' '}
-                          </strong>
-                          {b.detail}
+                          <div className="font-semibold text-[var(--text-primary)]">
+                            <RichInlineText text={b.label} />
+                          </div>
+                          <div className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                            <RichInlineText text={b.detail} />
+                          </div>
                         </li>
                       ))}
                     </ul>
@@ -273,10 +278,12 @@ export const TopicView: React.FC<TopicViewProps> = ({
                           )}
                         </div>
                         <div>
-                          <strong className="text-[var(--text-primary)]">
-                            {sec.callout.title}:{' '}
-                          </strong>
-                          {sec.callout.body}
+                          <div className="font-semibold text-[var(--text-primary)]">
+                            <RichInlineText text={sec.callout.title} />
+                          </div>
+                          <div className="mt-0.5">
+                            <RichInlineText text={sec.callout.body} />
+                          </div>
                         </div>
                       </div>
                     )}
@@ -309,7 +316,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
                   Engine Mental Model
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                  {topic.mentalModel}
+                  <RichInlineText text={topic.mentalModel} />
                 </p>
               </div>
               <div className="elevated-card rounded-xl border border-[var(--border-subtle)] p-4">
@@ -317,14 +324,14 @@ export const TopicView: React.FC<TopicViewProps> = ({
                   At 10TB+ Scale
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                  {topic.scaleImpact}
+                  <RichInlineText text={topic.scaleImpact} />
                 </p>
               </div>
             </div>
 
             <div className="space-y-2">
               <div className="text-xs text-[var(--text-muted)]">
-                {topic.physicalPlan.queryContext}
+                <RichInlineText text={topic.physicalPlan.queryContext} />
               </div>
               <div className="overflow-x-auto rounded-xl border border-slate-800 bg-[var(--bg-code)] p-4 font-mono text-xs">
                 <div className="min-w-[640px] space-y-2">
@@ -357,9 +364,11 @@ export const TopicView: React.FC<TopicViewProps> = ({
           <div className="animate-view-enter space-y-4">
             <div>
               <h3 className="text-base font-bold text-[var(--text-primary)]">
-                {topic.codeExample.title}
+                <RichInlineText text={topic.codeExample.title} />
               </h3>
-              <p className="text-xs text-[var(--text-muted)]">{topic.codeExample.subtitle}</p>
+              <p className="text-xs text-[var(--text-muted)]">
+                <RichInlineText text={topic.codeExample.subtitle} />
+              </p>
             </div>
 
             <div className="grid gap-4 xl:grid-cols-2">
@@ -387,7 +396,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
                   </pre>
                   <div className="border-t border-rose-500/20 bg-rose-950/40 px-3.5 py-2.5 text-[11px] leading-relaxed text-rose-200">
                     <strong className="text-rose-400">Why it struggles: </strong>
-                    {topic.codeExample.badCode.whySlow}
+                    <RichInlineText text={topic.codeExample.badCode.whySlow} tone="darkSurface" />
                   </div>
                 </div>
               )}
@@ -419,7 +428,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
                 </pre>
                 <div className="border-t border-emerald-500/20 bg-emerald-950/40 px-3.5 py-2.5 text-[11px] leading-relaxed text-emerald-200">
                   <strong className="text-emerald-400">Why it scales: </strong>
-                  {topic.codeExample.goodCode.whyFast}
+                  <RichInlineText text={topic.codeExample.goodCode.whyFast} tone="darkSurface" />
                 </div>
               </div>
             </div>
@@ -448,10 +457,10 @@ export const TopicView: React.FC<TopicViewProps> = ({
                       {knob.defaultVal}
                     </td>
                     <td className="py-3 pr-4 align-top font-mono text-emerald-600 dark:text-emerald-400">
-                      {knob.recommended}
+                      <RichInlineText text={knob.recommended} />
                     </td>
                     <td className="py-3 align-top leading-relaxed text-[var(--text-secondary)]">
-                      {knob.impact}
+                      <RichInlineText text={knob.impact} />
                     </td>
                   </tr>
                 ))}
@@ -476,7 +485,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
                     <span className="mr-2 font-mono text-indigo-600 dark:text-indigo-400">
                       Q{qIdx + 1}.
                     </span>
-                    {q.scenario}
+                    <RichInlineText text={q.scenario} />
                   </p>
 
                   <div className="mt-3 grid gap-2">
@@ -510,7 +519,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
                           <span className="mr-2 font-mono opacity-65">
                             {String.fromCharCode(65 + oIdx)}.
                           </span>
-                          {opt}
+                          <RichInlineText text={opt} />
                         </button>
                       );
                     })}
@@ -521,7 +530,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
                       <strong className="text-indigo-600 dark:text-indigo-400">
                         Explanation:{' '}
                       </strong>
-                      {q.explanation}
+                      <RichInlineText text={q.explanation} />
                     </div>
                   )}
                 </div>

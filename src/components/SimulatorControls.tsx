@@ -1,5 +1,6 @@
 import React from 'react';
 import { Play, Pause, RotateCcw, SkipBack, SkipForward, Gauge } from 'lucide-react';
+import { RichInlineText } from './RichInlineText';
 
 interface SimulatorControlsProps {
   isPlaying: boolean;
@@ -113,10 +114,12 @@ export const SimulatorControls: React.FC<SimulatorControlsProps> = ({
       <div className="rounded-xl border border-indigo-500/20 bg-indigo-50/70 px-4 py-2.5 dark:bg-indigo-500/10">
         <div className="flex items-center gap-2 text-xs font-bold text-indigo-700 dark:text-indigo-300">
           <span className="inline-block h-2 w-2 rounded-full bg-indigo-600 dark:bg-indigo-400" />
-          <span>{stepTitle}</span>
+          <span>
+            <RichInlineText text={stepTitle} />
+          </span>
         </div>
         <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-          {stepNarrative}
+          <RichInlineText text={stepNarrative} />
         </p>
       </div>
     </div>

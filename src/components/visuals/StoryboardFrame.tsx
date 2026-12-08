@@ -10,6 +10,7 @@ import {
   ChevronUp,
   Code2,
 } from 'lucide-react';
+import { RichInlineText } from '../RichInlineText';
 
 export interface StoryStep {
   title: string;
@@ -180,10 +181,12 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs font-bold text-[var(--text-primary)]">
               <span className="inline-block h-2 w-2 rounded-full bg-indigo-600 dark:bg-indigo-400" />
-              <span>{current.title}</span>
+              <span>
+                <RichInlineText text={current.title} />
+              </span>
             </div>
             <p className="max-w-3xl text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
-              {current.caption}
+              <RichInlineText text={current.caption} />
             </p>
           </div>
 
@@ -209,7 +212,7 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
         {showDeepNote && current.deepNote && (
           <div className="mt-3 rounded-xl border border-indigo-500/20 bg-indigo-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text-secondary)] dark:bg-indigo-500/10">
             <strong className="text-indigo-700 dark:text-indigo-300">Under the Hood: </strong>
-            {current.deepNote}
+            <RichInlineText text={current.deepNote} />
           </div>
         )}
       </div>

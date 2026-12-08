@@ -1,0 +1,59 @@
+import React from 'react';
+
+interface RichInlineTextProps {
+  text: string;
+  tone?: 'default' | 'blueprint' | 'darkSurface';
+  className?: string;
+}
+
+const CODE_TONE: Record<NonNullable<RichInlineTextProps['tone']>, string> = {
+  default:
+    'mx-0.5 inline-block rounded-md border border-indigo-500/20 bg-indigo-500/8 px-1.5 py-[1px] font-mono text-[0.86em] font-semibold text-indigo-700 dark:border-indigo-400/25 dark:bg-indigo-400/12 dark:text-indigo-300',
+  blueprint:
+    'mx-0.5 inline-block rounded-md border border-cyan-400/35 bg-cyan-400/12 px-1.5 py-[1px] font-mono text-[0.86em] font-semibold text-cyan-200',
+  darkSurface:
+    'mx-0.5 inline-block rounded-md border border-white/15 bg-white/10 px-1.5 py-[1px] font-mono text-[0.86em] font-semibold text-cyan-200',
+};
+
+const BOLD_TONE: Record<NonNullable<RichInlineTextProps['tone']>, string> = {
+  default: 'font-semibold text-[var(--text-primary)]',
+  blueprint: 'font-semibold text-white',
+  darkSurface: 'font-semibold text-white',
+};
+
+/**
+ * Safely renders inline `code` pills and **bold** spans without leaving raw markdown tokens,
+ * while preserving single asterisks such as *(2) or fs.s3a.*.
+ */
+export const RichInlineText: React.FC<RichInlineTextProps> = ({
+  text,
+  tone = 'default',
+  className,
+}) => {
+  if (!text) return null;
+
+  const tokenRegex = /(`[^`]+`|\*\*[^*]+\*\*)/g;
+  const parts = text.split(tokenRegex);
+
+  return (
+    <span className={className}>
+      {parts.map((part, idx) => {
+        if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
+          return (
+            <code key={idx} className={CODE_TONE[tone]}>
+              {part.slice(1, -1)}
+            </code>
+          );
+        }
+        if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
+          return (
+            <strong key={idx} className={BOLD_TONE[tone]}>
+              {part.slice(2, -2)}
+            </strong>
+          );
+        }
+        return <React.Fragment key={idx}>{part}</React.Fragment>;
+      })}
+    </span>
+  );
+};
