@@ -2,8 +2,222 @@ import { Topic } from '../types/curriculum';
 
 export const TOPICS_PART_1: Topic[] = [
   {
-    id: 'single-vs-distributed',
+    id: 'what-is-spark-and-history',
     number: 1,
+    trackId: 'zero-foundations',
+    simulatorId: 'what-is-spark-and-history',
+    title: 'What Is Apache Spark & PySpark? History, Hadoop Problem & Why Spark Exists',
+    shortTitle: 'What Is Spark, PySpark & History',
+    tagline:
+      'Start from absolute zero: the 2005 CPU wall, why Hadoop MapReduce was slow, how Matei Zaharia invented Spark at UC Berkeley in 2009, and how PySpark fits in.',
+    difficulty: 'Zero → Foundation',
+    experienceBand: 'Absolute Zero → Architect',
+    readMinutes: 14,
+    sparkVersions: 'Spark 1.0 – 4.0',
+    zeroAnalogy:
+      'Imagine assembling 1,000 cars in a slow factory (**Hadoop MapReduce**) where after tightening EVERY single bolt, workers must pack the half-built car into a crate, lock it in a distant warehouse (HDFS disk), and unpack it again for the next step! **Apache Spark** keeps the cars rolling smoothly right on an in-memory assembly belt (~100x faster)—and **PySpark** gives Python engineers an effortless steering wheel to run that entire factory!',
+    mentalModel:
+      '**Apache Spark** is an open-source, distributed, **in-memory computing engine** (written natively in Scala/JVM) plus a unified stack of 4 libraries (**Spark SQL**, **Structured Streaming**, **MLlib**, **GraphX**). **PySpark** is the official Python API that lets Python code drive that JVM cluster engine cleanly over Py4J or Spark Connect gRPC.',
+    scaleImpact:
+      'Replaces slow disk-bound MapReduce jobs and fragmented big-data tool zoos (Hive + Storm + Mahout + Giraph) with ONE unified compute engine—running anywhere from a laptop (`local[*]`) to Kubernetes, YARN, or Databricks.',
+    deepSections: [
+      {
+        title: 'Level 0 (Absolute Zero): History, Problem Statement & Why Spark Was Needed',
+        level: 'zero',
+        badge: 'From Zero History',
+        summary:
+          'To understand WHY Spark exists, look at the three real problems engineers hit between 2003 and 2009.',
+        bullets: [
+          {
+            label: '1. The 2005 CPU Wall & Big Data Explosion',
+            detail:
+              'Until ~2005, hardware makers kept making single CPU cores faster every year, so single-machine databases and Python scripts ran faster automatically. Around 2005, single-core clock speeds hit thermal/physics limits while data storage costs plummeted (**Volume, Velocity, Variety**). One server simply ran out of RAM and hours in the day.',
+          },
+          {
+            label: '2. Problem Statement — Hadoop MapReduce Disk Bottleneck (2004–2008)',
+            detail:
+              'Google published **GFS** (2003) and **MapReduce** (2004), inspiring **Apache Hadoop** (`HDFS` + `MapReduce`). Hadoop scaled across cheap servers, **BUT** had two huge pain points: (a) every intermediate Map → Reduce step read and wrote ALL data back to slow **HDFS disk**—making iterative ML (10–20 passes) and multi-step ETL painstakingly slow; (b) engineers had to maintain a messy zoo of separate systems (Hadoop batch, Hive SQL, Storm streaming, Mahout ML, Giraph graphs).',
+          },
+          {
+            label: '3. The Solution — UC Berkeley AMPLab Creates Spark (2009 → Today)',
+            detail:
+              'In **2009**, **Matei Zaharia** and UC Berkeley AMPLab built **Spark** (*"Spark: Cluster Computing with Working Sets"*), keeping intermediate data in **Cluster RAM** (`up to 100x faster in-memory, ~10x faster on disk`)! Open-sourced in **2010**, donated to the **Apache Software Foundation** (and **Databricks** founded) in **2013**, Spark **1.0** (2014) -> Spark **2.0** (2016: `SparkSession`, Catalyst, Tungsten, Structured Streaming) -> Spark **3.0** (2020: AQE, Dynamic Pruning) -> Spark **4.0** (Spark Connect gRPC).',
+          },
+        ],
+      },
+      {
+        title: 'Level 1 (Beginner Clarity): What Is Apache Spark vs PySpark vs Hadoop vs Pandas?',
+        level: 'practitioner',
+        badge: 'Clear Comparison',
+        summary:
+          'Newcomers often confuse Spark with Hadoop or think PySpark replaces Python. Here is the crystal-clear map.',
+        bullets: [
+          {
+            label: 'Spark = Compute Engine Only (Does NOT Require Hadoop!)',
+            detail:
+              '**Hadoop** bundles storage (`HDFS`), resource scheduling (`YARN`), and compute (`MapReduce`). **Spark** does computation ONLY—it can read from S3, Azure ADLS, GCS, Kafka, SQL databases, Delta Lake, OR HDFS, and run on Standalone clusters, Kubernetes, YARN, Mesos, or your laptop (`local[*]`).',
+          },
+          {
+            label: 'What Is PySpark (`pip install pyspark`)?',
+            detail:
+              'Spark core itself is written in **Scala** and runs on the **JVM**. **PySpark** is the Python API wrapping Spark so data scientists and engineers write familiar Python (`df.filter().groupBy()`) while Spark compiles and runs heavy lifting in parallel C-like JVM memory!',
+          },
+          {
+            label: 'Unified 4-Library Stack + When NOT to Use Spark',
+            detail:
+              'Spark Core powers **Spark SQL** (DataFrames/tables), **Structured Streaming** (live Kafka streams), **MLlib** (distributed ML), and **GraphX/GraphFrames**. Still: if your dataset fits comfortably under **~1–10 GB** on 1 machine, local **Pandas / Polars / DuckDB** starts in milliseconds with zero cluster overhead!',
+          },
+        ],
+      },
+      {
+        title: 'Level 2 (Internals): `SparkContext` (`sc`) vs `SparkSession` (`spark`) Evolution',
+        level: 'internals',
+        badge: 'Entry Point Internals',
+        summary:
+          'Why older Spark 1.x books create `SparkContext` + `SQLContext` + `HiveContext`, while Spark 2.0+ uses one `SparkSession`.',
+        bullets: [
+          {
+            label: 'Pre-Spark 2.0: Fragmented Context Objects',
+            detail:
+              'In Spark 1.x, `SparkContext` (`sc`) connected RDD jobs to the cluster, `SQLContext` handled DataFrames, `HiveContext` ran HiveQL, and `StreamingContext` drove micro-batches.',
+          },
+          {
+            label: 'Spark 2.0+: Unified `SparkSession` (`spark`) + `Py4J` Bridge',
+            detail:
+              '`SparkSession.builder.appName(...).getOrCreate()` unifies all contexts cleanly (`spark.sparkContext` still exposes the underlying `sc`!). In classic PySpark, `SparkSession` forks a JVM and talks over a local **Py4J** socket; in Spark 3.4+/4.0 **Spark Connect**, it talks cleanly over remote gRPC without even installing Java on your laptop.',
+          },
+        ],
+      },
+      {
+        title: 'Level 3 (Principal / Architect): Cloud Disaggregation & Modern Spark Stack',
+        level: 'principal',
+        badge: 'Evolution & Trade-Offs',
+        summary:
+          'Understanding why modern data teams run Spark on S3/ADLS + Kubernetes/Databricks instead of static on-prem Hadoop clusters.',
+        bullets: [
+          {
+            label: 'Why Compute-Storage Disaggregation Beat HDFS',
+            detail:
+              'Cloud object stores (S3, ADLS Gen2, GCS) store petabytes cheaply at 99.999999999% durability without tying data lifecycles to running Spark clusters. Clusters autoscale (`2 → 200` executors) for jobs and terminate afterward, while **Delta Lake / Iceberg** add ACID transactions on top of files.',
+          },
+          {
+            label: 'Choosing Cluster Managers Today',
+            detail:
+              '**Standalone** suits small dedicated setups; **YARN** serves legacy on-prem Hadoop; **Apache Mesos** is deprecated; **Kubernetes** and **Databricks** managed runtimes (with Photon C++ SIMD execution) dominate modern cloud deployments.',
+          },
+        ],
+      },
+    ],
+    codeExample: {
+      title: 'Your Very First PySpark Program: Modern SparkSession vs Legacy 1.x Context Setup',
+      subtitle: 'Starting from a clean Python script or `./bin/pyspark` interactive shell',
+      badCode: {
+        label: 'Legacy Spark 1.x Pattern: Multiple Boilerplate Contexts + Raw Disk Strings',
+        code: `from pyspark import SparkConf, SparkContext
+from pyspark.sql import SQLContext
+
+# Spark 1.x required wiring SparkConf -> SparkContext -> SQLContext separately!
+conf = SparkConf().setAppName("LegacyApp").setMaster("local[*]")
+sc = SparkContext(conf=conf)
+sqlContext = SQLContext(sc)
+
+lines = sc.textFile("sales.csv")  # Unstructured strings; no column awareness!`,
+        whySlow:
+          'Separate context objects fragment configuration and force legacy RDD string splitting without Catalyst schema optimizations.',
+      },
+      goodCode: {
+        label: 'Modern PySpark (2.0 → 4.0): Single Unified SparkSession + Structured Read',
+        code: `from pyspark.sql import SparkSession, functions as F
+
+# 1) Create ONE unified entry point (wraps SparkContext + SQL + Catalog):
+spark = (
+    SparkSession.builder
+    .appName("FirstPySparkPipeline")
+    .master("local[*]")          # Runs locally on all CPU cores; omit on Databricks/yarn
+    .getOrCreate()
+)
+
+# 2) Same DataFrame engine supports Python methods AND SQL queries seamlessly:
+df = spark.read.csv("sales.csv", header=True, inferSchema=True)
+summary = df.filter(F.col("amount") > 0).groupBy("region").agg(F.sum("amount").alias("total"))
+summary.show()
+
+spark.stop()`,
+        whyFast:
+          'Single unified entry point automatically engages Catalyst query optimization, Tungsten in-memory binary execution, and native multi-core parallelism.',
+      },
+    },
+    physicalPlan: {
+      queryContext: 'Unified Stack Execution: PySpark DataFrame & Spark SQL share 1 Catalyst + Core Engine',
+      lines: [
+        {
+          indent: 0,
+          operator: 'PySpark Driver (SparkSession -> Py4J / Connect) -> JVM DAGScheduler',
+          annotation: 'Translates declarative DataFrame calls lazily into an in-memory DAG',
+          highlight: 'broadcast',
+        },
+        {
+          indent: 1,
+          operator: '*(2) HashAggregate(keys=[region], functions=[sum(amount)])',
+          annotation: 'Final merge in cluster Executor RAM (zero intermediate HDFS disk write!)',
+          highlight: 'codegen',
+        },
+        {
+          indent: 2,
+          operator: '+- *(1) Filter (amount > 0) <- In-Memory Worker Execution',
+          annotation: 'Runs across partitions in parallel rather than 1 laptop thread',
+          highlight: 'scan',
+        },
+      ],
+    },
+    tuningKnobs: [
+      {
+        key: 'spark.master',
+        defaultVal: 'None (supplied via spark-submit)',
+        recommended: '"local[*]" locally; "yarn" / "k8s://..." in prod',
+        impact: 'Selects where Executors spawn (all local CPU cores for dev, or cluster manager in prod).',
+      },
+      {
+        key: 'spark.app.name',
+        defaultVal: 'random UUID',
+        recommended: 'Clear pipeline identifier (e.g. "OrdersSilverETL")',
+        impact: 'Labels the application clearly inside Spark UI and cluster monitoring consoles.',
+      },
+    ],
+    quiz: [
+      {
+        id: 'q00-1',
+        scenario:
+          'Why did Matei Zaharia’s team at UC Berkeley AMPLab invent Apache Spark in 2009 when Hadoop MapReduce already existed?',
+        options: [
+          'Hadoop could only read CSV files and had no storage system',
+          'Hadoop MapReduce forced writing intermediate data to HDFS disk after every Map/Reduce step—making iterative ML and multi-step analytics 10x–100x slower alongside fragmented tools',
+          'Python did not exist before 2009',
+          'Spark replaces cloud object storage like S3',
+        ],
+        correctIndex: 1,
+        explanation:
+          'MapReduce’s disk-heavy barrier between every job destroyed performance on iterative ML and interactive analytics. Spark solved this via in-memory distributed processing plus a unified engine stack.',
+      },
+      {
+        id: 'q00-2',
+        scenario:
+          'True or False: PySpark runs 100% natively in pure Python without Java, AND Apache Spark requires installing Hadoop HDFS first.',
+        options: [
+          'True — Spark is pure Python and requires HDFS',
+          'False — Spark Core runs inside the JVM (PySpark bridges Python -> JVM via Py4J/Connect), and Spark is storage-agnostic so it runs cleanly without Hadoop on S3/ADLS/K8s/Local',
+          'True — only Scala uses the JVM',
+          'False — PySpark can only run on Windows laptops',
+        ],
+        correctIndex: 1,
+        explanation:
+          'Spark is written in Scala on the JVM and separates compute cleanly from storage—it runs great on laptops, Kubernetes, or cloud lakes with zero Hadoop dependency.',
+      },
+    ],
+  },
+  {
+    id: 'single-vs-distributed',
+    number: 2,
     trackId: 'zero-foundations',
     simulatorId: 'single-vs-distributed',
     title: 'From Zero to Distributed: Why Single-Node Python Fails & How Partitions Work',
@@ -220,7 +434,7 @@ clean.write.mode("overwrite").parquet("s3a://bucket/events_clean/")`,
   },
   {
     id: 'rdd-vs-dataframe',
-    number: 2,
+    number: 3,
     trackId: 'zero-foundations',
     simulatorId: 'rdd-vs-dataframe',
     title: 'RDDs vs DataFrames vs Spark SQL: Evolution of Spark APIs',
@@ -308,14 +522,19 @@ clean.write.mode("overwrite").parquet("s3a://bucket/events_clean/")`,
           'DataFrames assume relational tabular structure; a Principal Engineer drops to RDDs or `mapInPandas` only for specific physical control.',
         bullets: [
           {
-            label: '`sc.parallelize` / `mapPartitionsWithIndex`',
+            label: '`sc.parallelize`, `textFile` vs `wholeTextFiles` & Pair RDDs',
             detail:
-              'Needed when you must inspect exact physical `partitionId` (`index`), manage expensive per-partition network connections (e.g. initializing 1 ML model or gRPC pool per partition instead of per row), or parse malformed multi-line binary blobs.',
+              '`sc.textFile(path)` yields 1 string per line; `sc.wholeTextFiles(dir)` yields `(filename, entire_content)` pairs for small config files. Pair RDDs (`(k, v)`) unlock `reduceByKey`, `aggregateByKey(zero, seqOp, combOp)` (changes return type cleanly!), `combineByKey`, `cogroup` (multi-RDD join preserving empty iterables!), and `lookup(key)`.',
           },
           {
-            label: 'Exact Custom `Partitioner` Control',
+            label: '`map` vs `flatMap`, `mapPartitionsWithIndex`, `pipe()` & `fold()` Trap',
             detail:
-              'DataFrames only expose `HashPartitioning` and `RangePartitioning`. RDD `.partitionBy(customPartitioner)` lets you implement custom domain-aware routing or `zipWithIndex()` / `zipPartitions()` lockstep partition pairing with zero shuffle!',
+              '`map` returns 1 output per input; `flatMap` flattens nested lists (`1 -> 0..N` words). `mapPartitionsWithIndex` passes `(part_idx, iterator)` to inspect or pool 1 DB connection per partition! `pipe("./script.py")` streams RDD rows via stdin/stdout to external binaries. And **`fold(zeroValue)` applies `zeroValue` ONCE per partition AND once again when combining partition results**—non-neutral values like `fold(5)(+)` change by partition count!',
+          },
+          {
+            label: 'Exact Custom `Partitioner` & `top(k)` vs `takeOrdered(k)`',
+            detail:
+              'DataFrames only expose `HashPartitioning` and `RangePartitioning`. RDD `.partitionBy(HashPartitioner | RangePartitioner | custom)` gives domain-aware routing or `zipWithIndex()`, while Actions `top(k)` / `takeOrdered(k)` compute distributed Top-K heaps without pulling the whole RDD to the Driver!',
           },
         ],
       },
@@ -429,7 +648,7 @@ totals_sql = spark.sql(
   },
   {
     id: 'cluster-anatomy',
-    number: 3,
+    number: 4,
     trackId: 'core-architecture',
     simulatorId: 'cluster-anatomy',
     title: 'Cluster Anatomy: Driver, Executors, Slots & Py4J IPC',
@@ -464,6 +683,11 @@ totals_sql = spark.sql(
             detail:
               'Worker processes scattered across the cluster. Each Executor has CPU slots (`cores`) and RAM (`memory`) that actually read Parquet files, filter rows, join tables, and write output.',
           },
+          {
+            label: 'Deploy Mode: `client` vs `cluster`',
+            detail:
+              'In **`--deploy-mode client`**, the Driver runs on your laptop or edge gateway (great for interactive notebooks—if your laptop sleeps, the job dies!). In **`--deploy-mode cluster`**, the Driver launches inside a managed cluster container (the production default, surviving client disconnects).',
+          },
         ],
       },
       {
@@ -473,6 +697,16 @@ totals_sql = spark.sql(
         summary:
           'On a 10-node cluster (16 cores, 64 GB RAM per node), you get vastly better throughput with 3 Executors per node (5 cores, 19 GB each) than 1 giant 16-core executor or 16 tiny 1-core executors.',
         bullets: [
+          {
+            label: 'Cluster Managers & `spark-submit` CLI Anatomy',
+            detail:
+              'Spark plugs into 4 resource managers: **Standalone** (built-in), **Hadoop YARN**, **Kubernetes (`k8s://`)**, and **Mesos (deprecated)**—or **Databricks Compute** (`All-Purpose` interactive notebooks vs cheaper `Job Clusters` for scheduled workflows + warm `Cluster Pools` + `DBFS /FileStore`). Launch jobs uniformly with `spark-submit --master ... --deploy-mode cluster --num-executors 10 --executor-cores 5 --executor-memory 16g app.py`.',
+          },
+          {
+            label: 'Closure Capture Trap (`self.field`) & `SparkFiles.get()`',
+            detail:
+              'Referencing `self.threshold` inside a task lambda forces Python/JVM to pickle the ENTIRE containing `self` object (crashing with `NotSerializableException` or bloated tasks!). Copy `threshold = self.threshold` into a local variable first! Need a tiny helper config file on every worker? Call `sc.addFile(path)` and read via `SparkFiles.get(filename)`.',
+          },
           {
             label: 'Optimal Cores-per-Executor Sweet Spot (4–5 cores)',
             detail:
@@ -640,7 +874,7 @@ top_df.write.mode("overwrite").parquet("s3a://lake/silver/high_spend/")`,
   },
   {
     id: 'dag-lineage',
-    number: 4,
+    number: 5,
     trackId: 'core-architecture',
     simulatorId: 'dag-lineage',
     title: 'Lazy Evaluation, Lineage & The DAG (Jobs → Stages → Tasks)',
@@ -863,7 +1097,7 @@ base.unpersist()`,
   },
   {
     id: 'spark-connect',
-    number: 5,
+    number: 6,
     trackId: 'core-architecture',
     simulatorId: 'spark-connect',
     title: 'Spark Connect (Spark 3.4/4.0 gRPC), Dynamic Allocation & Spot Nodes',

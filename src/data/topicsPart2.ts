@@ -3,7 +3,7 @@ import { Topic } from '../types/curriculum';
 export const TOPICS_PART_2: Topic[] = [
   {
     id: 'catalyst-optimizer',
-    number: 6,
+    number: 7,
     trackId: 'engine-optimizer',
     simulatorId: 'catalyst-optimizer',
     title: 'Catalyst Optimizer: Unresolved AST to Physical Plan',
@@ -218,7 +218,7 @@ result.explain("extended")  # Verify Parsed -> Analyzed -> Optimized -> Physical
   },
   {
     id: 'tungsten-codegen',
-    number: 7,
+    number: 8,
     trackId: 'engine-optimizer',
     simulatorId: 'tungsten-codegen',
     title: 'Tungsten Engine: Off-Heap UnsafeRow & Whole-Stage CodeGen',
@@ -433,7 +433,7 @@ res.explain()`,
   },
   {
     id: 'complex-types',
-    number: 8,
+    number: 9,
     trackId: 'engine-optimizer',
     simulatorId: 'complex-types',
     title: 'Nested Data: StructType, explode() Blowups & Higher-Order Functions',
@@ -632,8 +632,211 @@ res = orders.select(
     ],
   },
   {
+    id: 'spark-sql-catalog-tables',
+    number: 10,
+    trackId: 'engine-optimizer',
+    simulatorId: 'spark-sql-catalog-tables',
+    title: 'Spark SQL Catalog, Managed vs External Tables, Views & Bucketing',
+    shortTitle: 'Catalog, Tables, Views & Buckets',
+    tagline:
+      'Metastore vs Unity Catalog (`catalog.schema.table`), Managed DROP TABLE data-loss trap, Temp vs Global Temp Views, Thrift JDBC, and `partitionBy()` vs `bucketBy()`.',
+    difficulty: 'Practitioner',
+    experienceBand: 'Level 0 → Year 40',
+    readMinutes: 14,
+    sparkVersions: 'Spark 2.x – 4.0 · Unity Catalog',
+    zeroAnalogy:
+      'A **Managed Table** is like renting an apartment WITH furniture included: when you cancel the lease (`DROP TABLE`), the landlord throws out BOTH the contract AND every piece of furniture inside! An **External (Unmanaged) Table** is bringing your own furniture in a storage unit (`LOCATION "s3://..."`): deleting the catalog entry (`DROP TABLE`) removes the label on the door while leaving ALL your Parquet/Delta files untouched!',
+    mentalModel:
+      'Spark SQL sits on a **Catalog** (`spark.catalog` / Hive Metastore / **Unity Catalog 3-level `catalog.schema.table`**). Views are zero-storage lazy SQL aliases (`TempView` per session vs `GlobalTempView` under `global_temp.*`), while physical Tables are either **Managed** (`spark.sql.warehouse.dir`) or **External** (`LOCATION`), laid out via **`partitionBy()`** directories or **`bucketBy()`** hash files.',
+    scaleImpact:
+      'Understanding Managed vs External prevents accidental deletion of multi-terabyte production datasets, while picking `bucketBy(N, join_key)` on large recurring joins skips multi-stage SortMerge shuffles completely!',
+    deepSections: [
+      {
+        title: 'Level 0 (From Scratch): Catalogs, Databases, Managed vs External Tables & Views',
+        level: 'zero',
+        badge: 'Table Governance',
+        summary:
+          'Unlike ephemeral `df` variables inside Python, SQL **Tables** persist schema + location metadata across notebooks and jobs.',
+        bullets: [
+          {
+            label: 'Catalog Hierarchy (2-Level vs Unity Catalog 3-Level)',
+            detail:
+              'Classic Spark / Hive uses `database.table` (`default` database). Modern **Unity Catalog** organizes assets in a 3-level namespace: **Metastore → `catalog.schema.table`** (`prod.gold.orders`), enabling centralized permissions, column masking, and cross-notebook lineage!',
+          },
+          {
+            label: 'Managed vs Unmanaged (External) Tables (`DROP TABLE` Trap!)',
+            detail:
+              '`df.write.saveAsTable("orders")` (no `path`) creates a **Managed** table inside `spark.sql.warehouse.dir`: running `DROP TABLE orders` deletes **BOTH** metadata AND physical data files! Adding `LOCATION "s3a://bucket/orders/"` (or `.option("path", ...)`) creates an **External** table: `DROP TABLE` removes ONLY catalog metadata—preserving files safely!',
+          },
+          {
+            label: 'Temporary Views vs Global Temp Views',
+            detail:
+              '`df.createOrReplaceTempView("v")` registers a zero-copy SQL view strictly inside your current `SparkSession`. Need to share across multiple sessions on the same JVM app? Use `df.createOrReplaceGlobalTempView("gv")` and query `SELECT * FROM global_temp.gv`.',
+          },
+        ],
+      },
+      {
+        title: 'Level 1 (Practitioner): `USING` vs Hive `STORED AS`, `MSCK REPAIR` & Thrift Server',
+        level: 'practitioner',
+        badge: 'Production SQL',
+        summary:
+          'Subtle DDL keywords control whether Spark executes vectorized JVM readers or falls back to slow legacy Hive SerDe.',
+        bullets: [
+          {
+            label: 'Always Prefer `USING parquet` / `USING delta` Over `STORED AS`',
+            detail:
+              'Omitting `USING` or writing `STORED AS parquet` triggers slower legacy Hive SerDe adapters (`ConvertMetastoreParquet` fallbacks). Explicit `CREATE TABLE ... USING parquet` or `USING delta` activates full native Spark vectorized readers!',
+          },
+          {
+            label: '`MSCK REPAIR TABLE` & Thrift JDBC/ODBC (`Beeline`)',
+            detail:
+              'When files are uploaded directly into Hive-style external partition folders (`dt=2026-12-01/`), older Hive Metastores don’t notice new folders until you run `MSCK REPAIR TABLE tbl`. BI tools (Tableau/PowerBI) connect cleanly to cluster SQL via Spark’s **Thrift JDBC/ODBC Server** (`./sbin/start-thriftserver.sh` on port `10000`).',
+          },
+        ],
+      },
+      {
+        title: 'Level 2 (Internals): `partitionBy()` Folder Pruning vs `bucketBy()` Shuffle Elimination',
+        level: 'internals',
+        badge: 'Storage Layout Physics',
+        summary:
+          'Picking between directory partitioning and hash bucketing depends cleanly on **column cardinality** and query patterns.',
+        bullets: [
+          {
+            label: '`partitionBy("year", "country")` — Directory Pruning Only',
+            detail:
+              'Best for **low-cardinality** date/region filters (`< ~10,000` total folders). Warning: partitioning by a high-cardinality `user_id` explodes millions of tiny directories and stalls S3/NameNode metadata listing!',
+          },
+          {
+            label: '`bucketBy(N, "user_id").sortBy("user_id").saveAsTable(...)` — Shuffle-Free Joins',
+            detail:
+              'Hashes high-cardinality keys (`user_id`) into `N` fixed buckets (`murmur3(key) % N`) AND pre-sorts each file—no extra folder tree! When two tables are saved with the **exact same bucket count `N` and column**, Spark’s SortMergeJoin executes **with ZERO network Shuffle (`Exchange` skipped completely!)**.',
+          },
+        ],
+      },
+      {
+        title: 'Level 3 (Principal): `sortWithinPartitions()`, Iceberg/Delta Hidden Partitioning & Catalog Cache',
+        level: 'principal',
+        badge: 'Principal Storage Architecture',
+        summary:
+          'Modern Lakehouses eliminate manual `partitionBy` and `MSCK REPAIR` maintenance.',
+        bullets: [
+          {
+            label: '`df.sortWithinPartitions("key")` & `REFRESH TABLE`',
+            detail:
+              'Unlike global `.orderBy()` (which triggers a full shuffle), `sortWithinPartitions()` sorts each partition locally right before Parquet write—tightening min/max RowGroup statistics for 5x–10x better data skipping. If external tools overwrite raw Parquet paths behind Spark’s cache, run `spark.catalog.refreshTable("tbl")` to clear stale file-index caches.',
+          },
+          {
+            label: 'Liquid Clustering Replaces Rigid Directory Buckets',
+            detail:
+              'Classic Hive/Parquet `bucketBy()` cannot add buckets without rewriting the whole table. Modern Delta **Liquid Clustering (`CLUSTER BY`)** and Iceberg hidden partitioning adapt layout incrementally without rigid folder coupling.',
+          },
+        ],
+      },
+    ],
+    codeExample: {
+      title: 'Safe External Tables, Global Temp Views & Shuffle-Free Bucketing',
+      subtitle: 'Protecting data on DROP TABLE and skipping SortMerge shuffles on repeated joins',
+      badCode: {
+        label: 'Anti-Pattern: Partitioning by High-Cardinality user_id + Unmanaged Cleanup Risk',
+        code: `# 1) Creates 10 MILLION sub-folders -> destroys S3 LIST & NameNode memory!
+df.write.partitionBy("user_id").parquet("s3a://lake/orders/")
+
+# 2) Managed saveAsTable: running DROP TABLE orders silently wipes production files!
+df.write.mode("overwrite").saveAsTable("orders")`,
+        whySlow:
+          'High-cardinality `partitionBy` creates millions of tiny files/folders, and Managed `DROP TABLE` irreversibly deletes physical warehouse files.',
+      },
+      goodCode: {
+        label: 'Production Pattern: External Table + Bucketing (`saveAsTable`) + Local Sort',
+        code: `# 1) Pre-bucket high-cardinality join keys (requires saveAsTable Metastore tracking):
+(
+    orders.repartition(32, "user_id")
+          .sortWithinPartitions("user_id")
+          .write.mode("overwrite")
+          .bucketBy(32, "user_id").sortBy("user_id")
+          .option("path", "s3a://lake/ext/orders_bucketed/")  # External = safe on DROP!
+          .saveAsTable("prod.gold.orders_bucketed")
+)
+
+# 2) Session vs Global view scope check:
+orders.createOrReplaceTempView("session_orders")
+orders.createOrReplaceGlobalTempView("shared_orders")
+spark.sql("SELECT COUNT(*) FROM global_temp.shared_orders").show()`,
+        whyFast:
+          'Pre-bucketed tables skip future SortMergeJoin network shuffles on `user_id`, while setting explicit `path` turns the table External so `DROP TABLE` leaves cloud files untouched.',
+      },
+    },
+    physicalPlan: {
+      queryContext: 'Two Equally Bucketed Tables Joined Without Any Network Shuffle Exchange',
+      lines: [
+        {
+          indent: 0,
+          operator: '*(3) SortMergeJoin [user_id#1L], [user_id#10L], Inner',
+          annotation: 'No Exchange nodes above EITHER scan — buckets & sort order already match!',
+          highlight: 'codegen',
+        },
+        {
+          indent: 1,
+          operator: ':- *(1) FileScan parquet prod.gold.orders_bucketed [Bucketed: 32 buckets]',
+          annotation: 'Reads matching bucket hashes in lockstep across 32 tasks',
+          highlight: 'scan',
+        },
+        {
+          indent: 1,
+          operator: '+- *(2) FileScan parquet prod.gold.users_bucketed [Bucketed: 32 buckets]',
+          annotation: 'Zero network bytes shuffled!',
+          highlight: 'broadcast',
+        },
+      ],
+    },
+    tuningKnobs: [
+      {
+        key: 'spark.sql.sources.bucketing.enabled',
+        defaultVal: 'true',
+        recommended: 'true',
+        impact: 'Lets Catalyst exploit bucketed table metadata to eliminate Exchange shuffles on matching joins/groupBys.',
+      },
+      {
+        key: 'spark.sql.warehouse.dir',
+        defaultVal: './spark-warehouse',
+        recommended: 's3a://.../warehouse (explicit durable root)',
+        impact: 'Default filesystem root where Managed `saveAsTable()` tables store physical files.',
+      },
+    ],
+    quiz: [
+      {
+        id: 'q10b-1',
+        scenario:
+          'You create `orders` using `df.write.saveAsTable("orders")` (without specifying any external `path` / `LOCATION`), and later run `DROP TABLE orders`. What happens to the Parquet files?',
+        options: [
+          'Only catalog metadata is dropped; all Parquet files stay safe',
+          'Both the catalog metadata AND the physical Parquet files inside the warehouse directory are permanently deleted because it is a Managed table',
+          'Spark throws an error preventing DROP on non-empty tables',
+          'Files are moved to `global_temp` automatically',
+        ],
+        correctIndex: 1,
+        explanation:
+          'Managed tables own BOTH metadata and storage data. Always pass `LOCATION` or `.option("path", ...)` for External tables when storage must outlive catalog definitions.',
+      },
+      {
+        id: 'q10b-2',
+        scenario:
+          'When is `bucketBy(64, "customer_id").saveAsTable(...)` far superior to `partitionBy("customer_id")`?',
+        options: [
+          'When `customer_id` has 50 million unique values (high cardinality) and participates frequently in large SortMerge joins',
+          'When `customer_id` has only 3 values ("US", "EU", "APAC")',
+          'When writing plain CSV files with `spark.write.csv()` without Catalog tables',
+          'When reducing 100 files to 1 file',
+        ],
+        correctIndex: 0,
+        explanation:
+          '`partitionBy` on 50M unique IDs creates 50M folders and crushes storage listing. `bucketBy(64, "customer_id")` hashes them cleanly into 64 aligned buckets to eliminate future shuffle exchanges.',
+      },
+    ],
+  },
+  {
     id: 'shuffle-mechanics',
-    number: 9,
+    number: 11,
     trackId: 'shuffles-joins',
     simulatorId: 'shuffle-mechanics',
     title: 'Narrow vs Wide Transforms & Sort-Based Shuffle Internals',
@@ -839,7 +1042,7 @@ df.groupBy("tenant_id").agg(
   },
   {
     id: 'partition-salting',
-    number: 10,
+    number: 12,
     trackId: 'shuffles-joins',
     simulatorId: 'partition-salting',
     title: 'Partitioning, repartition() vs coalesce() & Skew Salting',
@@ -872,7 +1075,7 @@ df.groupBy("tenant_id").agg(
           {
             label: 'Simple Rule: `repartition(N)` vs `coalesce(N)`',
             detail:
-              'Use `repartition(N)` to scale UP or balance uneven partitions across the cluster (pays a shuffle). Use `coalesce(N)` ONLY to shrink partition count lightly right before writing files.',
+              'Use `repartition(N)` to scale UP or balance uneven partitions across the cluster (pays a shuffle). Use `coalesce(N)` ONLY to shrink partition count lightly right before writing files. In Medallion Lakehouse pipelines: let **Bronze** tolerate bursty arrival, **Silver** `repartition(keys)` before big joins, and **Gold** `coalesce(N)` right before writing `256–1024 MB` output files!',
           },
         ],
       },

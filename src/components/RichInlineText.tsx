@@ -35,6 +35,20 @@ export const RichInlineText: React.FC<RichInlineTextProps> = ({
   const tokenRegex = /(`[^`]+`|\*\*[^*]+\*\*)/g;
   const parts = text.split(tokenRegex);
 
+  const renderInlineCodeOnly = (inner: string) => {
+    const codeParts = inner.split(/(`[^`]+`)/g);
+    return codeParts.map((cp, cIdx) => {
+      if (cp.startsWith('`') && cp.endsWith('`') && cp.length >= 2) {
+        return (
+          <code key={cIdx} className={CODE_TONE[tone]}>
+            {cp.slice(1, -1)}
+          </code>
+        );
+      }
+      return <React.Fragment key={cIdx}>{cp}</React.Fragment>;
+    });
+  };
+
   return (
     <span className={className}>
       {parts.map((part, idx) => {
@@ -48,7 +62,7 @@ export const RichInlineText: React.FC<RichInlineTextProps> = ({
         if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
           return (
             <strong key={idx} className={BOLD_TONE[tone]}>
-              {part.slice(2, -2)}
+              {renderInlineCodeOnly(part.slice(2, -2))}
             </strong>
           );
         }

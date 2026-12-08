@@ -11,6 +11,53 @@ export type TopicEnrichmentMap = Record<
 
 export const ENRICHMENTS_PART_1: TopicEnrichmentMap = {
   // Lesson 01
+  'what-is-spark-and-history': {
+    zero: {
+      syntax: {
+        signature: 'spark = SparkSession.builder.appName(name).master(url).getOrCreate()',
+        params: [
+          { name: 'appName(name)', description: 'Names your application clearly in Spark UI (`http://localhost:4040`).' },
+          { name: 'master("local[*]")', description: 'Use all CPU cores locally (`spark://...`, `yarn`, `k8s://...` in clusters).' },
+          { name: 'getOrCreate()', description: 'Reuses the active `SparkSession` JVM bridge or boots a new one cleanly.' },
+        ],
+        returns: 'Unified `SparkSession` entry point wrapping Catalyst SQL, Streaming, MLlib, & `sparkContext`.',
+      },
+      codeBlock: {
+        title: 'Example — Hello Spark & PySpark (DataFrame API + SQL Side by Side)',
+        code: `from pyspark.sql import SparkSession, functions as F
+
+spark = SparkSession.builder.appName("OriginDemo").master("local[*]").getOrCreate()
+
+data = [("Orders", "Apache Spark", 100), ("Streams", "PySpark", 10)]
+df = spark.createDataFrame(data, ["workload", "engine", "speedup_vs_mr"])
+
+# 1) PySpark DataFrame API
+df.filter(F.col("speedup_vs_mr") >= 10).show()
+
+# 2) Identical SQL on the exact same engine
+df.createOrReplaceTempView("history")
+spark.sql("SELECT workload, engine FROM history ORDER BY speedup_vs_mr DESC").show()`,
+        outputTable: `+--------+------------+-------------+
+|workload|      engine|speedup_vs_mr|
++--------+------------+-------------+
+|  Orders|Apache Spark|          100|
+| Streams|     PySpark|           10|
++--------+------------+-------------+`,
+        note: 'Python talks to Spark Core JVM once per plan, letting SQL and DataFrames share one fast in-memory engine without HDFS intermediate disk writes.',
+      },
+      inlineAnim: {
+        kind: 'pipeline',
+        title: 'Timeline Flow: From 2005 CPU Wall -> Hadoop MapReduce -> Spark In-Memory Solution',
+        subtitle: 'Why Spark became the industry standard',
+        steps: [
+          { label: '2003–2006: Hadoop MapReduce', detail: 'Solved multi-node batch scale, BUT flushed every step back to slow HDFS disk.', metric: 'Disk Bound', accent: 'amber' },
+          { label: '2009: UC Berkeley AMPLab', detail: 'Matei Zaharia kept working datasets in cluster RAM via immutable lineage DAGs.', metric: '100x RAM', accent: 'indigo' },
+          { label: '2014–2025: Unified Spark 4.0', detail: 'Spark SQL, Streaming, MLlib & GraphFrames run natively over Catalyst + Tungsten.', metric: '1 Engine', accent: 'emerald' },
+        ],
+      },
+    },
+  },
+  // Lesson 02
   'single-vs-distributed': {
     zero: {
       syntax: {

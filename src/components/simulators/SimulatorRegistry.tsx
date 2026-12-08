@@ -2,6 +2,9 @@ import React, { Suspense, lazy } from 'react';
 import { SimulatorId } from '../../types/curriculum';
 import { SimulatorTelemetryProvider } from '../../context/SimulatorTelemetryContext';
 
+const SparkHistoryOriginSim = lazy(() =>
+  import('./SparkHistoryOriginSim').then((m) => ({ default: m.SparkHistoryOriginSim }))
+);
 const SingleVsDistributedSim = lazy(() =>
   import('./SingleVsDistributedSim').then((m) => ({ default: m.SingleVsDistributedSim }))
 );
@@ -25,6 +28,9 @@ const TungstenCodegenSim = lazy(() =>
 );
 const ComplexTypesSim = lazy(() =>
   import('./ComplexTypesSim').then((m) => ({ default: m.ComplexTypesSim }))
+);
+const CatalogTablesSim = lazy(() =>
+  import('./CatalogTablesSim').then((m) => ({ default: m.CatalogTablesSim }))
 );
 const ShuffleMechanicsSim = lazy(() =>
   import('./ShuffleMechanicsSim').then((m) => ({ default: m.ShuffleMechanicsSim }))
@@ -68,6 +74,21 @@ const SparkUiAnatomySim = lazy(() =>
 const SparkUiForensicsSim = lazy(() =>
   import('./SparkUiForensicsSim').then((m) => ({ default: m.SparkUiForensicsSim }))
 );
+const DataIngestionSim = lazy(() =>
+  import('./DataIngestionSim').then((m) => ({ default: m.DataIngestionSim }))
+);
+const SharedVariablesSim = lazy(() =>
+  import('./SharedVariablesSim').then((m) => ({ default: m.SharedVariablesSim }))
+);
+const ClusterSizing1TbSim = lazy(() =>
+  import('./ClusterSizing1TbSim').then((m) => ({ default: m.ClusterSizing1TbSim }))
+);
+const MllibPipelineSim = lazy(() =>
+  import('./MllibPipelineSim').then((m) => ({ default: m.MllibPipelineSim }))
+);
+const GraphAnalyticsSim = lazy(() =>
+  import('./GraphAnalyticsSim').then((m) => ({ default: m.GraphAnalyticsSim }))
+);
 
 const SimulatorFallback = () => (
   <div className="flex h-48 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[#080d18] font-mono text-xs text-cyan-400">
@@ -80,6 +101,8 @@ export const SimulatorRegistry: React.FC<{ simulatorId: SimulatorId }> = ({
 }) => {
   const renderSim = () => {
     switch (simulatorId) {
+      case 'what-is-spark-and-history':
+        return <SparkHistoryOriginSim />;
       case 'single-vs-distributed':
         return <SingleVsDistributedSim />;
       case 'rdd-vs-dataframe':
@@ -96,6 +119,8 @@ export const SimulatorRegistry: React.FC<{ simulatorId: SimulatorId }> = ({
         return <TungstenCodegenSim />;
       case 'complex-types':
         return <ComplexTypesSim />;
+      case 'spark-sql-catalog-tables':
+        return <CatalogTablesSim />;
       case 'shuffle-mechanics':
         return <ShuffleMechanicsSim />;
       case 'partition-salting':
@@ -124,6 +149,16 @@ export const SimulatorRegistry: React.FC<{ simulatorId: SimulatorId }> = ({
         return <SparkUiAnatomySim />;
       case 'spark-ui-forensics':
         return <SparkUiForensicsSim />;
+      case 'data-ingestion-sources':
+        return <DataIngestionSim />;
+      case 'shared-variables-rdd':
+        return <SharedVariablesSim />;
+      case 'databricks-1tb-playbook':
+        return <ClusterSizing1TbSim />;
+      case 'mllib-pipelines':
+        return <MllibPipelineSim />;
+      case 'graph-analytics-spark':
+        return <GraphAnalyticsSim />;
     }
   };
 

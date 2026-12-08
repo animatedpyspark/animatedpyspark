@@ -224,4 +224,40 @@ final.show()`,
       },
     },
   },
+
+  // Lesson 10
+  'spark-sql-catalog-tables': {
+    zero: {
+      syntax: {
+        signature: 'df.write.bucketBy(N, col).sortBy(col).option("path", uri).saveAsTable("cat.schema.tbl")',
+        params: [
+          { name: 'saveAsTable("tbl")', description: 'Creates a **Managed** table (DROP wipes files) unless explicit `path`/`LOCATION` turns it **External**.' },
+          { name: 'createOrReplaceGlobalTempView', description: 'Shares lazy SQL view across sessions under `SELECT * FROM global_temp.name`.' },
+          { name: 'bucketBy(N, key)', description: 'Hashes high-cardinality keys into `N` buckets to eliminate shuffles on aligned joins.' },
+        ],
+        returns: 'Persistent Catalog metadata entry across sessions (`spark.catalog.listTables()`).',
+      },
+      codeBlock: {
+        title: 'Example — Inspecting Managed vs External Tables via `spark.catalog`',
+        code: `# Create a temp view and check Catalog table listing
+df = spark.createDataFrame([(101, "US", 500.0), (102, "IN", 320.0)], ["user_id", "region", "amt"])
+df.createOrReplaceTempView("tmp_orders")
+
+for t in spark.catalog.listTables():
+    print(t.name, "| isTemporary:", t.isTemporary, "| tableType:", t.tableType)`,
+        outputTable: `tmp_orders | isTemporary: True | tableType: TEMPORARY`,
+        note: 'External tables report `tableType: EXTERNAL` (safe on `DROP TABLE`), while `saveAsTable` without `path` creates `tableType: MANAGED`.',
+      },
+      inlineAnim: {
+        kind: 'pipeline',
+        title: 'Animated Flow: DROP TABLE Effect on Managed vs External Tables',
+        subtitle: 'Protecting multi-terabyte cloud storage assets',
+        steps: [
+          { label: 'Managed DROP TABLE', detail: 'Removes Catalog schema metadata AND physically deletes files from `warehouse/`.', metric: 'Files Gone!', accent: 'amber' },
+          { label: 'External DROP TABLE', detail: 'Removes Catalog entry ONLY — cloud files in `LOCATION s3://...` remain 100% safe.', metric: 'Safe S3', accent: 'emerald' },
+          { label: 'Temp View Session Exit', detail: 'Drops lightweight alias cleanly on `spark.stop()` with zero storage deleted.', metric: 'Alias Only', accent: 'cyan' },
+        ],
+      },
+    },
+  },
 };

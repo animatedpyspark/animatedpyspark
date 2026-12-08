@@ -3,7 +3,7 @@ import { Topic } from '../types/curriculum';
 export const TOPICS_PART_4: Topic[] = [
   {
     id: 'window-frames',
-    number: 17,
+    number: 19,
     trackId: 'vectorization-lakehouse',
     simulatorId: 'window-frames',
     title: 'Window Functions: Exchange, Sort, ROWS vs RANGE & SinglePartition',
@@ -34,9 +34,9 @@ export const TOPICS_PART_4: Topic[] = [
               '`row_number()` -> `[1, 2, 3]` (unique), `rank()` -> `[1, 1, 3]` (leaves gaps), `dense_rank()` -> `[1, 1, 2]` (no gaps). Use `row_number() == 1` for latest-record deduplication!',
           },
           {
-            label: '`lag()` and `lead()`',
+            label: 'Distribution & Value Functions (`lag`, `lead`, `cume_dist`, `percent_rank`)',
             detail:
-              'Compare a user’s current session timestamp against their previous session (`F.lag("ts", 1).over(w)`) without needing expensive self-joins!',
+              'Compare a user’s current session timestamp against their previous/next session (`F.lag("ts", 1).over(w)` / `F.lead(...)`), compute percentile ranks (`percent_rank()`), or measure cumulative distribution within each group (`cume_dist()`) without self-joins!',
           },
         ],
       },
@@ -213,7 +213,7 @@ res = (
   },
   {
     id: 'parquet-pruning',
-    number: 18,
+    number: 20,
     trackId: 'vectorization-lakehouse',
     simulatorId: 'parquet-pruning',
     title: 'File Formats & Encryption Internals: Parquet, ORC, Avro, KMS & Binary Pruning',
@@ -448,7 +448,7 @@ df.write.partitionBy("user_id", "event_date").parquet("s3a://lake/bad_events/")`
   },
   {
     id: 'lakehouse-acid',
-    number: 19,
+    number: 21,
     trackId: 'vectorization-lakehouse',
     simulatorId: 'lakehouse-acid',
     title: 'Lakehouse ACID Internals: _delta_log MVCC, MERGE INTO & Liquid Clustering',
@@ -498,9 +498,14 @@ df.write.partitionBy("user_id", "event_date").parquet("s3a://lake/bad_events/")`
               'Writing `MERGE INTO target t USING updates s ON t.id = s.id` scans ALL of `target`! Adding `AND t.event_date >= current_date() - 7` prunes 99% of untouched historical Parquet files!',
           },
           {
-            label: '`OPTIMIZE` (Bin-Packing) + `VACUUM` (Cleanup)',
+            label: '`OPTIMIZE` (`ZORDER BY`) + `VACUUM` + `DESCRIBE HISTORY`',
             detail:
-              'Frequent micro-batches create small files; `OPTIMIZE` compacts them into ~1 GB files. `VACUUM RETAIN 168 HOURS` deletes orphaned historical files past the 7-day Time Travel safety window.',
+              'Frequent micro-batches create small files; `OPTIMIZE tbl ZORDER BY (customer_id)` compacts files and co-locates hot filter columns. Run `DESCRIBE HISTORY tbl` to inspect versions (`versionAsOf` / `timestampAsOf`) and `VACUUM tbl RETAIN 168 HOURS` to remove old orphaned Parquet files safely.',
+          },
+          {
+            label: 'Delta Python `DeltaTable.forPath()` + Schema Evolution (`mergeSchema`) + Auto Loader & DLT',
+            detail:
+              'Programmatically update/delete via `DeltaTable.forPath(spark, path).update(condition, set)` or `.merge()`. Opt-in additive columns safely with `.option("mergeSchema", "true")`, ingest cloud landing zones incrementally via Databricks **Auto Loader (`cloudFiles`)**, or declare managed tables cleanly using **Delta Live Tables (DLT)**.',
           },
         ],
       },
@@ -654,7 +659,7 @@ prev = spark.read.format("delta").option("versionAsOf", 12).table("lake.orders")
   },
   {
     id: 'structured-streaming',
-    number: 20,
+    number: 22,
     trackId: 'streaming-forensics',
     simulatorId: 'structured-streaming',
     title: 'Structured Streaming: Micro-Batch WAL, Watermarks & RocksDB State',
@@ -685,9 +690,9 @@ prev = spark.read.format("delta").option("versionAsOf", 12).table("lake.orders")
               '**Event Time** is when a user clicked inside their phone app (`10:02`). **Processing Time** is when your Kafka consumer actually received it (`10:15` after tunnel offline sync). Always group windows by Event Time!',
           },
           {
-            label: '`trigger(availableNow=True)` Magic',
+            label: 'Kafka Ingestion (`from_json`, Multi-Topic & SSL/SASL) + Triggers (`availableNow`, `processingTime`)',
             detail:
-              'Processes all new files/Kafka offsets since the last checkpoint in streaming batches, then shuts down cleanly—giving exactly-once incremental tracking at batch-job pricing!',
+              'Read multiple Kafka topics via `.option("subscribe", "t1,t2").option("startingOffsets", "latest")` (add `kafka.security.protocol` / SASL/SSL in prod), then cast binary Kafka values with `F.from_json(F.col("value").cast("string"), schema)`. Control micro-batch latency via `.trigger(processingTime="10 seconds")`, experimental `.trigger(continuous="1 second")`, or incremental batch-priced `.trigger(availableNow=True)`!',
           },
         ],
       },
@@ -699,9 +704,14 @@ prev = spark.read.format("delta").option("versionAsOf", 12).table("lake.orders")
           'Every `.writeStream` MUST specify `.option("checkpointLocation", "s3a://...")` so Spark never loses or duplicates Kafka offsets across restarts.',
         bullets: [
           {
-            label: '`Append` vs `Update` vs `Complete`',
+            label: '`Append` vs `Update` vs `Complete` + `foreachBatch` Delta Upserts',
             detail:
-              '**Update** emits changed rows immediately every micro-batch (great for Kafka/Redis/Delta upsert `foreachBatch`). **Append** (required for raw Parquet file sinks!) HOLDS windowed rows back until the Watermark crosses `window.end`!',
+              '**Update** emits changed rows immediately every micro-batch. **Append** (required for raw Parquet file sinks!) holds windowed rows back until the Watermark crosses `window.end`. Need streaming CDC upserts into Delta? Use **`.foreachBatch(upsert_to_delta)`** with `MERGE INTO` and idempotency (`batchId` / key dedup)!',
+          },
+          {
+            label: 'Stream-Static Broadcast Joins & Receiver WAL History (`DStreams`)',
+            detail:
+              'Joining a live Kafka stream with a small static Delta dimension table triggers a **Stream-Static Join** (broadcasts the static side cleanly with ZERO stream state accumulation!). Notice legacy RDD `DStreams` required reliable vs unreliable **Receivers** with `WriteAheadLog` enabled—**Structured Streaming** replaces receivers cleanly using replayable Kafka/cloud checkpoints.',
           },
           {
             label: 'Cannot Change `shuffle.partitions` Across Checkpoint Restarts!',
@@ -883,7 +893,7 @@ query = (
   },
   {
     id: 'spark-ui-anatomy',
-    number: 21,
+    number: 23,
     trackId: 'streaming-forensics',
     simulatorId: 'spark-ui-anatomy',
     title: 'Spark UI Complete Anatomy: All 47 Parts, DAGs, Blueprint Connections & Colors',
@@ -1127,7 +1137,7 @@ orders.join(customers, "cust_id").write.mode("overwrite").parquet("s3a://lake/si
   },
   {
     id: 'spark-ui-forensics',
-    number: 22,
+    number: 24,
     trackId: 'streaming-forensics',
     simulatorId: 'spark-ui-forensics',
     title: 'Production Forensics: Task Timeline Signatures, Thread Dumps & G1GC Tuning',
@@ -1219,6 +1229,16 @@ orders.join(customers, "cust_id").write.mode("overwrite").parquet("s3a://lake/si
         summary:
           'Default ParallelGC pauses scale linearly with heap size. On modern Spark 3.x/4.0 (JDK 11/17/21), tuned G1GC keeps pause times bounded under 200ms.',
         bullets: [
+          {
+            label: 'Speculative Execution (`spark.speculation`) for Straggler Nodes',
+            detail:
+              'Enable `spark.speculation=true` (`interval=100ms`, `multiplier=1.5`, `quantile=0.75`) when transient slow hardware/disk nodes lag behind peers: Spark launches a duplicate backup task and accepts whichever completes first (**caveat**: only safe if downstream side-effects are idempotent!).',
+          },
+          {
+            label: 'Kryo Serialization (`KryoSerializer`) & `spark.cleaner.ttl` Metadata Cleanup',
+            detail:
+              'When using custom RDD/broadcast Java/Scala classes, set `spark.serializer=org.apache.spark.serializer.KryoSerializer` (up to 10x tighter/faster than Java serialization). In very long-running apps accumulating shuffle metadata on Driver, periodically checkpoint or split batches rather than aggressively wiping state via `spark.cleaner.ttl`.',
+          },
           {
             label: 'Production G1GC Executor Flags',
             detail:

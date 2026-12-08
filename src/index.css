@@ -95,6 +95,20 @@
   animation: flowDash 0.9s linear infinite;
 }
 
+/* Subtle architectural grid background for hero & section containers */
+.hero-grid {
+  background-image:
+    linear-gradient(to right, rgba(99, 102, 241, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(99, 102, 241, 0.06) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+html.dark .hero-grid {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+}
+
 /* Subtle dot pattern that works smoothly in both light & dark */
 .stage-dots {
   background-image: radial-gradient(rgba(99, 102, 241, 0.16) 1px, transparent 1px);

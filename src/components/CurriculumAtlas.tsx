@@ -1,19 +1,26 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
+  ArrowUp,
+  BookMarked,
+  BookOpen,
   CheckCircle2,
+  ChevronDown,
   Code2,
   Cpu,
   Layers,
   Monitor,
   Play,
   Search,
-  Sliders,
   Sparkles,
   Table2,
+  Wrench,
 } from 'lucide-react';
 import { Topic, Track, TrackId } from '../types/curriculum';
 import { RichInlineText } from './RichInlineText';
+import { CourseArtwork, CourseArtKind } from './home/CourseArtworks';
+import { LearningExperiencePreview } from './home/LearningExperiencePreview';
+import { CHEAT_SHEET_CARDS, INTERVIEW_QA_BANK, TROUBLESHOOTING_ROWS } from '../data/studyHubData';
 
 interface CurriculumAtlasProps {
   tracks: Track[];
@@ -22,142 +29,84 @@ interface CurriculumAtlasProps {
   onSelectTopic: (topicId: string) => void;
   onOpenFunctionsLab: (fnId?: string) => void;
   onOpenSqlFunctions: (targetId?: string) => void;
+  onOpenStudyHub: (tab?: 'sheets' | 'triage' | 'qa') => void;
 }
 
-type HomeSectionFilter = 'overview' | 'sql' | 'engine' | 'xray';
+interface CourseCardSpec {
+  id: string;
+  art: CourseArtKind;
+  title: string;
+  desc: string;
+  ribbon?: string;
+  meta: string;
+  onOpen: () => void;
+}
 
-const SQL_CATEGORY_CARDS = [
-  {
-    category: 'Columns & Conditions',
-    eyebrow: 'SQL FUNCTIONS · 8 FUNCTIONS · 64 Qs',
-    title: 'Columns, Nulls & Conditions',
-    desc: 'Select columns safely, apply SQL IF/ELSE chains, replace nulls cleanly, and deduplicate partition keys.',
-    chips: ['col', 'lit', 'when', 'coalesce', 'concat', 'concat_ws', 'fillna', 'dropDuplicates'],
-    kind: 'narrow' as const,
-  },
-  {
-    category: 'Strings & Regex',
-    eyebrow: 'SQL FUNCTIONS · 6 FUNCTIONS · 48 Qs',
-    title: 'Strings, Slices & Regex',
-    desc: 'Clean whitespace, swap regex matches, split delimited fields into arrays, and slice UTF-8 substrings.',
-    chips: ['trim', 'regexp_replace', 'split', 'upper', 'lower', 'length', 'substring'],
-    kind: 'transform' as const,
-  },
-  {
-    category: 'Casting & Dates',
-    eyebrow: 'SQL FUNCTIONS · 5 FUNCTIONS · 40 Qs',
-    title: 'Types, Rounding & Dates',
-    desc: 'Parse ISO strings cleanly into 4-byte Spark Dates, shift deadlines safely, and avoid float drift.',
-    chips: ['cast', 'to_date', 'date_add', 'datediff', 'round'],
-    kind: 'clock' as const,
-  },
-  {
-    category: 'Aggregations',
-    eyebrow: 'SQL FUNCTIONS · 5 FUNCTIONS · 40 Qs',
-    title: 'Group Aggregations & Collect',
-    desc: 'See map-side partial combining before shuffle exchanges, null-skipping rules, and list collection.',
-    chips: ['sum', 'avg', 'count', 'countDistinct', 'collect_list'],
-    kind: 'shuffle' as const,
-  },
-  {
-    category: 'Window & Ranking',
-    eyebrow: 'SQL FUNCTIONS · 6 FUNCTIONS · 48 Qs',
-    title: 'Window Frames & Ranking',
-    desc: 'Compare unique row numbers vs gapped/dense ties, step backward/forward, and slice quartiles.',
-    chips: ['row_number', 'rank', 'dense_rank', 'lag', 'lead', 'ntile'],
-    kind: 'window' as const,
-  },
-  {
-    category: 'Arrays & JSON',
-    eyebrow: 'SQL FUNCTIONS · 6 FUNCTIONS · 48 Qs',
-    title: 'Arrays, Maps & JSON',
-    desc: 'Unnest elements into rows with positional indices, probe arrays fast, and parse nested JSON keys.',
-    chips: ['explode', 'posexplode', 'array_contains', 'get_json_object', 'create_map'],
-    kind: 'explode' as const,
-  },
+const SPARK_ECOSYSTEM_TAGS = [
+  'Apache Spark 4.0',
+  'PySpark DataFrames',
+  'Catalyst Optimizer',
+  'Tungsten Off-Heap',
+  'Adaptive AQE',
+  'Delta Lake MVCC',
+  'Apache Arrow IPC',
+  'Structured Streaming',
+  'Spark UI Forensics',
+  'Databricks 1 TB',
 ];
 
-const FEATURED_XRAY_CARDS = [
-  {
-    id: 'fn-read-scan',
-    eyebrow: 'X-RAY · STORAGE SCAN',
-    title: 'spark.read.parquet() / csv() / json()',
-    desc: 'Trace FileIndex heap listing on Driver, EOF-8B seeks, and 4,096-row vectorized Off-Heap decode.',
-    badge: 'No Shuffle',
-  },
-  {
-    id: 'fn-joins-union',
-    eyebrow: 'X-RAY · JOINS & MEMORY',
-    title: 'join() / broadcast() vs SortMergeJoin',
-    desc: 'Compare Broadcast HashedRelation collection on Driver RAM vs 2-sided Exchange SortMerge shuffles.',
-    badge: 'Driver + Shuffle',
-  },
-  {
-    id: 'fn-window-ranking-frames',
-    eyebrow: 'X-RAY · WINDOW ENGINE',
-    title: 'Window (row_number / lag / rowsBetween)',
-    desc: 'See Exchange -> TimSort -> WindowExec spill buffers and why missing partitionBy() breaks jobs.',
-    badge: 'Sort + Spill',
-  },
-  {
-    id: 'fn-udf-arrow-ipc',
-    eyebrow: 'X-RAY · PYTHON IPC',
-    title: '@udf vs @pandas_udf vs mapInPandas()',
-    desc: 'Trace loopback socket serialization to python3 workers inside container memoryOverhead (Exit 137).',
-    badge: 'Arrow IPC',
-  },
-  {
-    id: 'fn-na-handling',
-    eyebrow: 'X-RAY · NULL SAFETY',
-    title: 'fillna() / dropna() & isnan vs isNull',
-    desc: 'Clean NULL and IEEE NaN values in one Catalyst Project pass while pushing IsNotNull to Parquet.',
-    badge: 'Map-Only',
-  },
-  {
-    id: 'fn-tempview-sql',
-    eyebrow: 'X-RAY · CALL SCOPE',
-    title: 'createOrReplaceTempView() & spark.sql(args={})',
-    desc: 'See exact SparkSession SessionCatalog scope vs SparkContext and safe parameterized queries.',
-    badge: 'Session Scope',
-  },
+const SQL_PATTERN_CHIPS = [
+  { label: 'Columns & col()', id: 'fn-col' },
+  { label: 'When / Otherwise', id: 'fn-when' },
+  { label: 'Null Coalesce', id: 'fn-coalesce' },
+  { label: 'Safe fillna()', id: 'fn-fillna' },
+  { label: 'Drop Duplicates', id: 'fn-drop-duplicates' },
+  { label: 'Regex Replace', id: 'fn-regexp-replace' },
+  { label: 'Date Parsing', id: 'fn-to-date' },
+  { label: 'Count Distinct', id: 'fn-count-distinct' },
+  { label: 'row_number()', id: 'fn-row-number' },
+  { label: 'LAG / LEAD', id: 'fn-lag' },
+  { label: 'Array explode()', id: 'fn-explode' },
+  { label: 'JSON Extract', id: 'fn-get-json-object' },
 ];
 
-/** Crisp minimal AlgoMaster-style micro-diagram SVG for visual category recognition */
-const CardVisualGlyph: React.FC<{
-  kind: 'narrow' | 'transform' | 'clock' | 'shuffle' | 'window' | 'explode';
-}> = ({ kind }) => {
-  if (kind === 'shuffle' || kind === 'window') {
-    return (
-      <svg viewBox="0 0 96 28" className="h-6 w-20 shrink-0" aria-hidden="true">
-        <rect x="2" y="4" width="20" height="8" rx="2" fill="#818cf8" opacity="0.85" />
-        <rect x="2" y="16" width="20" height="8" rx="2" fill="#38bdf8" opacity="0.85" />
-        <path d="M 24 8 C 42 8, 42 20, 62 20" stroke="#a855f7" strokeWidth="1.8" fill="none" />
-        <path d="M 24 20 C 42 20, 42 8, 62 8" stroke="#6366f1" strokeWidth="1.8" fill="none" />
-        <rect x="64" y="4" width="28" height="20" rx="3" fill="#10b981" opacity="0.22" stroke="#10b981" strokeWidth="1.4" />
-        <circle cx="78" cy="14" r="3.5" fill="#10b981" />
-      </svg>
-    );
-  }
-  if (kind === 'explode') {
-    return (
-      <svg viewBox="0 0 96 28" className="h-6 w-20 shrink-0" aria-hidden="true">
-        <rect x="4" y="8" width="24" height="12" rx="3" fill="#0ea5e9" opacity="0.25" stroke="#0ea5e9" strokeWidth="1.4" />
-        <line x1="30" y1="14" x2="54" y2="6" stroke="#0ea5e9" strokeWidth="1.6" />
-        <line x1="30" y1="14" x2="54" y2="22" stroke="#0ea5e9" strokeWidth="1.6" />
-        <rect x="56" y="2" width="34" height="9" rx="2" fill="#10b981" opacity="0.75" />
-        <rect x="56" y="17" width="34" height="9" rx="2" fill="#10b981" opacity="0.75" />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 96 28" className="h-6 w-20 shrink-0" aria-hidden="true">
-      <rect x="2" y="5" width="26" height="18" rx="3" fill="#6366f1" opacity="0.2" stroke="#6366f1" strokeWidth="1.4" />
-      <line x1="32" y1="14" x2="56" y2="14" stroke="#6366f1" strokeWidth="2" strokeDasharray="3 2" />
-      <polygon points="55,10 62,14 55,18" fill="#6366f1" />
-      <rect x="65" y="5" width="26" height="18" rx="3" fill="#10b981" opacity="0.22" stroke="#10b981" strokeWidth="1.4" />
-    </svg>
-  );
-};
+const ENGINE_PATTERN_CHIPS = [
+  { label: 'Why Spark & History', id: 'what-is-spark-and-history' },
+  { label: 'Cluster & Py4J', id: 'cluster-anatomy' },
+  { label: 'DAG Stage Cuts', id: 'dag-lineage' },
+  { label: 'Catalyst AST', id: 'catalyst-optimizer' },
+  { label: 'Catalog & Bucketing', id: 'spark-sql-catalog-tables' },
+  { label: 'Tungsten Bytes', id: 'tungsten-codegen' },
+  { label: '2-Phase Salting', id: 'partition-salting' },
+  { label: 'Broadcast Join', id: 'join-strategies' },
+  { label: 'AQE Coalesce', id: 'aqe-runtime' },
+  { label: 'Parquet Pruning', id: 'parquet-pruning' },
+  { label: '1 TB Wave Math', id: 'databricks-1tb-playbook' },
+  { label: 'GraphFrames', id: 'graph-analytics-spark' },
+];
+
+const FAQ_ITEMS = [
+  {
+    q: 'Where should I start if I am new to Apache Spark and PySpark?',
+    a: 'Start with Lesson 01 ("What Is Apache Spark & PySpark? History, Hadoop Problem & Why Spark Exists") right below. Keep every lesson on the "Zero" depth tab for plain-English analogies before moving up to Practitioner, Internals, and Principal depths.',
+  },
+  {
+    q: 'How are Engine Lessons, 36 SQL Functions, Code X-Ray Lab, and Study Hub different?',
+    a: 'The 29 Core Lessons teach distributed Spark fundamentals, history, engine architecture, and Graph/MLlib with interactive simulators. The 36 SQL Functions Arena lets you step through 288 input/output table problems. Code X-Ray Lab shows line-by-line Driver vs Executor memory impact. Study Hub gives 60-second Cheat Sheets, a Spark UI Symptom-to-Fix matrix, and 30 scenario Q&As.',
+  },
+  {
+    q: 'Can I practice SQL transformations like row_number(), lag(), and coalesce() interactively?',
+    a: 'Yes — open 36 SQL Functions (288 Qs) from the top navigation or hero bar. Every function includes 8 Easy, Medium, and Hard table challenges with step-by-step row animations and Spark UI execution plans.',
+  },
+  {
+    q: 'Where do I debug Spark UI problems like skew, Disk Spill, Red GC, or Exit 137 OOMKill?',
+    a: 'Jump to the Spark UI Symptom -> Fix Matrix inside Cheat Sheets & Q&A, or inspect Lessons 21 and 22 for live Spark UI stage and executor forensics.',
+  },
+  {
+    q: 'Are lesson completion progress, SQL practice solves, and Dark/Light theme saved automatically?',
+    a: 'Yes — your completed lesson checkmarks, solved SQL practice items, and Light/Dark preference are stored locally in your browser so you can resume anytime.',
+  },
+];
 
 export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
   tracks,
@@ -166,520 +115,881 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
   onSelectTopic,
   onOpenFunctionsLab,
   onOpenSqlFunctions,
+  onOpenStudyHub,
 }) => {
-  const [sectionFilter, setSectionFilter] = useState<HomeSectionFilter>('overview');
-  const [trackFilter, setTrackFilter] = useState<TrackId | 'all'>('all');
-  const [search, setSearch] = useState('');
-  const [showCalc, setShowCalc] = useState(false);
-  const [dataGb, setDataGb] = useState(500);
-  const [totalCores, setTotalCores] = useState(64);
+  const [selectedSyllabusTrack, setSelectedSyllabusTrack] = useState<TrackId | 'all'>(
+    tracks[0]?.id ?? 'zero-foundations'
+  );
+  const [syllabusQuery, setSyllabusQuery] = useState('');
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
 
   const nextTopic = topics.find((t) => !completedIds.has(t.id)) || topics[0];
-  const recShuffleParts = Math.max(totalCores * 2, Math.ceil((dataGb * 1024) / 128));
 
-  const query = search.trim().toLowerCase();
+  const showcaseCourses: CourseCardSpec[] = [
+    {
+      id: 'course-core-dag',
+      art: 'core-dag',
+      ribbon: 'START HERE',
+      title: 'Spark History, PySpark & Core DAG Architecture',
+      desc: 'Start from zero: why Hadoop MapReduce was slow, how Spark & PySpark work, partitions, Driver/Executors, and Spark Connect.',
+      meta: 'Tracks 0–1 · Lessons 01–06',
+      onOpen: () => onSelectTopic('what-is-spark-and-history'),
+    },
+    {
+      id: 'course-catalyst-shuffle',
+      art: 'catalyst-shuffle',
+      title: 'Catalyst, Catalogs, Joins & Shuffle Mechanics',
+      desc: 'Trace AST rewrites, Managed vs External tables, bucketing, Tungsten bytes, 2-phase skew salting, joins, and AQE.',
+      meta: 'Tracks 2–3 · Lessons 07–14',
+      onOpen: () => onSelectTopic('catalyst-optimizer'),
+    },
+    {
+      id: 'course-memory-lakehouse',
+      art: 'memory-lakehouse',
+      title: 'Memory Spill, Parquet & Lakehouse ACID',
+      desc: 'Master unified memory eviction, storage levels, Arrow Pandas UDFs, window frames, Parquet pruning, and Delta/Iceberg MVCC.',
+      meta: 'Tracks 4–5 · Lessons 15–21',
+      onOpen: () => onSelectTopic('memory-spill'),
+    },
+    {
+      id: 'course-streaming-1tb',
+      art: 'streaming-1tb',
+      title: 'Streaming, Spark UI, 1 TB, MLlib & GraphFrames',
+      desc: 'Operate Kafka watermarks, Spark UI forensics, parallel JDBC, 1 TB cluster sizing, MLlib pipelines, and GraphFrames.',
+      meta: 'Tracks 6–7 · Lessons 22–29',
+      onOpen: () => onSelectTopic('databricks-1tb-playbook'),
+    },
+    {
+      id: 'course-sql-arena',
+      art: 'sql-arena',
+      title: '36 PySpark SQL Functions Arena',
+      desc: 'Practice 288 animated problems covering Nulls, Regex, Dates, Group Aggs, Windows (rank/lag/ntile), and Arrays/JSON.',
+      meta: '36 Functions · 288 Problems',
+      onOpen: () => onOpenSqlFunctions(),
+    },
+    {
+      id: 'course-xray-study',
+      art: 'xray-study',
+      title: 'Code X-Ray Lab & Cheat Sheets',
+      desc: `Click any line of PySpark code to inspect Driver RPC vs Off-Heap RAM, plus ${CHEAT_SHEET_CARDS.length} visual cheat sheets and ${INTERVIEW_QA_BANK.length} Q&As.`,
+      meta: `26 APIs · ${CHEAT_SHEET_CARDS.length} Sheets · ${INTERVIEW_QA_BANK.length} Q&As`,
+      onOpen: () => onOpenFunctionsLab(),
+    },
+  ];
 
-  const filteredSqlCategories = useMemo(() => {
-    if (!query) return SQL_CATEGORY_CARDS;
-    return SQL_CATEGORY_CARDS.filter(
-      (c) =>
-        c.title.toLowerCase().includes(query) ||
-        c.desc.toLowerCase().includes(query) ||
-        c.chips.some((ch) => ch.toLowerCase().includes(query))
-    );
-  }, [query]);
+  const normalizedQuery = syllabusQuery.trim().toLowerCase();
 
-  const filteredTracksAndTopics = useMemo(() => {
+  const syllabusGroups = useMemo(() => {
     const baseTracks =
-      trackFilter === 'all' ? tracks : tracks.filter((t) => t.id === trackFilter);
+      normalizedQuery || selectedSyllabusTrack === 'all'
+        ? tracks
+        : tracks.filter((tr) => tr.id === selectedSyllabusTrack);
+
     return baseTracks
       .map((tr) => ({
         track: tr,
         items: topics.filter((t) => {
           if (t.trackId !== tr.id) return false;
-          if (!query) return true;
+          if (!normalizedQuery) return true;
           return (
-            t.title.toLowerCase().includes(query) ||
-            t.shortTitle.toLowerCase().includes(query) ||
-            t.tagline.toLowerCase().includes(query)
+            t.title.toLowerCase().includes(normalizedQuery) ||
+            t.shortTitle.toLowerCase().includes(normalizedQuery) ||
+            t.tagline.toLowerCase().includes(normalizedQuery)
           );
         }),
       }))
-      .filter((group) => group.items.length > 0);
-  }, [tracks, topics, trackFilter, query]);
+      .filter((g) => g.items.length > 0);
+  }, [tracks, topics, selectedSyllabusTrack, normalizedQuery]);
 
-  const filteredXrayCards = useMemo(() => {
-    if (!query) return FEATURED_XRAY_CARDS;
-    return FEATURED_XRAY_CARDS.filter(
-      (x) =>
-        x.title.toLowerCase().includes(query) ||
-        x.desc.toLowerCase().includes(query) ||
-        x.eyebrow.toLowerCase().includes(query)
-    );
-  }, [query]);
+  const scrollToSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
-    <div className="animate-view-enter space-y-12 pb-24">
-      {/* Clean, Centered AlgoMaster-Style Header */}
-      <header className="mx-auto max-w-3xl pt-4 text-center space-y-5">
-        <div className="inline-flex items-center gap-2 rounded-full border border-indigo-500/25 bg-indigo-500/10 px-3.5 py-1 font-mono text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-          <Sparkles className="h-3.5 w-3.5" />
-          VISUAL ANIMATIONS · APACHE SPARK &amp; PYSPARK
-        </div>
+    <div className="animate-view-enter space-y-20 pb-16 sm:space-y-28">
+      {/* ===================================================================== */}
+      {/* SECTION 1: HERO (Clean Centered Landing Above the Fold)               */}
+      {/* ===================================================================== */}
+      <section className="hero-grid relative overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-14 text-center sm:px-10 sm:py-20">
+        {/* Ambient radial mint & sky corner glows */}
+        <div className="pointer-events-none absolute -top-24 -left-24 h-72 w-72 rounded-full bg-emerald-500/12 blur-3xl" />
+        <div className="pointer-events-none absolute -right-24 -bottom-24 h-72 w-72 rounded-full bg-sky-500/12 blur-3xl" />
 
-        <h1 className="text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-5xl leading-[1.12]">
-          Understand{' '}
-          <span className="bg-gradient-to-r from-indigo-600 via-violet-600 to-emerald-600 dark:from-indigo-400 dark:via-violet-400 dark:to-emerald-400 bg-clip-text text-transparent">
-            Apache Spark &amp; PySpark
-          </span>{' '}
-          Through Animations
-        </h1>
-
-        <p className="mx-auto max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
-          Explore step-by-step interactive animations of how Spark plans queries, executes DAG stages, manages Driver &amp; Executor memory, renders Spark UI, and runs 36 PySpark SQL functions.
-        </p>
-
-        {/* Primary Action Bar + Quiet Quick Links */}
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-          <button
-            type="button"
-            onClick={() => onSelectTopic(nextTopic.id)}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500"
-          >
-            <Play className="h-4 w-4" />
-            {completedIds.size > 0
-              ? `Resume Lesson #${String(nextTopic.number).padStart(2, '0')}`
-              : 'Start Lesson 01'}
-            <ArrowRight className="h-4 w-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenSqlFunctions()}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-500/18 dark:text-emerald-300"
-          >
-            <Table2 className="h-4 w-4" />
-            36 SQL Functions (288 Qs)
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenFunctionsLab()}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition hover:border-indigo-500/45"
-          >
-            <Code2 className="h-4 w-4 text-indigo-500" />
-            Code X-Ray Lab
-          </button>
-        </div>
-
-        {/* Clean Centered Filter & Search Control Bar */}
-        <div className="mx-auto max-w-2xl space-y-3 pt-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter any topic or function (e.g. coalesce, window, parquet, shuffle, spark ui)..."
-              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-2.5 pl-10 pr-4 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] shadow-2xs focus:border-indigo-500 focus:outline-none"
-            />
+        <div className="relative mx-auto max-w-4xl space-y-6">
+          {/* Clean Home Eyebrow */}
+          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+            <Sparkles className="h-3.5 w-3.5" />
+            Animated Apache Spark &amp; PySpark Atlas
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-1.5">
-            {(
-              [
-                ['overview', 'All Topics Overview'],
-                ['sql', 'SQL Functions (36)'],
-                ['engine', `Core Engine (${topics.length})`],
-                ['xray', 'Memory X-Ray (26)'],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setSectionFilter(id)}
-                className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                  sectionFilter === id
-                    ? 'border-indigo-600 bg-indigo-600 text-white'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-indigo-500/40'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-
-            <button
-              type="button"
-              onClick={() => onSelectTopic('spark-ui-anatomy')}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-sky-500/45 hover:text-sky-600 dark:hover:text-sky-300"
-            >
-              <Monitor className="h-3.5 w-3.5 text-sky-500" />
-              Real Spark UI
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowCalc((v) => !v)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-            >
-              <Sliders className="h-3.5 w-3.5" />
-              Sizing Calc
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Optional Cluster Sizing Calculator (Only Shown When Toggled) */}
-      {showCalc && (
-        <section className="mx-auto max-w-4xl elevated-card rounded-2xl border border-[var(--border-subtle)] p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
-            <h2 className="text-sm font-bold text-[var(--text-primary)]">
-              Spark Cluster &amp; Shuffle Calculator
-            </h2>
-            <span className="text-xs text-[var(--text-muted)]">
-              Targets ~128 MB/partition &amp; &lt;31 GB JVM heap for Compressed Oops
+          {/* Signature AlgoMaster Highlight Block Headline */}
+          <h1 className="mx-auto max-w-3xl text-4xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-5xl lg:text-[54px] lg:leading-[1.15]">
+            Master{' '}
+            <span className="inline-block rounded-xl bg-emerald-300 px-3 py-0.5 text-slate-950 shadow-2xs dark:bg-emerald-400">
+              PySpark &amp; Spark
             </span>
+            <br className="hidden sm:inline" /> Internals Visually
+          </h1>
+
+          {/* Focused 2-line Value Proposition */}
+          <p className="mx-auto max-w-2xl text-base leading-relaxed text-[var(--text-secondary)] sm:text-lg">
+            The clearest way to master distributed Spark engineering with{' '}
+            <span className="font-semibold text-[var(--text-primary)] underline decoration-emerald-500 decoration-2 underline-offset-4">
+              step-by-step animations
+            </span>{' '}
+            and{' '}
+            <span className="font-semibold text-[var(--text-primary)] underline decoration-sky-500 decoration-2 underline-offset-4">
+              interactive Spark UI labs
+            </span>
+            .
+          </p>
+
+          {/* Compact Platform Scope Summary Row */}
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-medium text-[var(--text-muted)]">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-secondary)]">
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+              {topics.length} Visual Engine Lessons
+            </span>
+            <span>·</span>
+            <span>36 SQL Functions (288 Qs)</span>
+            <span>·</span>
+            <span>26 Line-by-Line X-Ray APIs</span>
+            <span>·</span>
+            <span>{INTERVIEW_QA_BANK.length} Scenario Q&amp;As</span>
           </div>
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <label className="space-y-1.5 text-xs">
-              <div className="flex justify-between font-mono">
-                <span>Shuffle / Input Volume</span>
-                <strong className="text-indigo-600 dark:text-indigo-400">{dataGb} GB</strong>
-              </div>
-              <input
-                type="range"
-                min={10}
-                max={5000}
-                step={10}
-                value={dataGb}
-                onChange={(e) => setDataGb(Number(e.target.value))}
-                className="w-full accent-indigo-600"
-              />
-            </label>
-            <label className="space-y-1.5 text-xs">
-              <div className="flex justify-between font-mono">
-                <span>Cluster Total Cores</span>
-                <strong className="text-orange-500">{totalCores} cores</strong>
-              </div>
-              <input
-                type="range"
-                min={8}
-                max={512}
-                step={4}
-                value={totalCores}
-                onChange={(e) => setTotalCores(Number(e.target.value))}
-                className="w-full accent-orange-500"
-              />
-            </label>
+
+          {/* Signature AlgoMaster Single-Row Action Bar ("Start with [Track] ...") */}
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+            <span className="whitespace-nowrap text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              Start with
+            </span>
+
+            <button
+              type="button"
+              onClick={() => onSelectTopic(nextTopic.id)}
+              className="relative inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-400/60 bg-emerald-400 px-3.5 py-2 text-[13px] font-bold text-slate-950 shadow-xs transition hover:-translate-y-0.5 hover:bg-emerald-300"
+            >
+              <span className="absolute -top-2.5 right-2 rounded-md bg-slate-950 px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider text-emerald-300">
+                {completedIds.size > 0 ? 'RESUME' : 'FREE'}
+              </span>
+              <Play className="h-3.5 w-3.5 fill-current" />
+              {completedIds.size > 0
+                ? `Lesson #${String(nextTopic.number).padStart(2, '0')}`
+                : 'Core Spark'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenSqlFunctions()}
+              className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-sky-400/50 bg-sky-400/90 px-3.5 py-2 text-[13px] font-bold text-slate-950 shadow-xs transition hover:-translate-y-0.5 hover:bg-sky-300"
+            >
+              <Table2 className="h-3.5 w-3.5" />
+              36 SQL Functions
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenFunctionsLab()}
+              className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-400/50 bg-amber-300 px-3.5 py-2 text-[13px] font-bold text-slate-950 shadow-xs transition hover:-translate-y-0.5 hover:bg-amber-200"
+            >
+              <Code2 className="h-3.5 w-3.5" />
+              Code X-Ray
+            </button>
+
+            <span className="hidden h-6 w-px bg-[var(--border-subtle)] lg:inline-block" />
+
+            <button
+              type="button"
+              onClick={() => onOpenStudyHub('sheets')}
+              className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-600 px-4 py-2 text-[13px] font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-emerald-500"
+            >
+              <BookMarked className="h-4 w-4" />
+              Explore Cheat Sheets
+              <ArrowRight className="h-4 w-4" />
+            </button>
           </div>
-          <div className="mt-4 grid gap-3 border-t border-[var(--border-subtle)] pt-3 font-mono text-xs sm:grid-cols-4">
-            <div>
-              <div className="text-[10px] text-[var(--text-muted)]">executor.cores</div>
-              <div className="font-bold text-emerald-600 dark:text-emerald-400">4–5 cores</div>
-            </div>
-            <div>
-              <div className="text-[10px] text-[var(--text-muted)]">executor.memory</div>
-              <div className="font-bold text-indigo-600 dark:text-indigo-400">16–24 GB</div>
-            </div>
-            <div>
-              <div className="text-[10px] text-[var(--text-muted)]">shuffle.partitions</div>
-              <div className="font-bold text-orange-500">{recShuffleParts}</div>
-            </div>
-            <div>
-              <div className="text-[10px] text-[var(--text-muted)]">adaptive.enabled</div>
-              <div className="font-bold text-violet-600 dark:text-violet-400">true</div>
-            </div>
-          </div>
-        </section>
-      )}
 
-      {/* SECTION 1: PySpark SQL Functions Animations (AlgoMaster Clean Grid) */}
-      {(sectionFilter === 'overview' || sectionFilter === 'sql') &&
-        filteredSqlCategories.length > 0 && (
-          <section className="space-y-5">
-            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
-              <div className="space-y-1">
-                <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                  <Table2 className="h-3.5 w-3.5" />
-                  Part 1 · PySpark SQL Function Animations
-                </div>
-                <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
-                  36 SQL Functions · 288 Animated Problems
-                </h2>
-                <p className="text-xs text-[var(--text-muted)]">
-                  Pick any category to study plain-English behavior, null traps, live row animations, and Spark UI DAGs.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onOpenSqlFunctions()}
-                className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
-              >
-                Open Full 36-Function Practice Arena <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredSqlCategories.map((card) => (
-                <div
-                  key={card.category}
-                  className="elevated-card group flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] p-5 transition duration-200 hover:-translate-y-0.5 hover:border-emerald-500/45"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                        {card.eyebrow}
-                      </span>
-                      <CardVisualGlyph kind={card.kind} />
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onOpenSqlFunctions(`cat:${encodeURIComponent(card.category)}`)
-                      }
-                      className="block cursor-pointer text-left"
-                    >
-                      <h3 className="text-[16px] font-bold text-[var(--text-primary)] transition group-hover:text-emerald-600 dark:group-hover:text-emerald-400">
-                        {card.title}
-                      </h3>
-                      <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                        {card.desc}
-                      </p>
-                    </button>
-
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {card.chips.map((fnChip) => {
-                        const slug = fnChip
-                          .replace(/([a-z])([A-Z])/g, '$1-$2')
-                          .replace(/_/g, '-')
-                          .toLowerCase();
-                        return (
-                          <button
-                            key={fnChip}
-                            type="button"
-                            onClick={() => onOpenSqlFunctions(`fn-${slug}`)}
-                            className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-primary)] transition hover:border-emerald-500/55 hover:text-emerald-700 dark:hover:text-emerald-300"
-                          >
-                            {fnChip}()
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenSqlFunctions(`cat:${encodeURIComponent(card.category)}`)
-                    }
-                    className="mt-4 inline-flex cursor-pointer items-center gap-1 pt-3 border-t border-[var(--border-subtle)] text-xs font-semibold text-emerald-600 dark:text-emerald-400"
-                  >
-                    Animate {card.title} <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
-                  </button>
-                </div>
+          {/* Ecosystem & Stack Strip */}
+          <div className="pt-6">
+            <p className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
+              Built around real production Spark engines &amp; lakehouse internals
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-semibold text-[var(--text-secondary)] opacity-85">
+              {SPARK_ECOSYSTEM_TAGS.map((tag) => (
+                <span key={tag} className="whitespace-nowrap">
+                  {tag}
+                </span>
               ))}
             </div>
-          </section>
-        )}
+          </div>
+        </div>
+      </section>
 
-      {/* SECTION 2: Code-Line Memory X-Ray & Real Spark UI (26 Deep APIs) */}
-      {(sectionFilter === 'overview' || sectionFilter === 'xray') &&
-        filteredXrayCards.length > 0 && (
-          <section className="space-y-5">
-            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
-              <div className="space-y-1">
-                <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                  <Cpu className="h-3.5 w-3.5" />
-                  Part 2 · Code-Line X-Ray &amp; Real Spark UI
-                </div>
-                <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
-                  Driver ↔ Executor Calls, Memory Depth &amp; Live Spark UI
-                </h2>
-                <p className="text-xs text-[var(--text-muted)]">
-                  Click any code line on the left to inspect its Real Spark UI appearance, DAG, SparkSession boundary, and Heap/Off-Heap impact on the right.
-                </p>
-              </div>
+      {/* ===================================================================== */}
+      {/* SECTION 2: EXPLORE COURSES & LABS (Containment Panel + 3x2 Grid)      */}
+      {/* ===================================================================== */}
+      <section className="hero-grid relative overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-12 sm:px-10 sm:py-16">
+        <div className="pointer-events-none absolute -top-24 -left-20 h-64 w-64 rounded-full bg-emerald-500/10 blur-3xl" />
+
+        <div className="relative space-y-10">
+          <div className="mx-auto max-w-2xl text-center space-y-3">
+            <h2 className="text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl">
+              Explore Courses &amp; Interactive Labs
+            </h2>
+            <p className="text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
+              Pick a learning path below — from distributed fundamentals and Catalyst tuning to 288 animated SQL drills and 1 TB Databricks playbooks.
+            </p>
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {showcaseCourses.map((course) => (
               <button
+                key={course.id}
                 type="button"
-                onClick={() => onOpenFunctionsLab()}
-                className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                onClick={course.onOpen}
+                className="elevated-card group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] text-left transition duration-200 hover:-translate-y-1 hover:border-emerald-500/50"
               >
-                Explore All 26 X-Ray Labs <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
+                {course.ribbon && (
+                  <span className="absolute top-3 right-3 z-10 rounded-full bg-emerald-400 px-2.5 py-0.5 font-mono text-[10px] font-extrabold uppercase tracking-wider text-slate-950 shadow-sm">
+                    {course.ribbon}
+                  </span>
+                )}
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredXrayCards.map((card) => (
-                <button
-                  key={card.id}
-                  type="button"
-                  onClick={() => onOpenFunctionsLab(card.id)}
-                  className="elevated-card group flex cursor-pointer flex-col justify-between rounded-2xl border border-[var(--border-subtle)] p-5 text-left transition duration-200 hover:-translate-y-0.5 hover:border-indigo-500/45"
-                >
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
-                      <span className="font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
-                        {card.eyebrow}
-                      </span>
-                      <span className="rounded bg-[var(--bg-stage)] px-2 py-0.5 font-semibold text-[var(--text-muted)]">
-                        {card.badge}
-                      </span>
+                <CourseArtwork kind={course.art} />
+
+                <div className="flex flex-1 flex-col justify-between p-5 space-y-3">
+                  <div className="space-y-1.5">
+                    <div className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                      {course.meta}
                     </div>
-
-                    <h3 className="font-mono text-[14.5px] font-bold text-[var(--text-primary)] transition group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
-                      {card.title}
+                    <h3 className="text-[17px] font-bold leading-snug text-[var(--text-primary)] transition group-hover:text-emerald-600 dark:group-hover:text-emerald-400">
+                      {course.title}
                     </h3>
-
                     <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                      {card.desc}
+                      {course.desc}
                     </p>
                   </div>
 
-                  <div className="mt-4 inline-flex items-center gap-1 border-t border-[var(--border-subtle)] pt-3 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-                    Open Line-by-Line X-Ray{' '}
-                    <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
+                  <div className="inline-flex items-center gap-1 pt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    Open track <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
                   </div>
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-
-      {/* SECTION 3: 22 Core Spark Engine & Architecture Lessons */}
-      {(sectionFilter === 'overview' || sectionFilter === 'engine') && (
-        <section className="space-y-6">
-          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
-            <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-400">
-                <Layers className="h-3.5 w-3.5" />
-                Part 3 · Visual Engine Course
-              </div>
-              <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
-                All {topics.length} Core Apache Spark Lessons
-              </h2>
-              <p className="text-xs text-[var(--text-muted)]">
-                Master partitions, Catalyst, Tungsten Off-Heap, Shuffles, Joins, Parquet encryption, and Spark UI forensics step by step.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setTrackFilter('all')}
-                className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                  trackFilter === 'all'
-                    ? 'bg-indigo-600 text-white'
-                    : 'text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                All Tracks
+                </div>
               </button>
-              {tracks.map((tr) => (
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => scrollToSection('syllabus-directory')}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-5 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition hover:border-emerald-500/50"
+            >
+              Browse All {topics.length} Lessons <ChevronDown className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenSqlFunctions()}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-5 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition hover:border-sky-500/50"
+            >
+              Browse 36 SQL Functions <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* ===================================================================== */}
+      {/* SECTION 3: MASTER INTERNALS, NOT JUST SYNTAX (Asymmetric 2-Col Split) */}
+      {/* ===================================================================== */}
+      <section className="stage-dots relative overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-12 sm:px-10 sm:py-16">
+        <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
+          {/* Left Sticky Editorial Headline */}
+          <div className="space-y-4 lg:col-span-5">
+            <span className="inline-flex items-center rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+              Pattern-First Learning
+            </span>
+            <h2 className="text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl leading-[1.18]">
+              Master{' '}
+              <span className="inline-block rounded-xl bg-sky-300 px-2.5 py-0.5 text-slate-950 dark:bg-sky-400">
+                Internals
+              </span>
+              ,
+              <br />
+              Not Just Syntax
+            </h2>
+            <p className="text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
+              Memorizing isolated PySpark methods breaks the moment data hits 1 TB. Click any core pattern on the right to see the exact engine behavior underneath.
+            </p>
+          </div>
+
+          {/* Right Stacked Pattern Cards */}
+          <div className="space-y-5 lg:col-span-7">
+            {/* Card 1: SQL & DataFrame Patterns */}
+            <div className="elevated-card rounded-2xl border border-emerald-500/30 bg-[var(--bg-surface)] p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+                    <Table2 className="h-4 w-4" />
+                  </div>
+                  <h3 className="text-base font-bold text-[var(--text-primary)]">
+                    SQL &amp; DataFrame Patterns
+                  </h3>
+                </div>
+                <span className="rounded-full bg-emerald-500/12 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  36 functions · 288 problems
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {SQL_PATTERN_CHIPS.map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => onOpenSqlFunctions(chip.id)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-emerald-500/50 hover:text-emerald-700 dark:hover:text-emerald-300"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Card 2: Spark Engine & Tuning Patterns */}
+            <div className="elevated-card rounded-2xl border border-sky-500/30 bg-[var(--bg-surface)] p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-300">
+                    <Cpu className="h-4 w-4" />
+                  </div>
+                  <h3 className="text-base font-bold text-[var(--text-primary)]">
+                    Engine &amp; 1 TB Tuning Patterns
+                  </h3>
+                </div>
+                <span className="rounded-full bg-sky-500/12 px-2.5 py-1 font-mono text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                  {topics.length} lessons · live simulators
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {ENGINE_PATTERN_CHIPS.map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => onSelectTopic(chip.id)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-sky-500/50 hover:text-sky-700 dark:hover:text-sky-300"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ===================================================================== */}
+      {/* SECTION 4: BUILT FOR VISUAL & INTERACTIVE LEARNING (Tabbed Preview)   */}
+      {/* ===================================================================== */}
+      <section className="space-y-10">
+        <div className="mx-auto max-w-2xl text-center space-y-3">
+          <h2 className="text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl leading-[1.2]">
+            Built for{' '}
+            <span className="inline-block rounded-xl bg-emerald-300 px-2.5 py-0.5 text-slate-950 dark:bg-emerald-400">
+              Visual
+            </span>{' '}
+            and{' '}
+            <span className="inline-block rounded-xl bg-amber-300 px-2.5 py-0.5 text-slate-950 dark:bg-amber-400">
+              Interactive
+            </span>{' '}
+            Learning
+          </h2>
+          <p className="text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
+            Switch tabs on the left to preview how AnimatedPySpark combines animated simulators, memory X-rays, Spark UI traces, and live 1 TB sizing math.
+          </p>
+        </div>
+
+        <LearningExperiencePreview
+          onSelectTopic={onSelectTopic}
+          onOpenFunctionsLab={onOpenFunctionsLab}
+          onOpenSqlFunctions={onOpenSqlFunctions}
+          onOpenStudyHub={onOpenStudyHub}
+        />
+      </section>
+
+      {/* ===================================================================== */}
+      {/* SECTION 5: PRACTICE WORKBENCHES VS DIAGNOSTICS (2 Side-by-Side Cards) */}
+      {/* ===================================================================== */}
+      <section className="space-y-10">
+        <div className="mx-auto max-w-2xl text-center space-y-3">
+          <h2 className="text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl leading-[1.2]">
+            Practice PySpark.{' '}
+            <span className="inline-block rounded-xl bg-sky-300 px-2.5 py-0.5 text-slate-950 dark:bg-sky-400">
+              Debug Real Jobs
+            </span>{' '}
+            When Ready.
+          </h2>
+          <p className="text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
+            Move seamlessly from hands-on coding exercises to real Spark UI incident diagnostics and interview readiness.
+          </p>
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-2">
+          {/* Left Card: PRACTICE & WORKBENCHES */}
+          <div className="elevated-card rounded-3xl border border-emerald-500/25 bg-[var(--bg-surface)] p-6 sm:p-7 space-y-5">
+            <div className="space-y-1.5">
+              <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
+                Practice &amp; Workbenches
+              </span>
+              <h3 className="text-xl font-bold text-[var(--text-primary)]">
+                Write transforms &amp; trace execution
+              </h3>
+            </div>
+
+            <div className="space-y-2.5">
+              {[
+                {
+                  label: '36 SQL Functions Arena',
+                  meta: '288 animated problems',
+                  onClick: () => onOpenSqlFunctions(),
+                },
+                {
+                  label: 'Code-Line Memory X-Ray Lab',
+                  meta: '26 PySpark APIs',
+                  onClick: () => onOpenFunctionsLab(),
+                },
+                {
+                  label: 'Visual Spark Engine Simulators',
+                  meta: `${topics.length} deep lessons`,
+                  onClick: () => onSelectTopic('cluster-anatomy'),
+                },
+                {
+                  label: 'Ingestion, 1 TB, MLlib & Graph Track',
+                  meta: 'Track 7 · 5 playbooks',
+                  onClick: () => onSelectTopic('data-ingestion-sources'),
+                },
+              ].map((row) => (
                 <button
-                  key={tr.id}
+                  key={row.label}
                   type="button"
-                  onClick={() => setTrackFilter(tr.id)}
-                  className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                    trackFilter === tr.id
-                      ? 'bg-indigo-600 text-white'
-                      : 'text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
-                  }`}
+                  onClick={row.onClick}
+                  className="group flex w-full cursor-pointer items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-4 py-3 text-left transition hover:border-emerald-500/50 hover:bg-[var(--bg-elevated)]/60"
                 >
-                  {tr.badgeText}
+                  <div>
+                    <div className="text-sm font-semibold text-[var(--text-primary)]">
+                      {row.label}
+                    </div>
+                    <div className="font-mono text-[11px] text-[var(--text-muted)]">
+                      {row.meta}
+                    </div>
+                  </div>
+                  <ArrowRight className="h-4 w-4 text-[var(--text-muted)] transition group-hover:translate-x-0.5 group-hover:text-emerald-500" />
                 </button>
               ))}
             </div>
           </div>
 
-          {filteredTracksAndTopics.length === 0 ? (
-            <div className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-8 text-center text-sm text-[var(--text-muted)]">
-              No lessons matched &ldquo;{search}&rdquo;.{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch('');
-                  setTrackFilter('all');
-                }}
-                className="cursor-pointer font-semibold text-indigo-600 underline dark:text-indigo-400"
-              >
-                Reset filters
-              </button>
+          {/* Right Card: DEBUGGING & INTERVIEWS */}
+          <div className="elevated-card rounded-3xl border border-sky-500/25 bg-[var(--bg-surface)] p-6 sm:p-7 space-y-5">
+            <div className="space-y-1.5">
+              <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-sky-600 dark:text-sky-400">
+                Diagnostics &amp; Interview Hub
+              </span>
+              <h3 className="text-xl font-bold text-[var(--text-primary)]">
+                Fix Spark UI bottlenecks &amp; master interviews
+              </h3>
             </div>
-          ) : (
-            <div className="space-y-10">
-              {filteredTracksAndTopics.map(({ track, items }) => (
-                <div key={track.id} className="space-y-4">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <div className="flex flex-wrap items-baseline gap-2.5">
-                      <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-xs font-bold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
-                        {track.badgeText}
-                      </span>
-                      <h3 className="text-base font-bold text-[var(--text-primary)]">
-                        {track.title}
-                      </h3>
-                      <span className="text-xs text-[var(--text-muted)] hidden sm:inline">
-                        — {track.subtitle}
-                      </span>
+
+            <div className="space-y-2.5">
+              {[
+                {
+                  label: 'Spark UI Symptom → Fix Matrix',
+                  meta: `${TROUBLESHOOTING_ROWS.length} critical failures & fixes`,
+                  onClick: () => onOpenStudyHub('triage'),
+                },
+                {
+                  label: 'Scenario & Interview Q&A Bank',
+                  meta: `${INTERVIEW_QA_BANK.length} Q&As + self-test mode`,
+                  onClick: () => onOpenStudyHub('qa'),
+                },
+                {
+                  label: 'Plain-English 60s Cheat Sheets',
+                  meta: `${CHEAT_SHEET_CARDS.length} visual cheat sheets`,
+                  onClick: () => onOpenStudyHub('sheets'),
+                },
+                {
+                  label: 'Live Spark UI Forensics Lesson',
+                  meta: 'Stages, Skew, GC & Spill tabs',
+                  onClick: () => onSelectTopic('spark-ui-anatomy'),
+                },
+              ].map((row) => (
+                <button
+                  key={row.label}
+                  type="button"
+                  onClick={row.onClick}
+                  className="group flex w-full cursor-pointer items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-4 py-3 text-left transition hover:border-sky-500/50 hover:bg-[var(--bg-elevated)]/60"
+                >
+                  <div>
+                    <div className="text-sm font-semibold text-[var(--text-primary)]">
+                      {row.label}
                     </div>
-                    <span className="font-mono text-xs text-[var(--text-muted)]">
-                      {track.experienceRange}
-                    </span>
+                    <div className="font-mono text-[11px] text-[var(--text-muted)]">
+                      {row.meta}
+                    </div>
                   </div>
-
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {items.map((topic) => {
-                      const isDone = completedIds.has(topic.id);
-                      const isShuffleTrack =
-                        topic.trackId === 'shuffles-joins' || topic.id.includes('window');
-                      return (
-                        <button
-                          key={topic.id}
-                          type="button"
-                          onClick={() => onSelectTopic(topic.id)}
-                          className="elevated-card group flex cursor-pointer flex-col justify-between rounded-2xl border border-[var(--border-subtle)] p-5 text-left transition duration-200 hover:-translate-y-0.5 hover:border-indigo-500/45"
-                        >
-                          <div className="space-y-2.5">
-                            <div className="flex items-center justify-between font-mono text-[10.5px]">
-                              <span className="font-bold uppercase text-indigo-600 dark:text-indigo-400">
-                                LESSON {String(topic.number).padStart(2, '0')}
-                              </span>
-                              <div className="flex items-center gap-2">
-                                <CardVisualGlyph kind={isShuffleTrack ? 'shuffle' : 'narrow'} />
-                                {isDone && (
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                                )}
-                              </div>
-                            </div>
-
-                            <h4 className="text-[15px] font-bold leading-snug text-[var(--text-primary)] transition group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
-                              <RichInlineText text={topic.title} />
-                            </h4>
-
-                            <p className="text-[13px] leading-relaxed text-[var(--text-secondary)] line-clamp-2">
-                              <RichInlineText text={topic.tagline} />
-                            </p>
-                          </div>
-
-                          <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--text-muted)]">
-                            <span className="font-mono text-[11px]">
-                              {topic.readMinutes}m · {topic.difficulty}
-                            </span>
-                            <span className="inline-flex items-center gap-1 font-semibold text-indigo-600 dark:text-indigo-400">
-                              Animate{' '}
-                              <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                  <ArrowRight className="h-4 w-4 text-[var(--text-muted)] transition group-hover:translate-x-0.5 group-hover:text-sky-500" />
+                </button>
               ))}
             </div>
-          )}
-        </section>
-      )}
+          </div>
+        </div>
+      </section>
+
+      {/* ===================================================================== */}
+      {/* SECTION 6: PLATFORM METRICS STRIP (5 Clean Accent-Top Cards)          */}
+      {/* ===================================================================== */}
+      <section className="space-y-8">
+        <div className="mx-auto max-w-2xl text-center space-y-3">
+          <span className="inline-flex items-center rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
+            Complete Curriculum Scope
+          </span>
+          <h2 className="text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl">
+            Everything Inside{' '}
+            <span className="inline-block rounded-xl bg-emerald-300 px-2.5 py-0.5 text-slate-950 dark:bg-emerald-400">
+              One Atlas
+            </span>
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          {[
+            {
+              value: `${topics.length}`,
+              label: 'ENGINE LESSONS',
+              sub: `${tracks.length} structured tracks`,
+              bar: 'border-t-emerald-500',
+            },
+            {
+              value: '36',
+              label: 'SQL FUNCTIONS',
+              sub: '6 function categories',
+              bar: 'border-t-sky-500',
+            },
+            {
+              value: '288',
+              label: 'PRACTICE PROBLEMS',
+              sub: 'Step-by-step animations',
+              bar: 'border-t-amber-500',
+            },
+            {
+              value: '26',
+              label: 'X-RAY LAB APIS',
+              sub: 'Line-by-line JVM trace',
+              bar: 'border-t-indigo-500',
+            },
+            {
+              value: `${INTERVIEW_QA_BANK.length}`,
+              label: 'SCENARIO Q&AS',
+              sub: `${CHEAT_SHEET_CARDS.length} visual cheat sheets`,
+              bar: 'border-t-teal-500',
+            },
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className={`elevated-card rounded-2xl border border-[var(--border-subtle)] border-t-4 ${stat.bar} p-5 text-center space-y-1`}
+            >
+              <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                {stat.label}
+              </div>
+              <div className="text-3xl font-extrabold tracking-tight text-[var(--text-primary)]">
+                {stat.value}
+              </div>
+              <div className="text-xs text-[var(--text-secondary)]">{stat.sub}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ===================================================================== */}
+      {/* SECTION 7: CLEAN SYLLABUS DIRECTORY (Track-by-Track / Searchable)     */}
+      {/* ===================================================================== */}
+      <section
+        id="syllabus-directory"
+        className="scroll-mt-20 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-8 space-y-6"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              <Layers className="h-3.5 w-3.5" />
+              Complete Curriculum Syllabus
+            </div>
+            <h2 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
+              Browse All {topics.length} Visual Engine Lessons
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              Pick a track below or filter by keyword to open any simulator directly.
+            </p>
+          </div>
+
+          <div className="relative w-full sm:w-72">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+            <input
+              type="text"
+              value={syllabusQuery}
+              onChange={(e) => setSyllabusQuery(e.target.value)}
+              placeholder="Filter syllabus topics..."
+              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] py-2 pl-9 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {/* Clean Track Filter Pills */}
+        <div className="flex flex-wrap gap-1.5">
+          {tracks.map((tr) => {
+            const count = topics.filter((t) => t.trackId === tr.id).length;
+            const active = !normalizedQuery && selectedSyllabusTrack === tr.id;
+            return (
+              <button
+                key={tr.id}
+                type="button"
+                onClick={() => {
+                  setSyllabusQuery('');
+                  setSelectedSyllabusTrack(tr.id);
+                }}
+                className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                  active
+                    ? 'border-emerald-600 bg-emerald-600 text-white shadow-2xs'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-secondary)] hover:border-emerald-500/45 hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {tr.badgeText}{' '}
+                <span className="ml-1 font-mono opacity-75">({count})</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => {
+              setSyllabusQuery('');
+              setSelectedSyllabusTrack('all');
+            }}
+            className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+              !normalizedQuery && selectedSyllabusTrack === 'all'
+                ? 'border-emerald-600 bg-emerald-600 text-white shadow-2xs'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            All Tracks ({topics.length})
+          </button>
+        </div>
+
+        {/* Filtered Lesson Cards */}
+        {syllabusGroups.length === 0 ? (
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-8 text-center text-sm text-[var(--text-muted)]">
+            No lessons matched &ldquo;{syllabusQuery}&rdquo;.{' '}
+            <button
+              type="button"
+              onClick={() => setSyllabusQuery('')}
+              className="cursor-pointer font-semibold text-emerald-600 underline dark:text-emerald-400"
+            >
+              Reset search
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-8">
+            {syllabusGroups.map(({ track, items }) => (
+              <div key={track.id} className="space-y-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="rounded-md bg-emerald-500/12 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                      Track {track.order} · {track.badgeText}
+                    </span>
+                    <h3 className="text-base font-bold text-[var(--text-primary)]">
+                      {track.title}
+                    </h3>
+                  </div>
+                  <span className="font-mono text-xs text-[var(--text-muted)]">
+                    {track.experienceRange}
+                  </span>
+                </div>
+
+                <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {items.map((topic) => {
+                    const isDone = completedIds.has(topic.id);
+                    return (
+                      <button
+                        key={topic.id}
+                        type="button"
+                        onClick={() => onSelectTopic(topic.id)}
+                        className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-4 text-left transition hover:-translate-y-0.5 hover:border-emerald-500/50 hover:bg-[var(--bg-surface)]"
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between font-mono text-[10.5px]">
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                              LESSON {String(topic.number).padStart(2, '0')}
+                            </span>
+                            <div className="flex items-center gap-1.5 text-[var(--text-muted)]">
+                              <span>{topic.readMinutes}m</span>
+                              {isDone && (
+                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                              )}
+                            </div>
+                          </div>
+
+                          <h4 className="text-[14.5px] font-bold leading-snug text-[var(--text-primary)] group-hover:text-emerald-600 dark:group-hover:text-emerald-400">
+                            <RichInlineText text={topic.title} />
+                          </h4>
+
+                          <p className="text-xs leading-relaxed text-[var(--text-secondary)] line-clamp-2">
+                            <RichInlineText text={topic.tagline} />
+                          </p>
+                        </div>
+
+                        <div className="mt-3 flex items-center justify-between border-t border-[var(--border-subtle)] pt-2.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                          <span className="font-mono text-[var(--text-muted)] font-normal">
+                            {topic.difficulty}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            Open lesson <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* ===================================================================== */}
+      {/* SECTION 8: FREQUENTLY ASKED QUESTIONS (Numbered Accordion Rows)       */}
+      {/* ===================================================================== */}
+      <section className="mx-auto max-w-3xl space-y-6">
+        <div className="text-center space-y-2">
+          <h2 className="text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl">
+            Frequently Asked Questions
+          </h2>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Quick guidance on how to get the most out of this Spark learning platform.
+          </p>
+        </div>
+
+        <div className="space-y-3">
+          {FAQ_ITEMS.map((item, idx) => {
+            const isOpen = openFaqIdx === idx;
+            return (
+              <div
+                key={item.q}
+                className="elevated-card overflow-hidden rounded-2xl border border-[var(--border-subtle)] transition"
+              >
+                <button
+                  type="button"
+                  onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                  className="flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-4 text-left"
+                >
+                  <div className="flex items-center gap-3.5">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                      {idx + 1}
+                    </span>
+                    <span className="text-sm font-bold text-[var(--text-primary)] sm:text-[15px]">
+                      {item.q}
+                    </span>
+                  </div>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform ${
+                      isOpen ? 'rotate-180 text-emerald-500' : ''
+                    }`}
+                  />
+                </button>
+                {isOpen && (
+                  <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-stage)] px-5 py-4 pl-[60px] text-sm leading-relaxed text-[var(--text-secondary)]">
+                    {item.a}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* ===================================================================== */}
+      {/* SECTION 9: CLEAN HOME PAGE FOOTER                                     */}
+      {/* ===================================================================== */}
+      <footer className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-10 sm:px-10">
+        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="space-y-3 lg:col-span-2">
+            <div className="text-base font-extrabold tracking-tight text-[var(--text-primary)]">
+              Animated<span className="text-emerald-600 dark:text-emerald-400">PySpark</span>
+            </div>
+            <p className="max-w-xs text-xs leading-relaxed text-[var(--text-secondary)]">
+              Interactive visual guide to Apache Spark, PySpark SQL, Databricks 1 TB capacity math, and real Spark UI troubleshooting.
+            </p>
+          </div>
+
+          <div className="space-y-2.5 text-xs">
+            <div className="font-bold uppercase tracking-wider text-[var(--text-primary)]">Learn</div>
+            <div className="flex flex-col gap-1.5 text-[var(--text-secondary)]">
+              <button type="button" onClick={() => onSelectTopic('what-is-spark-and-history')} className="cursor-pointer text-left hover:text-emerald-500">
+                What Is Spark &amp; History
+              </button>
+              <button type="button" onClick={() => onSelectTopic('catalyst-optimizer')} className="cursor-pointer text-left hover:text-emerald-500">
+                Catalyst &amp; Tungsten
+              </button>
+              <button type="button" onClick={() => onSelectTopic('join-strategies')} className="cursor-pointer text-left hover:text-emerald-500">
+                Joins, Shuffles &amp; AQE
+              </button>
+              <button type="button" onClick={() => onSelectTopic('databricks-1tb-playbook')} className="cursor-pointer text-left hover:text-emerald-500">
+                Databricks 1 TB Playbook
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2.5 text-xs">
+            <div className="font-bold uppercase tracking-wider text-[var(--text-primary)]">Practice</div>
+            <div className="flex flex-col gap-1.5 text-[var(--text-secondary)]">
+              <button type="button" onClick={() => onOpenSqlFunctions()} className="cursor-pointer text-left hover:text-emerald-500">
+                36 SQL Functions (288 Qs)
+              </button>
+              <button type="button" onClick={() => onOpenFunctionsLab()} className="cursor-pointer text-left hover:text-emerald-500">
+                Code-Line Memory X-Ray
+              </button>
+              <button type="button" onClick={() => onSelectTopic('spark-ui-anatomy')} className="cursor-pointer text-left hover:text-emerald-500">
+                Real Spark UI Emulator
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2.5 text-xs">
+            <div className="font-bold uppercase tracking-wider text-[var(--text-primary)]">Study Hub</div>
+            <div className="flex flex-col gap-1.5 text-[var(--text-secondary)]">
+              <button type="button" onClick={() => onOpenStudyHub('sheets')} className="inline-flex cursor-pointer items-center gap-1.5 text-left hover:text-emerald-500">
+                <BookOpen className="h-3.5 w-3.5" /> {CHEAT_SHEET_CARDS.length} Visual Cheat Sheets
+              </button>
+              <button type="button" onClick={() => onOpenStudyHub('triage')} className="inline-flex cursor-pointer items-center gap-1.5 text-left hover:text-emerald-500">
+                <Wrench className="h-3.5 w-3.5" /> Symptom → Fix Matrix
+              </button>
+              <button type="button" onClick={() => onOpenStudyHub('qa')} className="inline-flex cursor-pointer items-center gap-1.5 text-left hover:text-emerald-500">
+                <Monitor className="h-3.5 w-3.5" /> {INTERVIEW_QA_BANK.length} Interview Q&amp;As
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-5 text-xs text-[var(--text-muted)]">
+          <span>
+            AnimatedPySpark · {topics.length} Engine Lessons · 36 SQL Functions · {INTERVIEW_QA_BANK.length} Q&amp;As
+          </span>
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-3 py-1.5 font-semibold text-[var(--text-primary)] transition hover:border-emerald-500/50"
+          >
+            Back to top <ArrowUp className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </footer>
     </div>
   );
 };

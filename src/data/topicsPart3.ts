@@ -3,7 +3,7 @@ import { Topic } from '../types/curriculum';
 export const TOPICS_PART_3: Topic[] = [
   {
     id: 'join-strategies',
-    number: 11,
+    number: 13,
     trackId: 'shuffles-joins',
     simulatorId: 'join-strategies',
     title: 'Join Strategies: Broadcast Hash, Sort-Merge, Shuffle Hash & BNLJ',
@@ -212,7 +212,7 @@ df_fast = orders.join(small_dim, orders.cust_id == small_dim.id, "left")`,
   },
   {
     id: 'aqe-runtime',
-    number: 12,
+    number: 14,
     trackId: 'shuffles-joins',
     simulatorId: 'aqe-runtime',
     title: 'Adaptive Query Execution (AQE) in Spark 3.x & 4.0',
@@ -426,7 +426,7 @@ spark.conf.set("spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes", "2
   },
   {
     id: 'memory-spill',
-    number: 13,
+    number: 15,
     trackId: 'memory-correctness',
     simulatorId: 'memory-spill',
     title: 'Unified Memory Management, Eviction & Disk Spill Internals',
@@ -631,7 +631,7 @@ spark.conf.set("spark.memory.storageFraction", "0.3")  # Protect Shuffle/Join Ex
   },
   {
     id: 'caching-checkpoint',
-    number: 14,
+    number: 16,
     trackId: 'memory-correctness',
     simulatorId: 'caching-checkpoint',
     title: 'Caching, persist(), Storage Levels & checkpoint() Lineage Cuts',
@@ -676,14 +676,19 @@ spark.conf.set("spark.memory.storageFraction", "0.3")  # Protect Shuffle/Join Ex
           'Unlike RDDs (which default to `MEMORY_ONLY`), DataFrame `.cache()` defaults to `MEMORY_AND_DISK_DESER` (Spark 3.x)!',
         bullets: [
           {
-            label: '`MEMORY_AND_DISK` (Default Safe Choice)',
+            label: '`MEMORY_ONLY` vs `MEMORY_AND_DISK` (Default Safe Choice)',
             detail:
-              'Stores columnar compressed batches in RAM; spills overflow partitions to local SSD so Spark doesn’t have to recompute them from scratch if evicted.',
+              '**`MEMORY_ONLY`** (default for RDDs) drops evicted partitions and recomputes them from lineage; **`MEMORY_AND_DISK`** (DataFrames use `MEMORY_AND_DISK_DESER` since Spark 3.x!) spills evicted blocks to local SSD to avoid recomputation.',
           },
           {
-            label: '`MEMORY_AND_DISK_SER` (Tight RAM Clusters)',
+            label: 'Complete `StorageLevel` Matrix (`_SER`, `DISK_ONLY`, `OFF_HEAP`, `_2`)',
             detail:
-              'Compresses cached data 2x–5x tighter using Kryo/Spark serialization, trading minor CPU decode time for far less RAM consumption.',
+              '**`MEMORY_ONLY_SER` / `MEMORY_AND_DISK_SER`** compress serialized objects 2x–5x tighter (extra CPU decode trade-off); **`DISK_ONLY`** caches solely on worker SSD; **`OFF_HEAP`** keeps blocks outside JVM GC in Tungsten; **`_2`** suffixes (`MEMORY_AND_DISK_2`) replicate partitions onto 2 nodes for instant worker-crash failover!',
+          },
+          {
+            label: 'Arrow `toPandas()` Memory Warning (`arrow.pyspark.enabled`)',
+            detail:
+              'Never call `.toPandas()` on multi-GB DataFrames (collects 100% of rows into single Driver RAM just like `.collect()`). Only convert already-filtered/aggregated small results with `spark.sql.execution.arrow.pyspark.enabled=true` for zero-Pickle columnar conversion!',
           },
         ],
       },
@@ -700,9 +705,9 @@ spark.conf.set("spark.memory.storageFraction", "0.3")  # Protect Shuffle/Join Ex
               'Spark compresses 10,000-row cached batches using Dictionary/RLE/Delta encoding automatically (`inMemoryColumnarStorage.compressed=true`) and even evaluates min/max stats skipping on cached RAM batches!',
           },
           {
-            label: '`checkpoint(eager=True)` Breaks Catalyst Explosion',
+            label: 'Metadata Checkpointing vs Data Checkpointing (`eager=True`)',
             detail:
-              'In 50+ iteration loops (`df = df.join(...).withColumn(...)`), Catalyst optimization time grows exponentially and can throw `StackOverflowError` on the Driver. `checkpoint()` writes to `sc.setCheckpointDir(...)` and cuts lineage back to depth 1!',
+              '**Metadata checkpointing** saves Streaming driver offsets/DAG metadata for Driver crash recovery. **Data checkpointing (`df.checkpoint(eager=True)`)** materializes huge iterative ML/Graph/loop DataFrames to `sc.setCheckpointDir(...)` and cuts Catalyst/lineage back to depth `1` so planning never throws `StackOverflowError`!',
           },
         ],
       },
@@ -833,7 +838,7 @@ for i in range(150):
   },
   {
     id: 'null-logic',
-    number: 15,
+    number: 17,
     trackId: 'memory-correctness',
     simulatorId: 'null-logic',
     title: 'Correctness Mastery: 3-Valued NULL Logic, Schema Evolution & Decimal Precision',
@@ -1037,7 +1042,7 @@ combined = df_nov.unionByName(df_dec, allowMissingColumns=True).withColumn(
   },
   {
     id: 'arrow-udf',
-    number: 16,
+    number: 18,
     trackId: 'vectorization-lakehouse',
     simulatorId: 'arrow-udf',
     title: 'PySpark UDFs vs Pandas Arrow UDFs & Python UDTFs (Spark 3.5/4.0)',

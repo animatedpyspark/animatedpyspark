@@ -42,6 +42,35 @@ function snap(
 }
 
 export const SIMULATOR_STEP_SPECS: Record<SimulatorId, SimulatorStepBundle> = {
+  'what-is-spark-and-history': {
+    codeLines: [
+      'from pyspark.sql import SparkSession',
+      'spark = SparkSession.builder.appName("FirstApp").master("local[*]").getOrCreate()',
+      'df = spark.read.parquet("s3a://lake/sales_2025/")',
+      'summary = df.filter("amount > 0").groupBy("region").sum("amount")',
+      'summary.show()',
+    ],
+    steps: [
+      {
+        stageTag: 'ACTION DISK',
+        activeLine: 0,
+        requestSummary: 'Problem Statement (Pre-2009): Hadoop MapReduce flushed intermediate data to slow HDFS disk on EVERY step — slowing multi-step ETL and ML loops 10x–100x.',
+        memory: snap(10, 'Legacy JobTracker / YARN submits isolated batch passes', 12, 'Unused idle heap waiting on HDFS disk sync', 0, 'No off-heap columnar engine', 0, 'Verbose Java Map/Reduce classes', 65, 'HIGH / SPILL', 'Moderate'),
+      },
+      {
+        stageTag: 'DRIVER PLAN',
+        activeLine: 1,
+        requestSummary: 'UC Berkeley AMPLab (2009) Spark Solution: Matei Zaharia kept working datasets inside Cluster RAM using fault-tolerant lazy lineage DAGs & unified SQL/Streaming/ML/Graph.',
+        memory: snap(18, 'Unified SparkSession wraps SparkContext + Catalyst + SQLContext', 14, 'Working partitions stay warm in Executor cluster RAM', 28, 'Unified Execution + Storage pool replaces disk hops', 0, '10x–100x speedup vs disk MapReduce'),
+      },
+      {
+        stageTag: 'PY4J RPC',
+        activeLine: 3,
+        requestSummary: 'PySpark = Python frontend controlling JVM Spark Core via Py4J (or Spark Connect gRPC) — runs anywhere (K8s, YARN, Local, Databricks) without Hadoop!',
+        memory: snap(14, 'Python script sends tiny query AST over localhost Py4J socket', 10, 'Executors run pure JVM / Tungsten bytecode', 34, 'Full cluster parallelism across regions/partitions', 4, 'Zero Python row overhead on built-in DataFrames'),
+      },
+    ],
+  },
   'single-vs-distributed': {
     steps: [
       {
@@ -523,6 +552,168 @@ export const SIMULATOR_STEP_SPECS: Record<SimulatorId, SimulatorStepBundle> = {
         activeLine: 2,
         requestSummary: 'White-Gap Driver Hang (`0 running tasks`): Executors completely idle while Driver freezes on `.collect()`, S3 LIST, or Catalyst loops!',
         memory: snap(92, 'Driver CPU / Heap maxed out in S3 listing or .collect() OOM!', 0, '0 Tasks scheduled — entire cluster sits idle!', 0, 'Zero work flowing', 15, 'Waiting on blocked Driver RPC'),
+      },
+    ],
+  },
+  'data-ingestion-sources': {
+    codeLines: [
+      'df = spark.read.format("jdbc").option("partitionColumn","id").option("numPartitions",4)...load()',
+      'raw = spark.read.schema(schema).option("mode","PERMISSIVE").option("columnNameOfCorruptRecord","_bad").csv(path)',
+      'combined = valid_a.unionByName(valid_b, allowMissingColumns=True)',
+    ],
+    steps: [
+      {
+        stageTag: 'DRIVER PLAN',
+        activeLine: 0,
+        requestSummary: 'Driver splits JDBC `lowerBound..upperBound` into 4 parallel stride queries (`id < 25k`, `25k..50k`, `50k..75k`, `>= 75k`) instead of 1 bottleneck!',
+        memory: snap(14, 'Computes JDBC WHERE predicates and schedules 4 parallel DB reader tasks', 6, 'Connection pools initializing', 12, 'Awaiting JDBC batch fetch', 0),
+      },
+      {
+        stageTag: 'NARROW CPU',
+        activeLine: 1,
+        requestSummary: 'CSV `PERMISSIVE` mode parses good rows cleanly and routes malformed rows into `_bad` column instead of crashing the 4-hour job!',
+        memory: snap(10, 'Tracks valid vs quarantine metrics', 12, 'String tokenizer buffers per line', 24, 'Valid rows packed into UnsafeRow; bad rows quarantined cleanly', 0),
+      },
+      {
+        stageTag: 'NARROW CPU',
+        activeLine: 2,
+        requestSummary: '`unionByName(..., allowMissingColumns=True)` aligns mismatched schemas by column name with zero shuffle (`UnionExec`)!',
+        memory: snap(8, 'Catalyst resolves missing columns to typed NULL literals', 8, 'Zero serialization overhead', 26, 'Direct column-aligned UnsafeRow stream', 0),
+      },
+    ],
+  },
+  'shared-variables-rdd': {
+    codeLines: [
+      'b_rates = spark.sparkContext.broadcast({"USD": 1.0, "EUR": 1.08})',
+      'bad_rows = spark.sparkContext.longAccumulator("bad_rows")',
+      'rdd.foreachPartition(lambda it: process_with_pooled_conn(it, b_rates.value, bad_rows))',
+    ],
+    steps: [
+      {
+        stageTag: 'DRIVER PLAN',
+        activeLine: 0,
+        requestSummary: 'Driver registers `TorrentBroadcast`: ships ONE read-only copy of `b_rates` per Executor node instead of serializing inside 10,000 Task closures!',
+        memory: snap(18, 'Splits serialized broadcast blocks into 4 MB chunks', 14, 'Executor BlockManager caches read-only copy once', 0, 'Not in execution buffers', 6, 'Shared lookup ready in Python worker'),
+      },
+      {
+        stageTag: 'NARROW CPU',
+        activeLine: 1,
+        requestSummary: 'Executors update `bad_rows` Accumulator locally in memory during `foreachPartition` Action (single-count guarantee; retries deduplicated!).',
+        memory: snap(10, 'Driver merges Task metric updates upon Action completion', 10, 'Local thread-safe LongAccumulator counters', 18, 'Zero extra shuffle needed', 8, '1 connection per partition via mapPartitions/foreachPartition'),
+      },
+      {
+        stageTag: 'SHUFFLE NET',
+        activeLine: 2,
+        requestSummary: 'Map-side combine (`reduceByKey`) collapses keys inside each partition BEFORE network exchange vs `groupByKey()` sending every raw row!',
+        memory: snap(10, 'Tracks map/reduce stage boundaries', 16, 'Combined partial totals', 38, '90% smaller shuffle payload via map-side combiner!', 12, 'Reduced Python serialization traffic', 28, 'Low'),
+      },
+    ],
+  },
+  'databricks-1tb-playbook': {
+    codeLines: [
+      '# 1 TB Parquet @ 256 MB split -> ~3,906 input tasks across 100 executors x 5 cores = ~8 waves',
+      'spark.conf.set("spark.sql.adaptive.enabled", "true")',
+      'spark.sql("OPTIMIZE cat.gold.sales ZORDER BY (customer_id, event_date)")',
+    ],
+    steps: [
+      {
+        stageTag: 'DRIVER PLAN',
+        activeLine: 0,
+        requestSummary: 'Control Plane dispatches plan to Data Plane Executors: 1 TB (`1,000,000 MB`) / `256 MB` = `~3,906` tasks in `~8` waves on 500 cores!',
+        memory: snap(20, 'Driver plans 3,906 FilePartitions + Unity Catalog RBAC check', 14, '500 cores across 100 executors (`10g` heap + `2g` overhead)', 22, '256 MB columnar slices stream smoothly', 0),
+      },
+      {
+        stageTag: 'SHUFFLE NET',
+        activeLine: 1,
+        requestSummary: 'AQE coalesces `1,000` baseline shuffle partitions down to ~128–200 MB chunks and splits skewed join partitions dynamically!',
+        memory: snap(14, 'AQE reads MapOutputStatistics & merges tiny post-shuffle bins', 14, 'Healthy 10g JVM Heap (`<25%` G1GC)', 42, 'Photon / Tungsten native vectorized shuffle execution', 0, 'Native engine', 34, 'Low'),
+      },
+      {
+        stageTag: 'ACTION DISK',
+        activeLine: 2,
+        requestSummary: '`OPTIMIZE ... ZORDER BY` compacts thousands of small files into ~1 GB Z-ordered Delta files for 95% min/max data skipping!',
+        memory: snap(12, 'Commits atomic _delta_log compaction & stats', 10, 'Clean memory release', 30, 'Multi-dimensional space-filling curve sort', 0, 'Zero Python cost', 20, 'None', 'Zero'),
+      },
+    ],
+  },
+  'mllib-pipelines': {
+    codeLines: [
+      'pipe = Pipeline(stages=[StringIndexer(...), OneHotEncoder(...), VectorAssembler(...), GBTClassifier(...)])',
+      'model = pipe.fit(train_df)  # Fits ONLY on train_df (zero data leakage!)',
+      'preds = model.transform(test_df)',
+    ],
+    steps: [
+      {
+        stageTag: 'CATALYST RULE',
+        activeLine: 0,
+        requestSummary: 'Feature Pipeline converts categories into compact `SparseVector(size, indices, values)` — storing only non-zero entries instead of huge dense arrays!',
+        memory: snap(12, 'Pipeline DAG chains Estimators & Transformers cleanly', 10, 'Compact index arrays', 26, 'SparseVector byte layout saves 90%+ RAM on OneHot/TF-IDF', 0),
+      },
+      {
+        stageTag: 'SHUFFLE NET',
+        activeLine: 1,
+        requestSummary: 'Distributed `Estimator.fit(train_df)` computes distributed gradient histograms across workers (`cache()` recommended for iterative trees!).',
+        memory: snap(18, 'Driver coordinates iterative tree split stats', 20, 'Feature quantiles & tree nodes', 48, 'Cached feature vectors reused across boosting iterations', 0, 'JVM MLlib', 44, 'Low'),
+      },
+      {
+        stageTag: 'NARROW CPU',
+        activeLine: 2,
+        requestSummary: 'Fitted `PipelineModel.transform(test_df)` applies exact learned vocabulary & scaler statistics narrowly row-by-row with zero shuffle!',
+        memory: snap(10, 'Broadcasts lightweight fitted PipelineModel parameters', 10, 'Zero leakage test scoring', 24, 'Narrow vectorized scoring across partitions', 0),
+      },
+    ],
+  },
+  'spark-sql-catalog-tables': {
+    codeLines: [
+      'df.createOrReplaceTempView("orders_view")',
+      'df.write.partitionBy("dt").bucketBy(8, "user_id").sortBy("user_id").saveAsTable("prod.gold.orders")',
+      'DROP TABLE prod.gold.orders;  -- Managed deletes files! External keeps files!',
+    ],
+    steps: [
+      {
+        stageTag: 'DRIVER PLAN',
+        activeLine: 0,
+        requestSummary: 'Temp View stays inside current SessionCatalog (`spark`); Global Temp View spans sessions under `global_temp.*` with zero files written to disk.',
+        memory: snap(10, 'LogicalPlan registered cleanly inside SessionCatalog', 0, '0 worker tasks triggered', 0, 'Lazy metadata alias', 0),
+      },
+      {
+        stageTag: 'ACTION DISK',
+        activeLine: 1,
+        requestSummary: '`partitionBy("dt")` isolates date directories while `bucketBy(8, "user_id")` pre-hashes high-cardinality keys so future joins skip the shuffle!',
+        memory: snap(16, 'Commits table metadata -> Unity Catalog / Hive Metastore', 14, 'Sort & Hash write buffers', 32, 'Pre-aligned buckets avoid future Exchange Sort', 0, 'Native JVM', 20, 'Low'),
+      },
+      {
+        stageTag: 'DRIVER PLAN',
+        activeLine: 2,
+        requestSummary: '`DROP TABLE` on a Managed table permanently deletes underlying cloud files; External (`LOCATION`) tables remove catalog metadata only!',
+        memory: snap(14, 'Checks table type (`MANAGED` vs `EXTERNAL`) in Catalog before Storage delete RPC', 0, 'Metadata operation', 0, 'Storage intact for External tables', 0),
+      },
+    ],
+  },
+  'graph-analytics-spark': {
+    codeLines: [
+      'g = GraphFrame(vertices_df, edges_df)  # vertices "id"; edges "src", "dst"',
+      'triangles = g.find("(a)-[e1]->(b); (b)-[e2]->(a)").filter("a.id != b.id")',
+      'ranks = g.pageRank(resetProbability=0.15, maxIter=10).vertices.orderBy(F.desc("pagerank"))',
+    ],
+    steps: [
+      {
+        stageTag: 'CATALYST RULE',
+        activeLine: 0,
+        requestSummary: 'GraphFrames constructs relational Vertex (`id`) and Edge (`src`, `dst`) DataFrames optimized by Catalyst & Tungsten.',
+        memory: snap(12, 'Validates GraphFrame schema (`id`, `src`, `dst`) cleanly', 8, 'Compact relational partitioning', 20, 'No raw Scala GraphX object overhead', 0),
+      },
+      {
+        stageTag: 'SHUFFLE NET',
+        activeLine: 1,
+        requestSummary: 'Structural Motif Finding `g.find(...)` compiles multi-hop graph patterns into Catalyst joins over Edge/Vertex partitions!',
+        memory: snap(14, 'Plans motif multi-join over edges (`src -> dst`)', 16, 'Hash/Sort join state', 40, 'Shuffles matched vertex pairs across executors', 0, 'JVM GraphFrames', 45, 'Low'),
+      },
+      {
+        stageTag: 'SHUFFLE NET',
+        activeLine: 2,
+        requestSummary: 'Iterative PageRank exchanges edge weights across supersteps — checkpoint every few iterations so lineage stays compact!',
+        memory: snap(18, 'Coordinates iterative convergence & periodic lineage checkpoint', 20, 'Caches edge/vertex partitions', 46, 'Passes vertex weights across EdgeRDD triplets', 0, 'Checkpoint recommended >10 iterations', 58, 'Low'),
       },
     ],
   },

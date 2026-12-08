@@ -27,6 +27,48 @@ function twoStageShuffleDag(
 
 export function getSimulatorStepDag(simulatorId: SimulatorId, step: number): StepDagSpec {
   switch (simulatorId) {
+    case 'what-is-spark-and-history':
+      return {
+        modeBadge:
+          step === 0
+            ? 'Problem: Disk MapReduce'
+            : step === 1
+              ? 'Solution: RAM Spark + Lineage'
+              : 'PySpark: Py4J -> JVM Engine',
+        caption:
+          step === 0
+            ? 'Pre-Spark MapReduce wrote every intermediate step to HDFS disk — killing iterative speed.'
+            : step === 1
+              ? 'Apache Spark keeps hot working sets in cluster RAM (~100x faster) with 1 unified stack.'
+              : 'PySpark connects Python cleanly to SparkSession via Py4J / Spark Connect without needing Hadoop.',
+        stages: [
+          {
+            id: 'hist0',
+            title: step === 0 ? 'MapReduce Pass 1 (HDFS Disk Write)' : 'Driver SparkSession (Py4J / Connect)',
+            state: step === 0 ? 'warning' : step === 1 ? 'done' : 'active',
+            operators:
+              step === 0
+                ? [
+                    { label: 'Read HDFS Disk', kind: 'scan', active: true },
+                    { label: 'Write Intermediate HDFS', kind: 'sink', active: true },
+                  ]
+                : [
+                    { label: 'SparkSession.builder', kind: 'narrow', active: step === 1 },
+                    { label: 'In-Memory RAM Lineage', kind: 'codegen', active: step >= 1 },
+                  ],
+          },
+          {
+            id: 'hist1',
+            title: step === 0 ? 'MapReduce Pass 2 (Repeat Slow I/O)' : 'Unified Workers (SQL · Stream · ML)',
+            state: step === 0 ? 'warning' : 'active',
+            operators: [
+              { label: step === 0 ? 'Reload Disk Again' : 'Executors RAM + Tungsten', kind: step === 0 ? 'shuffle' : 'codegen', active: step >= 1 },
+              { label: step === 0 ? 'Slow Multi-Hour Job' : 'S3 / ADLS / Delta Output', kind: 'sink', active: step >= 2 },
+            ],
+          },
+        ],
+      };
+
     case 'single-vs-distributed':
       return twoStageShuffleDag(
         step === 0 ? 'Stage 0 Read Split' : step === 1 ? 'Narrow Filter' : 'Shuffle Merge + Sink',
@@ -696,6 +738,136 @@ export function getSimulatorStepDag(simulatorId: SimulatorId, step: number): Ste
           },
         ],
       };
+
+    case 'data-ingestion-sources':
+      return {
+        modeBadge: step === 0 ? 'Parallel JDBC 4-Split' : step === 1 ? 'PERMISSIVE Quarantine' : 'unionByName Align',
+        caption:
+          step === 0
+            ? 'Driver turns `lowerBound..upperBound` into 4 disjoint SQL WHERE ranges running concurrently across Executors.'
+            : step === 1
+              ? '`PERMISSIVE` mode keeps good rows and captures malformed lines in `_corrupt_record` for dead-letter triage.'
+              : '`unionByName(..., allowMissingColumns=True)` aligns schemas by column name with zero network shuffle.',
+        stages: [
+          {
+            id: 'ing0',
+            title: 'Stage 0 · Parallel Ingestion & Schema Alignment',
+            state: 'active',
+            operators: [
+              { label: 'JDBC 4-Range / CSV Split', kind: 'scan', active: step === 0 },
+              { label: 'PERMISSIVE -> _corrupt_record', kind: 'narrow', active: step === 1 },
+              { label: 'UnionByName *(1)', kind: 'codegen', active: step === 2 },
+            ],
+          },
+        ],
+      };
+
+    case 'shared-variables-rdd':
+      return twoStageShuffleDag(
+        step === 0 ? 'TorrentBroadcast Once/Node' : step === 1 ? 'Action Accumulator' : 'Map-Side Combine',
+        step === 0
+          ? '`sc.broadcast()` caches one read-only copy per Executor node instead of cloning in every Task closure.'
+          : step === 1
+            ? 'Accumulators updated inside Actions (`foreachPartition`) guarantee exact single-count even if tasks retry.'
+            : '`reduceByKey` combines keys locally inside Stage 0 before shuffling, slashing network traffic by ~90%.',
+        step,
+        [
+          { label: 'TorrentBroadcast.value', kind: 'broadcast', active: step === 0 },
+          { label: 'Map-Side Combine / Acc', kind: 'codegen', active: step >= 1 },
+        ],
+        [
+          { label: 'Compact Exchange', kind: 'shuffle', active: step >= 2 },
+          { label: 'Final Reduce + Action', kind: 'sink', active: step >= 2 },
+        ]
+      );
+
+    case 'databricks-1tb-playbook':
+      return {
+        modeBadge: step === 0 ? '1 TB Split Wave Plan' : step === 1 ? 'AQE + Photon Shuffle' : 'Delta OPTIMIZE Z-Order',
+        caption:
+          step === 0
+            ? '1 TB ÷ 256 MB = ~3,906 parallel input tasks executing in ~8 waves across 500 cores (`100 exec × 5 cores`).'
+            : step === 1
+              ? 'AQE merges 1,000 baseline partitions down to optimal ~128–200 MB chunks and mitigates join skew.'
+              : '`OPTIMIZE ... ZORDER BY` bin-packs small files into ~1 GB Z-ordered Parquet files for fast data skipping.',
+        stages: [
+          {
+            id: 'db0',
+            title: 'Stage 0 · 256 MB Split Scan',
+            state: step === 0 ? 'active' : 'done',
+            operators: [
+              { label: 'Unity Catalog Auth', kind: 'broadcast', active: step === 0 },
+              { label: '3,906 Splits (~8 Waves)', kind: 'scan', active: step === 0 },
+            ],
+          },
+          {
+            id: 'db1',
+            title: 'Stage 1 · AQE & Z-Order Sink',
+            state: step === 0 ? 'lazy' : 'active',
+            operators: [
+              { label: 'AQE Coalesce + Skew', kind: 'shuffle', active: step === 1 },
+              { label: 'Delta OPTIMIZE ZORDER', kind: 'sink', active: step === 2 },
+            ],
+          },
+        ],
+      };
+
+    case 'mllib-pipelines':
+      return twoStageShuffleDag(
+        step === 0 ? 'SparseVector Features' : step === 1 ? 'Distributed fit(train)' : 'Narrow transform(test)',
+        step === 0
+          ? '`StringIndexer + OneHotEncoder + VectorAssembler` emits memory-lean `SparseVector` arrays.'
+          : step === 1
+            ? '`Pipeline.fit(train_df)` learns vocabularies & gradient splits across distributed workers (cache train!).'
+            : '`PipelineModel.transform(test_df)` scores new rows narrowly in 1 pass with zero data leakage.',
+        step,
+        [
+          { label: 'StringIndexer + OHE', kind: 'narrow', active: step === 0 },
+          { label: 'VectorAssembler (Sparse)', kind: 'codegen', active: step === 0 },
+        ],
+        [
+          { label: 'Distributed fit() Cache', kind: 'shuffle', active: step === 1 },
+          { label: 'PipelineModel.transform', kind: 'sink', active: step === 2 },
+        ]
+      );
+
+    case 'spark-sql-catalog-tables':
+      return twoStageShuffleDag(
+        step === 0 ? 'SessionCatalog Alias' : step === 1 ? 'partitionBy + bucketBy' : 'Managed vs External Drop',
+        step === 0
+          ? 'Temp Views register pure LogicalPlans in SessionCatalog (`global_temp.*` across sessions).'
+          : step === 1
+            ? '`partitionBy` writes coarse directories; `bucketBy` pre-hashes keys to eliminate future join shuffles.'
+            : 'Dropping a Managed table wipes storage files; External drops Catalog metadata only.',
+        step,
+        [
+          { label: 'Session / Unity Catalog', kind: 'narrow', active: step === 0 },
+          { label: 'Hash Bucket / Partition', kind: 'codegen', active: step === 1 },
+        ],
+        [
+          { label: 'Metastore Commit', kind: 'shuffle', active: step === 1 },
+          { label: 'Files Kept (External)', kind: 'sink', active: step === 2 },
+        ]
+      );
+
+    case 'graph-analytics-spark':
+      return twoStageShuffleDag(
+        step === 0 ? 'Vertices + Edges DFs' : step === 1 ? 'Motif Self-Join DAG' : 'Iterative PageRank',
+        step === 0
+          ? 'GraphFrames maps `vertices(id)` & `edges(src, dst)` directly to Catalyst DataFrames.'
+          : step === 1
+            ? '`g.find("(a)->(b);(b)->(a)")` converts pattern matching cleanly into Spark SQL joins.'
+            : '`pageRank()` propagates scores across edges iteratively with periodic checkpointing.',
+        step,
+        [
+          { label: 'Scan Vertices + Edges', kind: 'scan', active: step === 0 },
+          { label: 'Motif Join / Message Map', kind: 'codegen', active: step === 1 },
+        ],
+        [
+          { label: 'Exchange src/dst Keys', kind: 'shuffle', active: step >= 1 },
+          { label: 'Vertex Rank Checkpoint', kind: 'sink', active: step === 2 },
+        ]
+      );
   }
 }
 

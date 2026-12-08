@@ -14,9 +14,12 @@ const SqlFunctionsPracticeView = lazy(() =>
     default: m.SqlFunctionsPracticeView,
   }))
 );
+const StudyHubView = lazy(() =>
+  import('./components/StudyHubView').then((m) => ({ default: m.StudyHubView }))
+);
 
 function parseRouteFromHash(): {
-  mode: 'home' | 'functions' | 'sql-functions' | 'topic';
+  mode: 'home' | 'functions' | 'sql-functions' | 'study-hub' | 'topic';
   topicId: string | null;
   subId: string | null;
 } {
@@ -33,6 +36,12 @@ function parseRouteFromHash(): {
   if (hash.startsWith('#/sql-functions/')) {
     return { mode: 'sql-functions', topicId: null, subId: hash.slice('#/sql-functions/'.length) };
   }
+  if (hash === '#/study-hub') {
+    return { mode: 'study-hub', topicId: null, subId: null };
+  }
+  if (hash.startsWith('#/study-hub/')) {
+    return { mode: 'study-hub', topicId: null, subId: hash.slice('#/study-hub/'.length) };
+  }
   if (hash.startsWith('#/topic/')) {
     const id = hash.slice('#/topic/'.length);
     if (TOPIC_MAP[id]) return { mode: 'topic', topicId: id, subId: null };
@@ -47,13 +56,14 @@ export function App() {
   });
 
   const [route, setRoute] = useState<{
-    mode: 'home' | 'functions' | 'sql-functions' | 'topic';
+    mode: 'home' | 'functions' | 'sql-functions' | 'study-hub' | 'topic';
     topicId: string | null;
     subId: string | null;
   }>(() => parseRouteFromHash());
   const activeTopicId = route.mode === 'topic' ? route.topicId : null;
   const isFunctionsLab = route.mode === 'functions';
   const isSqlFunctions = route.mode === 'sql-functions';
+  const isStudyHub = route.mode === 'study-hub';
 
   const [completedIds, setCompletedIds] = useState<Set<string>>(() => {
     try {
@@ -150,6 +160,12 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
+  const openStudyHub = useCallback((tab?: 'sheets' | 'triage' | 'qa') => {
+    window.location.hash = tab ? `#/study-hub/${tab}` : '#/study-hub';
+    setRoute({ mode: 'study-hub', topicId: null, subId: tab ?? null });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   const toggleComplete = useCallback((topicId: string) => {
     setCompletedIds((prev) => {
       const next = new Set(prev);
@@ -185,9 +201,11 @@ export function App() {
         onGoHome={goHome}
         onOpenFunctionsLab={() => openFunctionsLab()}
         onOpenSqlFunctions={() => openSqlFunctions()}
+        onOpenStudyHub={() => openStudyHub()}
         isHome={route.mode === 'home'}
         isFunctionsLab={isFunctionsLab}
         isSqlFunctions={isSqlFunctions}
+        isStudyHub={isStudyHub}
       />
 
       <div className="mx-auto flex max-w-[1600px]">
@@ -198,11 +216,13 @@ export function App() {
             activeTopicId={activeTopic?.id ?? null}
             isFunctionsLab={isFunctionsLab}
             isSqlFunctions={isSqlFunctions}
+            isStudyHub={isStudyHub}
             completedIds={completedIds}
             onSelectTopic={selectTopic}
             onGoHome={goHome}
             onOpenFunctionsLab={() => openFunctionsLab()}
             onOpenSqlFunctions={() => openSqlFunctions()}
+            onOpenStudyHub={() => openStudyHub()}
             isOpen={sidebarOpen}
             onClose={() => setSidebarOpen(false)}
           />
@@ -230,6 +250,24 @@ export function App() {
               >
                 <SqlFunctionsPracticeView initialTarget={route.subId} />
               </Suspense>
+            ) : isStudyHub ? (
+              <Suspense
+                fallback={
+                  <div className="flex h-64 items-center justify-center rounded-2xl border border-[var(--border-subtle)] font-mono text-xs text-teal-500">
+                    Loading PySpark Cheat Sheets, 1 TB Playbook &amp; Scenario Q&amp;A...
+                  </div>
+                }
+              >
+                <StudyHubView
+                  key={route.subId || 'sheets'}
+                  onSelectTopic={selectTopic}
+                  initialTab={
+                    route.subId === 'triage' || route.subId === 'qa' || route.subId === 'sheets'
+                      ? route.subId
+                      : 'sheets'
+                  }
+                />
+              </Suspense>
             ) : activeTopic && activeTrack ? (
               <TopicView
                 key={activeTopic.id}
@@ -249,6 +287,7 @@ export function App() {
                 onSelectTopic={selectTopic}
                 onOpenFunctionsLab={openFunctionsLab}
                 onOpenSqlFunctions={openSqlFunctions}
+                onOpenStudyHub={openStudyHub}
               />
             )}
           </div>
@@ -260,6 +299,7 @@ export function App() {
         onClose={() => setSearchOpen(false)}
         topics={TOPICS}
         onSelectTopic={selectTopic}
+        onOpenStudyHub={() => openStudyHub()}
       />
     </div>
   );

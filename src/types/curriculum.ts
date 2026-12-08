@@ -1,4 +1,5 @@
 export type SimulatorId =
+  | 'what-is-spark-and-history'
   | 'single-vs-distributed'
   | 'rdd-vs-dataframe'
   | 'cluster-anatomy'
@@ -7,6 +8,7 @@ export type SimulatorId =
   | 'catalyst-optimizer'
   | 'tungsten-codegen'
   | 'complex-types'
+  | 'spark-sql-catalog-tables'
   | 'shuffle-mechanics'
   | 'partition-salting'
   | 'join-strategies'
@@ -20,7 +22,12 @@ export type SimulatorId =
   | 'lakehouse-acid'
   | 'structured-streaming'
   | 'spark-ui-anatomy'
-  | 'spark-ui-forensics';
+  | 'spark-ui-forensics'
+  | 'data-ingestion-sources'
+  | 'shared-variables-rdd'
+  | 'databricks-1tb-playbook'
+  | 'mllib-pipelines'
+  | 'graph-analytics-spark';
 
 export type TrackId =
   | 'zero-foundations'
@@ -29,7 +36,8 @@ export type TrackId =
   | 'shuffles-joins'
   | 'memory-correctness'
   | 'vectorization-lakehouse'
-  | 'streaming-forensics';
+  | 'streaming-forensics'
+  | 'production-lakehouse-ml';
 
 export type ExperienceLevel = 'zero' | 'practitioner' | 'internals' | 'principal';
 
