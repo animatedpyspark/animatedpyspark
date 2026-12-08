@@ -8,6 +8,7 @@ import {
   X,
   CheckCircle2,
   Code2,
+  Sparkles,
 } from 'lucide-react';
 
 interface TopBarProps {
@@ -20,8 +21,10 @@ interface TopBarProps {
   onOpenSearch: () => void;
   onGoHome: () => void;
   onOpenFunctionsLab: () => void;
+  onOpenSqlFunctions: () => void;
   isHome: boolean;
   isFunctionsLab: boolean;
+  isSqlFunctions: boolean;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -34,8 +37,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenSearch,
   onGoHome,
   onOpenFunctionsLab,
+  onOpenSqlFunctions,
   isHome,
   isFunctionsLab,
+  isSqlFunctions,
 }) => {
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-lg">
@@ -70,7 +75,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               type="button"
               onClick={onGoHome}
               className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                !isFunctionsLab
+                !isFunctionsLab && !isSqlFunctions
                   ? 'bg-[var(--bg-surface)] text-indigo-600 shadow-2xs dark:text-indigo-300'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
@@ -88,6 +93,18 @@ export const TopBar: React.FC<TopBarProps> = ({
             >
               <Code2 className="h-3.5 w-3.5" />
               Functions X-Ray Lab
+            </button>
+            <button
+              type="button"
+              onClick={onOpenSqlFunctions}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                isSqlFunctions
+                  ? 'bg-emerald-600 text-white shadow-2xs'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              28 SQL Functions (224 Qs)
             </button>
           </nav>
         </div>

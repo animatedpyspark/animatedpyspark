@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Compass, Code2 } from 'lucide-react';
+import { CheckCircle2, Compass, Code2, Sparkles } from 'lucide-react';
 import { Topic, Track } from '../types/curriculum';
 
 interface SidebarProps {
@@ -7,10 +7,12 @@ interface SidebarProps {
   topics: Topic[];
   activeTopicId: string | null;
   isFunctionsLab: boolean;
+  isSqlFunctions: boolean;
   completedIds: Set<string>;
   onSelectTopic: (topicId: string) => void;
   onGoHome: () => void;
   onOpenFunctionsLab: () => void;
+  onOpenSqlFunctions: () => void;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -20,10 +22,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   topics,
   activeTopicId,
   isFunctionsLab,
+  isSqlFunctions,
   completedIds,
   onSelectTopic,
   onGoHome,
   onOpenFunctionsLab,
+  onOpenSqlFunctions,
   isOpen,
   onClose,
 }) => {
@@ -49,7 +53,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               onClose();
             }}
             className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition ${
-              activeTopicId === null && !isFunctionsLab
+              activeTopicId === null && !isFunctionsLab && !isSqlFunctions
                 ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
             }`}
@@ -72,6 +76,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
           >
             <Code2 className="h-3.5 w-3.5" />
             Functions Internals Lab
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onOpenSqlFunctions();
+              onClose();
+            }}
+            className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+              isSqlFunctions
+                ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
+                : 'border-emerald-500/25 bg-emerald-500/8 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            28 SQL Functions (224 Qs)
           </button>
         </div>
 

@@ -20,6 +20,7 @@ interface CurriculumAtlasProps {
   completedIds: Set<string>;
   onSelectTopic: (topicId: string) => void;
   onOpenFunctionsLab: () => void;
+  onOpenSqlFunctions: () => void;
 }
 
 const HERO_STEPS = [
@@ -129,6 +130,7 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
   completedIds,
   onSelectTopic,
   onOpenFunctionsLab,
+  onOpenSqlFunctions,
 }) => {
   const [heroStep, setHeroStep] = useState(0);
   const [activeArchId, setActiveArchId] = useState<string>('catalyst');
@@ -199,6 +201,15 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
             >
               <Cpu className="h-3.5 w-3.5" />
               Functions Line-by-Line X-Ray
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenSqlFunctions}
+              className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/12 px-4 py-2.5 text-xs font-semibold text-emerald-700 shadow-xs transition hover:border-emerald-500/70 dark:text-emerald-300"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              28 SQL Functions · 224 Animated Qs
             </button>
 
             <button
