@@ -274,15 +274,34 @@ function DataTableCard({
   );
 }
 
-export function SqlFunctionsPracticeView() {
+export function SqlFunctionsPracticeView({
+  initialTarget,
+}: {
+  initialTarget?: string | null;
+} = {}) {
+  const decodedTarget = initialTarget ? decodeURIComponent(initialTarget) : null;
+  const matchedCat = decodedTarget?.startsWith('cat:')
+    ? (decodedTarget.slice(4) as SqlFunctionCategory)
+    : null;
+  const matchedFn =
+    decodedTarget && !decodedTarget.startsWith('cat:')
+      ? ALL_SQL_FUNCTIONS.find((f) => f.id === decodedTarget)
+      : matchedCat
+        ? ALL_SQL_FUNCTIONS.find((f) => f.category === matchedCat)
+        : undefined;
+
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBank, setSelectedBank] = useState<'all' | 'core28' | 'extras'>('all');
-  const [selectedCategory, setSelectedCategory] = useState<'All' | SqlFunctionCategory>('All');
+  const [selectedCategory, setSelectedCategory] = useState<'All' | SqlFunctionCategory>(
+    matchedCat && CATEGORIES.includes(matchedCat) ? matchedCat : 'All'
+  );
   const [selectedDifficulty, setSelectedDifficulty] = useState<'All' | SqlDifficulty>('All');
   const [statusFilter, setStatusFilter] = useState<'all' | 'todo' | 'solved'>('all');
-  const [activeFunctionId, setActiveFunctionId] = useState<string>(ALL_SQL_FUNCTIONS[0].id);
+  const [activeFunctionId, setActiveFunctionId] = useState<string>(
+    matchedFn?.id ?? ALL_SQL_FUNCTIONS[0].id
+  );
   const [activeQuestionId, setActiveQuestionId] = useState<string>(
-    ALL_SQL_FUNCTIONS[0].questions[0].id
+    matchedFn?.questions[0].id ?? ALL_SQL_FUNCTIONS[0].questions[0].id
   );
   const [solvedIds, setSolvedIds] = useState<Set<string>>(() => loadSolvedSet());
   const [showConceptGuide, setShowConceptGuide] = useState(true);
@@ -368,6 +387,30 @@ export function SqlFunctionsPracticeView() {
     const outCount = activeQuestion.expectedOutput.rows.length;
     return Math.max(2, Math.max(inCount, outCount) + 1);
   }, [primaryInputTable.rows.length, activeQuestion.expectedOutput.rows.length]);
+
+  useEffect(() => {
+    if (!initialTarget) return;
+    const dec = decodeURIComponent(initialTarget);
+    if (dec.startsWith('cat:')) {
+      const catName = dec.slice(4) as SqlFunctionCategory;
+      if (CATEGORIES.includes(catName)) {
+        setSelectedCategory(catName);
+        const first = ALL_SQL_FUNCTIONS.find((f) => f.category === catName);
+        if (first) {
+          setActiveFunctionId(first.id);
+          setActiveQuestionId(first.questions[0].id);
+        }
+      }
+    } else {
+      const targetFn = ALL_SQL_FUNCTIONS.find((f) => f.id === dec);
+      if (targetFn) {
+        setSelectedCategory('All');
+        setSelectedBank('all');
+        setActiveFunctionId(targetFn.id);
+        setActiveQuestionId(targetFn.questions[0].id);
+      }
+    }
+  }, [initialTarget]);
 
   useEffect(() => {
     setAnimStep(0);

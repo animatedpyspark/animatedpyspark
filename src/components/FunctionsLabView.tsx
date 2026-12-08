@@ -74,10 +74,17 @@ const STAGE_TAG_STYLE: Record<LineStageTag, string> = {
   'HEAP DANGER': 'bg-rose-500/20 text-rose-300 border-rose-500/40',
 };
 
-export const FunctionsLabView: React.FC = () => {
+export const FunctionsLabView: React.FC<{ initialFunctionId?: string | null }> = ({
+  initialFunctionId,
+}) => {
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState<FunctionCategoryId | 'all'>('all');
-  const [selectedId, setSelectedId] = useState<string>(ALL_FUNCTIONS[0].id);
+  const [selectedId, setSelectedId] = useState<string>(() => {
+    if (initialFunctionId && ALL_FUNCTIONS.some((f) => f.id === initialFunctionId)) {
+      return initialFunctionId;
+    }
+    return ALL_FUNCTIONS[0].id;
+  });
   const [activeLineIdx, setActiveLineIdx] = useState<number>(0);
   const [playing, setPlaying] = useState<boolean>(false);
   const [copiedSig, setCopiedSig] = useState<boolean>(false);
@@ -111,6 +118,14 @@ export const FunctionsLabView: React.FC = () => {
   const mem = currentLine.memorySnapshot;
   const fnMeta = FUNCTIONS_INTERNALS_META[activeFn.id];
   const dagKind = resolveDagKind(activeFn.id, currentLine.stageTag);
+
+  useEffect(() => {
+    if (initialFunctionId && ALL_FUNCTIONS.some((f) => f.id === initialFunctionId)) {
+      setSelectedId(initialFunctionId);
+      setActiveLineIdx(0);
+      setPlaying(false);
+    }
+  }, [initialFunctionId]);
 
   useEffect(() => {
     if (!playing) return;

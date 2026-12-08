@@ -18,19 +18,26 @@ const SqlFunctionsPracticeView = lazy(() =>
 function parseRouteFromHash(): {
   mode: 'home' | 'functions' | 'sql-functions' | 'topic';
   topicId: string | null;
+  subId: string | null;
 } {
   const hash = window.location.hash;
   if (hash === '#/functions') {
-    return { mode: 'functions', topicId: null };
+    return { mode: 'functions', topicId: null, subId: null };
+  }
+  if (hash.startsWith('#/functions/')) {
+    return { mode: 'functions', topicId: null, subId: hash.slice('#/functions/'.length) };
   }
   if (hash === '#/sql-functions') {
-    return { mode: 'sql-functions', topicId: null };
+    return { mode: 'sql-functions', topicId: null, subId: null };
+  }
+  if (hash.startsWith('#/sql-functions/')) {
+    return { mode: 'sql-functions', topicId: null, subId: hash.slice('#/sql-functions/'.length) };
   }
   if (hash.startsWith('#/topic/')) {
     const id = hash.slice('#/topic/'.length);
-    if (TOPIC_MAP[id]) return { mode: 'topic', topicId: id };
+    if (TOPIC_MAP[id]) return { mode: 'topic', topicId: id, subId: null };
   }
-  return { mode: 'home', topicId: null };
+  return { mode: 'home', topicId: null, subId: null };
 }
 
 export function App() {
@@ -42,6 +49,7 @@ export function App() {
   const [route, setRoute] = useState<{
     mode: 'home' | 'functions' | 'sql-functions' | 'topic';
     topicId: string | null;
+    subId: string | null;
   }>(() => parseRouteFromHash());
   const activeTopicId = route.mode === 'topic' ? route.topicId : null;
   const isFunctionsLab = route.mode === 'functions';
@@ -104,12 +112,12 @@ export function App() {
         if (e.key === ']' && idx < TOPICS.length - 1) {
           const next = idx === -1 ? TOPICS[0] : TOPICS[idx + 1];
           window.location.hash = `#/topic/${next.id}`;
-          setRoute({ mode: 'topic', topicId: next.id });
+          setRoute({ mode: 'topic', topicId: next.id, subId: null });
           window.scrollTo({ top: 0, behavior: 'smooth' });
         } else if (e.key === '[' && idx > 0) {
           const prev = TOPICS[idx - 1];
           window.location.hash = `#/topic/${prev.id}`;
-          setRoute({ mode: 'topic', topicId: prev.id });
+          setRoute({ mode: 'topic', topicId: prev.id, subId: null });
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
       }
@@ -120,25 +128,25 @@ export function App() {
 
   const selectTopic = useCallback((topicId: string) => {
     window.location.hash = `#/topic/${topicId}`;
-    setRoute({ mode: 'topic', topicId });
+    setRoute({ mode: 'topic', topicId, subId: null });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   const goHome = useCallback(() => {
     window.location.hash = '#/';
-    setRoute({ mode: 'home', topicId: null });
+    setRoute({ mode: 'home', topicId: null, subId: null });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const openFunctionsLab = useCallback(() => {
-    window.location.hash = '#/functions';
-    setRoute({ mode: 'functions', topicId: null });
+  const openFunctionsLab = useCallback((fnId?: string) => {
+    window.location.hash = fnId ? `#/functions/${fnId}` : '#/functions';
+    setRoute({ mode: 'functions', topicId: null, subId: fnId ?? null });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const openSqlFunctions = useCallback(() => {
-    window.location.hash = '#/sql-functions';
-    setRoute({ mode: 'sql-functions', topicId: null });
+  const openSqlFunctions = useCallback((targetId?: string) => {
+    window.location.hash = targetId ? `#/sql-functions/${targetId}` : '#/sql-functions';
+    setRoute({ mode: 'sql-functions', topicId: null, subId: targetId ?? null });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -175,28 +183,30 @@ export function App() {
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         onOpenSearch={() => setSearchOpen(true)}
         onGoHome={goHome}
-        onOpenFunctionsLab={openFunctionsLab}
-        onOpenSqlFunctions={openSqlFunctions}
+        onOpenFunctionsLab={() => openFunctionsLab()}
+        onOpenSqlFunctions={() => openSqlFunctions()}
         isHome={route.mode === 'home'}
         isFunctionsLab={isFunctionsLab}
         isSqlFunctions={isSqlFunctions}
       />
 
       <div className="mx-auto flex max-w-[1600px]">
-        <Sidebar
-          tracks={TRACKS}
-          topics={TOPICS}
-          activeTopicId={activeTopic?.id ?? null}
-          isFunctionsLab={isFunctionsLab}
-          isSqlFunctions={isSqlFunctions}
-          completedIds={completedIds}
-          onSelectTopic={selectTopic}
-          onGoHome={goHome}
-          onOpenFunctionsLab={openFunctionsLab}
-          onOpenSqlFunctions={openSqlFunctions}
-          isOpen={sidebarOpen}
-          onClose={() => setSidebarOpen(false)}
-        />
+        {route.mode !== 'home' && (
+          <Sidebar
+            tracks={TRACKS}
+            topics={TOPICS}
+            activeTopicId={activeTopic?.id ?? null}
+            isFunctionsLab={isFunctionsLab}
+            isSqlFunctions={isSqlFunctions}
+            completedIds={completedIds}
+            onSelectTopic={selectTopic}
+            onGoHome={goHome}
+            onOpenFunctionsLab={() => openFunctionsLab()}
+            onOpenSqlFunctions={() => openSqlFunctions()}
+            isOpen={sidebarOpen}
+            onClose={() => setSidebarOpen(false)}
+          />
+        )}
 
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10">
           <div className="mx-auto max-w-6xl">
@@ -208,17 +218,17 @@ export function App() {
                   </div>
                 }
               >
-                <FunctionsLabView />
+                <FunctionsLabView initialFunctionId={route.subId} />
               </Suspense>
             ) : isSqlFunctions ? (
               <Suspense
                 fallback={
                   <div className="flex h-64 items-center justify-center rounded-2xl border border-[var(--border-subtle)] font-mono text-xs text-emerald-500">
-                    Loading 28 PySpark SQL Functions · 224 Animated Practice Problems...
+                    Loading 36 PySpark SQL Functions · 288 Animated Practice Problems...
                   </div>
                 }
               >
-                <SqlFunctionsPracticeView />
+                <SqlFunctionsPracticeView initialTarget={route.subId} />
               </Suspense>
             ) : activeTopic && activeTrack ? (
               <TopicView
