@@ -91,7 +91,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
-            28 SQL Functions (224 Qs)
+            36 SQL Functions (288 Qs)
           </button>
         </div>
 

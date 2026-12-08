@@ -815,4 +815,566 @@ Unauthorized Column [ssn]: KeyAccessDeniedException (cannot unwrap PII DEK)`,
       },
     ],
   },
+
+  // 19. fillna / dropna / replace / isnan vs isNull
+  {
+    id: 'fn-na-handling',
+    name: 'fillna() / dropna() / replace() & isNull() vs isnan()',
+    category: 'columns-logic',
+    categoryLabel: 'Columns, Nulls & Conditions',
+    signature: 'df.fillna({"col": val}) | df.dropna(subset=[...]) | df.replace(["N/A"], None)',
+    sparkVersion: 'Spark 1.3 – 4.0',
+    complexityBadge: 'Narrow SafeRewrite · Zero Shuffle',
+    coveredApiList: ['fillna', 'na.fill', 'dropna', 'na.drop', 'replace', 'isNull', 'isNotNull', 'isnan'],
+    summary:
+      'Sanitizes missing `NULL` and IEEE-754 floating `NaN` values cleanly before joins or ML models. Exposes the classic trap where `.fillna(0)` fixes BOTH `NULL` and `Float("nan")`, whereas `.isNull()` misses `NaN` completely!',
+    sampleOutput: `+---+-----+------+
+| id| dept|amount|
++---+-----+------+
+|  1|Sales| 120.0|
+|  2|  N/A|   0.0|
++---+-----+------+`,
+    trapWarning:
+      'Calling `df.fillna("Unknown")` only fills STRING columns; float/int nulls remain untouched! And `df.dropna()` without `subset=` silently deletes an entire row if ANY of 200 columns happens to be null!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: 'clean = df.replace(["N/A", ""], None).fillna({"dept": "Unknown", "amount": 0.0})',
+        stageTag: 'NARROW CPU',
+        whatHappensSimple: 'Converts sentinel strings to real SQL NULL, then fills column defaults type-safely in one fused pipeline.',
+        driverAndCatalyst:
+          'Catalyst rewrites `.fillna(dict)` strictly by target column data type (`CaseWhen(IsNull(col) || IsNaN(col), literal)`) — string defaults only attach to String columns, floats to numeric columns!',
+        executorBackend:
+          'Executes inside `WholeStageCodegen *(1)` zero-allocation registers per partition with 0 network exchange.',
+        memoryAndHeapDeepDive:
+          '`Tungsten UnsafeRow`: Replacing NULL flags sets the 1-bit `NullBitSet` cleanly to `0` and writes fixed primitive doubles straight into off-heap memory.',
+        memorySnapshot: {
+          driverHeapPct: 6,
+          driverNote: 'Catalyst type-checks fillna dict against DataFrame StructType',
+          executorJvmHeapPct: 8,
+          jvmHeapNote: 'Minimal temporary UTF8String objects on empty string swap',
+          tungstenOffHeapPct: 20,
+          tungstenNote: 'Updates UnsafeRow NullBitSet & inline values in Execution RAM',
+          pythonOverheadPct: 0,
+          pythonNote: 'Zero Python runtime callbacks',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Zero',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'valid = clean.dropna(how="any", subset=["user_id", "country"]).filter(~isnan(col("amount")))',
+        stageTag: 'NARROW CPU',
+        whatHappensSimple: 'Drops rows ONLY if key columns are NULL and explicitly filters IEEE NaN poison values.',
+        driverAndCatalyst:
+          '`dropna(subset=...)` compiles straight into `FilterExec (isnotnull(user_id) AND isnotnull(country))` — pushing non-null checks directly into Parquet `PushedFilters`!',
+        executorBackend:
+          'Evaluates bitwise null mask first (`< 1 CPU cycle` per row), skipping corrupt records immediately before downstream joins.',
+        memoryAndHeapDeepDive:
+          'Dropping NULL join keys early prevents 10 GB null-key skew storms (`user_id IS NULL`) inside downstream SortMergeJoin stages!',
+        memorySnapshot: {
+          driverHeapPct: 6,
+          driverNote: 'Pushes IsNotNull down to FileScan Parquet filters',
+          executorJvmHeapPct: 6,
+          jvmHeapNote: 'No heap allocation',
+          tungstenOffHeapPct: 16,
+          tungstenNote: 'Bitmask filter skips invalid rows in place',
+          pythonOverheadPct: 0,
+          pythonNote: 'None',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Zero',
+        },
+      },
+    ],
+  },
+
+  // 20. isin / between / left_semi
+  {
+    id: 'fn-isin-between',
+    name: 'isin() / between() vs left_semi Broadcast',
+    category: 'columns-logic',
+    categoryLabel: 'Columns, Nulls & Conditions',
+    signature: 'col("country").isin(["US", "IN"])  |  col("age").between(18, 65)  |  df.join(allow_df, "id", "left_semi")',
+    sparkVersion: 'Spark 1.3 – 4.0',
+    complexityBadge: 'InSet Hash Lookup vs Driver OOM List',
+    coveredApiList: ['isin', 'between', 'contains', 'startswith', 'endswith', 'left_semi', 'left_anti'],
+    summary:
+      'Compiles small allow-lists into constant O(1) JVM HashSet (`InSet`), while warning against passing 500,000 IDs directly into `.isin(*python_list)` which bloats the Driver Catalyst AST instead of using a `left_semi` broadcast join!',
+    sampleOutput: `+---+-------+---+
+| id|country|age|
++---+-------+---+
+|  1|     US| 29|
+|  3|     IN| 42|
++---+-------+---+`,
+    trapWarning:
+      'Passing 100,000 IDs inside `col("id").isin(huge_list)` serializes giant Expression literals across Driver Catalyst & Task closure RPCs! Put large allow-lists into a small DataFrame and run `.join(..., "left_semi")`!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: 'f1 = df.filter(col("country").isin(["US", "IN", "JP"]) & col("age").between(18, 65))',
+        stageTag: 'CATALYST RULE',
+        whatHappensSimple: 'Rewrites `.isin(...)` into `InSet` O(1) hash check and `.between()` into two SARGable `>= / <=` range bounds.',
+        driverAndCatalyst:
+          'When `isin` list size > `spark.sql.optimizer.inSetConversionThreshold` (`10` default, or small sets pushed down), Optimizer turns `In` into hash-backed `InSet`, and pushes `GreaterThanOrEqual` + `LessThanOrEqual` to Parquet RowGroup stats!',
+        executorBackend:
+          'Tasks check ranges and `InSet` directly inside `VectorizedParquetRecordReader` & `*(1) Filter`.',
+        memoryAndHeapDeepDive:
+          'Safe `< 1 KB` Driver footprint for small allow-lists (< 500 elements); huge Python lists (`> 50,000`) bloat Catalyst Heap & Task serialization size.',
+        memorySnapshot: {
+          driverHeapPct: 8,
+          driverNote: 'InSet expression AST nodes in Driver JVM',
+          executorJvmHeapPct: 6,
+          jvmHeapNote: 'Small static lookup set',
+          tungstenOffHeapPct: 16,
+          tungstenNote: 'Parquet Min/Max skips non-matching RowGroups',
+          pythonOverheadPct: 2,
+          pythonNote: 'Copies small Python list to Py4J',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Minimal',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'res = df.join(broadcast(allowed_ids_df), on="user_id", how="left_semi")',
+        stageTag: 'NARROW CPU',
+        whatHappensSimple: 'Replaces massive 500k `.isin(...)` lists with O(1) off-heap `BroadcastHashJoin` (`LeftSemi`)!',
+        driverAndCatalyst:
+          'Driver collects small `allowed_ids_df` ONCE into `HashedRelation` broadcast table and emits short-circuit `LeftSemi` join plan — keeping ONLY left-side rows that match cleanly without duplicating duplicates!',
+        executorBackend:
+          'Each Executor probes shared broadcast hash set cleanly inside `WholeStageCodegen *(2)` with zero fact-table network shuffle.',
+        memoryAndHeapDeepDive:
+          'Scales easily to millions of filter keys in `50 MB` Executor RAM without overwhelming Driver Catalyst AST compiler!',
+        memorySnapshot: {
+          driverHeapPct: 18,
+          driverNote: 'Broadcasts compact HashedRelation for allowed_ids_df',
+          executorJvmHeapPct: 10,
+          jvmHeapNote: 'Hash table index ref',
+          tungstenOffHeapPct: 34,
+          tungstenNote: 'VectorizedHashMap probe inside WholeStageCodegen *(2)',
+          pythonOverheadPct: 0,
+          pythonNote: 'Pure JVM lookup',
+          networkShufflePct: 5,
+          diskSpillRisk: 'None',
+          gcPressure: 'Zero',
+        },
+      },
+    ],
+  },
+
+  // 21. substring / instr / lpad / rpad
+  {
+    id: 'fn-substring-pad',
+    name: 'substring() / instr() / lpad() / rpad()',
+    category: 'strings-regex',
+    categoryLabel: 'Strings & Regex Engine',
+    signature: 'substring(col, pos, len)  |  instr(col, substr)  |  lpad(col, len, pad)',
+    sparkVersion: 'Spark 1.5 – 4.0',
+    complexityBadge: '1-Based UTF8String Byte Slicing',
+    coveredApiList: ['substring', 'substring_index', 'instr', 'lpad', 'rpad', 'locate', 'length'],
+    summary:
+      'Fixed-width positional slicing & zero-padding (e.g., 9-digit ZIP codes, bank routing numbers, log prefixes) directly inside Tungsten `UTF8String` — 3x–5x faster than regex when positions are fixed!',
+    sampleOutput: `+----------+-------+--------+
+|raw_code  |prefix |zip_pad |
++----------+-------+--------+
+|IND-0042  |IND    |00042   |
++----------+-------+--------+`,
+    trapWarning:
+      'CRITICAL INDEXING TRAP: PySpark `substring(col, 1, 3)` is **1-BASED (SQL convention)**, NOT 0-based Python slicing! Calling `substring(col, 0, 3)` acts identically to `1` — whereas negative `pos = -3` counts backward from the end!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: 'df_clean = df.withColumn("prefix", substring(col("code"), 1, 3)).withColumn("zip_pad", lpad(col("zip"), 5, "0"))',
+        stageTag: 'NARROW CPU',
+        whatHappensSimple: 'Slices UTF-8 codepoints at 1-based offset and left-pads fixed-length strings in native bytecode.',
+        driverAndCatalyst:
+          'Binds `Substring` and `StringLPad` Catalyst expressions with zero regex compilation overhead.',
+        executorBackend:
+          '`UTF8String.substringSQL()` computes character/byte spans directly in JVM registers without regex engine backtracking.',
+        memoryAndHeapDeepDive:
+          'Writes fixed-length slices into new `UnsafeRow` variable-length data region cleanly with low G1GC churn.',
+        memorySnapshot: {
+          driverHeapPct: 4,
+          driverNote: 'Lightweight AST expression',
+          executorJvmHeapPct: 10,
+          jvmHeapNote: 'Reused UTF8String copy slices',
+          tungstenOffHeapPct: 22,
+          tungstenNote: 'UnsafeRow variable-width string buffer',
+          pythonOverheadPct: 0,
+          pythonNote: 'Zero Python loop overhead',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Minimal',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'hits = df_clean.filter(instr(col("url"), "checkout") > 0).show()',
+        stageTag: 'ACTION DISK',
+        whatHappensSimple: 'Checks fast substring offset (> 0 found, 0 not found) and streams filtered table to stdout.',
+        driverAndCatalyst:
+          'Translates `.filter(instr(...) > 0)` into `StringInstr` inside `*(1) Filter` avoiding expensive `.rlike()`.',
+        executorBackend:
+          'Byte-level substring match runs 5x faster than Java `Pattern.matcher` inside the partition scan loop.',
+        memoryAndHeapDeepDive:
+          'Zero heap retained on Executor; `.show()` returns top 20 formatted strings to Driver Console.',
+        memorySnapshot: {
+          driverHeapPct: 6,
+          driverNote: 'Receives max 20 rows from CollectLimit',
+          executorJvmHeapPct: 6,
+          jvmHeapNote: 'Flat memory footprint',
+          tungstenOffHeapPct: 16,
+          tungstenNote: 'Byte scan on UTF8String pointers',
+          pythonOverheadPct: 2,
+          pythonNote: 'Stdout display',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Zero',
+        },
+      },
+    ],
+  },
+
+  // 22. create_map / map_keys / element_at
+  {
+    id: 'fn-map-functions',
+    name: 'create_map() / map_keys() / element_at()',
+    category: 'arrays-json',
+    categoryLabel: 'Arrays, Structs, Maps & JSON',
+    signature: 'create_map(k1, v1, k2, v2) | element_at(map_col, key) | str_to_map(col, ",", "=")',
+    sparkVersion: 'Spark 2.0 – 4.0',
+    complexityBadge: 'Dual-Array MapData Key Lookup',
+    coveredApiList: ['create_map', 'map_keys', 'map_values', 'element_at', 'map_from_arrays', 'str_to_map', 'map_concat'],
+    summary:
+      'Models dynamic key-value attributes (URL query params, ad tags, telemetry properties) as native Spark `MapType` (`UnsafeMapData`) without paying repeated JSON parsing overhead.',
+    sampleOutput: `+---+--------------------+---------+
+| id|attrs               |env_val  |
++---+--------------------+---------+
+|  1|{env -> prod}       |prod     |
++---+--------------------+---------+`,
+    trapWarning:
+      'By default `col("map")["missing"]` or `element_at(map, "missing")` returns `NULL`, BUT in `spark.sql.ansi.enabled=true`, out-of-bounds array indexing throws `ArrayIndexOutOfBoundsException` while `element_at(arr, 1)` on Arrays is **1-based**!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: 'kv = df.withColumn("attrs", str_to_map(col("query_str"), "&", "=")).withColumn("env", element_at(col("attrs"), "env"))',
+        stageTag: 'NARROW CPU',
+        whatHappensSimple: 'Parses `k=v&k2=v2` directly into native `UnsafeMapData` and extracts `"env"` safely in JVM bytecode.',
+        driverAndCatalyst:
+          'Binds `StringToMap` & `ElementAt` expressions natively on Catalyst Project node.',
+        executorBackend:
+          '`UnsafeMapData` stores `[keyArraySize | keyArrayBytes | valueArrayBytes]` contiguously in memory so `map_keys` reads ONLY the key array slice!',
+        memoryAndHeapDeepDive:
+          'Compact single off-heap byte block avoids allocating hundreds of `java.util.HashMap$Node` objects in Executor G1GC heap.',
+        memorySnapshot: {
+          driverHeapPct: 5,
+          driverNote: 'Catalyst MapType metadata planning',
+          executorJvmHeapPct: 10,
+          jvmHeapNote: 'Temporary token splits before MapData pack',
+          tungstenOffHeapPct: 26,
+          tungstenNote: 'Contiguous UnsafeMapData off-heap dual array layout',
+          pythonOverheadPct: 0,
+          pythonNote: 'Zero Python execution',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Minimal',
+        },
+      },
+    ],
+  },
+
+  // 23. monotonically_increasing_id / xxhash64 / sha2
+  {
+    id: 'fn-hash-ids',
+    name: 'xxhash64() / sha2() / monotonically_increasing_id()',
+    category: 'core-df',
+    categoryLabel: 'DataFrame Core & Partitioning',
+    signature: 'xxhash64(*cols)  |  sha2(concat_ws("|", *cols), 256)  |  monotonically_increasing_id()',
+    sparkVersion: 'Spark 1.6 – 4.0',
+    complexityBadge: '64-Bit Surrogate Key & Bit-Packed Partition IDs',
+    coveredApiList: ['xxhash64', 'hash', 'sha2', 'md5', 'monotonically_increasing_id', 'uuid'],
+    summary:
+      'Deterministic 64-bit `xxhash64()` & cryptographic `sha2()` build fast surrogate keys, CDC row diffs, and PII pseudonymization. Meanwhile `monotonically_increasing_id()` packs `[PartitionId (31 bits) | RowOffset (33 bits)]` without cross-node coordination!',
+    sampleOutput: `+-------+--------------------+---+
+|user_id|hash_key            |id |
++-------+--------------------+---+
+|alice  |-3948102938471203   |  0|
+|bob    | 8192039481726391   |8589934592|
++-------+--------------------+---+`,
+    trapWarning:
+      'WARNING: `monotonically_increasing_id()` IS NON-DETERMINISTIC across retries & leaves huge gaps (`0, 1, 8589934592...`)! Never use it as a stable business primary key across incremental loads — use deterministic `xxhash64()` / `sha2()` on natural keys!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: 'keyed = df.withColumn("row_hash", xxhash64("acct_id", "tx_ts")).withColumn("pii_tok", sha2(col("email"), 256))',
+        stageTag: 'NARROW CPU',
+        whatHappensSimple: 'Computes ultra-fast deterministic 64-bit numeric hash + 256-bit cryptographic SHA-2 hex inline with ZERO shuffle!',
+        driverAndCatalyst:
+          'Binds `XxHash64` (fast non-crypto hash matching Murmur3/CityHash principles) & `Sha2` right inside `WholeStageCodegen *(1)`.',
+        executorBackend:
+          'CPU performs bitwise shifts directly over column bytes in L1/L2 cache without converting to Strings (for numeric inputs).',
+        memoryAndHeapDeepDive:
+          '`xxhash64` outputs a primitive 8-byte `long` (far lighter in joins/storage than a 64-character `sha2` hex string!).',
+        memorySnapshot: {
+          driverHeapPct: 4,
+          driverNote: 'Static expression AST',
+          executorJvmHeapPct: 6,
+          jvmHeapNote: 'Minimal byte buffer for SHA-256 digest strings',
+          tungstenOffHeapPct: 18,
+          tungstenNote: '64-bit primitive long written inline into UnsafeRow',
+          pythonOverheadPct: 0,
+          pythonNote: 'Zero Python hashing IPC',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Zero',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'with_id = keyed.withColumn("surrogate_id", monotonically_increasing_id())',
+        stageTag: 'HEAP DANGER',
+        whatHappensSimple: 'Generates bit-shifted `[partitionId << 33 | seq]` IDs — NON-DETERMINISTIC across Executor task retries!',
+        driverAndCatalyst:
+          'Marks expression `NonDeterministic = true` in Catalyst! Catalyst BLOCKS Predicate Pushdown & Column Pruning below non-deterministic expressions to preserve ID semantics!',
+        executorBackend:
+          'Task #P sets upper 31 bits to `P` (`TaskContext.partitionId()`) and increments lower 33 bits per row.',
+        memoryAndHeapDeepDive:
+          'Forces downstream `.cache()` or eager checkpointing if consumed twice; otherwise re-evaluation can yield completely different IDs!',
+        memorySnapshot: {
+          driverHeapPct: 10,
+          driverNote: 'Catalyst disables optimization rewrites across non-deterministic barrier',
+          executorJvmHeapPct: 8,
+          jvmHeapNote: 'Single long counter per task',
+          tungstenOffHeapPct: 18,
+          tungstenNote: '64-bit long slot',
+          pythonOverheadPct: 0,
+          pythonNote: 'None',
+          networkShufflePct: 0,
+          diskSpillRisk: 'Low',
+          gcPressure: 'Minimal',
+        },
+      },
+    ],
+  },
+
+  // 24. first / last(ignorenulls=True) / ntile
+  {
+    id: 'fn-first-last-ntile',
+    name: 'first() / last(ignorenulls=True) / ntile()',
+    category: 'windows',
+    categoryLabel: 'Window Frames & Ranking',
+    signature: 'last("val", ignorenulls=True).over(w)  |  ntile(4).over(w)',
+    sparkVersion: 'Spark 1.6 – 4.0',
+    complexityBadge: 'Forward-Fill Carry & Quartile Window Bucketing',
+    coveredApiList: ['first', 'last', 'ntile', 'percent_rank', 'cume_dist', 'ignorenulls'],
+    summary:
+      'Classic time-series forward-fill (`last("status", ignorenulls=True)` carrying the latest non-null sensor/price event downward) and percentile slicing (`ntile(4)` for Top-Quartile LTV customer tiers).',
+    sampleOutput: `+----+---+------+-----------+
+|user|day|status|filled_stat|
++----+---+------+-----------+
+|  u1|  1|ACTIVE|     ACTIVE|
+|  u1|  2|  NULL|     ACTIVE|
++----+---+------+-----------+`,
+    trapWarning:
+      'Default Window frame in Spark is `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` when `orderBy` is present — meaning `last("col")` checks up to `currentRow`, whereas `first` works forward, and forgetting `rowsBetween(UNBOUNDED_PRECEDING, UNBOUNDED_FOLLOWING)` makes `last()` miss future rows!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: 'w_ff = Window.partitionBy("user_id").orderBy("event_ts").rowsBetween(Window.unboundedPreceding, 0)',
+        stageTag: 'DRIVER PLAN',
+        whatHappensSimple: 'Defines cumulative window from session start up to the current row inside each user partition.',
+        driverAndCatalyst:
+          'Builds `WindowSpecDefinition` instructing `EnsureRequirements` to insert `Exchange hashpartitioning(user_id)` + `Sort(user_id, event_ts)`.',
+        executorBackend: 'Zero Executor work yet until an Action runs.',
+        memoryAndHeapDeepDive:
+          'Because upper bound is `0` (`CURRENT ROW`), Executor only accumulates ONE running non-null value instead of full row buffers.',
+        memorySnapshot: {
+          driverHeapPct: 5,
+          driverNote: 'WindowSpec AST node on Driver',
+          executorJvmHeapPct: 0,
+          jvmHeapNote: 'Idle',
+          tungstenOffHeapPct: 0,
+          tungstenNote: 'Idle',
+          pythonOverheadPct: 2,
+          pythonNote: 'Py4J proxy',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Zero',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'res = df.withColumn("filled_status", last("status", ignorenulls=True).over(w_ff)).withColumn("tier", ntile(4).over(w_ff))',
+        stageTag: 'SHUFFLE NET',
+        whatHappensSimple: 'Shuffles users, sorts timestamps, forward-fills latest non-null `status`, and buckets users into 4 quartiles.',
+        driverAndCatalyst:
+          'Combines both `last` and `ntile` inside ONE single `WindowExec` pass whenever their `partitionBy`/`orderBy` matches (just 1 shuffle!).',
+        executorBackend:
+          '`UnsafeExternalRowSorter` sorts each partition cleanly in Execution RAM; `ntile` scans total partition row count first to assign balanced buckets `1..4`.',
+        memoryAndHeapDeepDive:
+          '`WindowExec`: Requires full partition length buffering when using `ntile(4)`, writing spills to SSD if one skewed user owns millions of events.',
+        memorySnapshot: {
+          driverHeapPct: 8,
+          driverNote: 'Plans unified WindowExec sharing 1 Exchange',
+          executorJvmHeapPct: 16,
+          jvmHeapNote: 'Partition scan frame buffer wrappers',
+          tungstenOffHeapPct: 52,
+          tungstenNote: 'UnsafeExternalRowSorter + Window frame array',
+          pythonOverheadPct: 0,
+          pythonNote: 'Native JVM',
+          networkShufflePct: 58,
+          diskSpillRisk: 'Medium',
+          gcPressure: 'Minimal',
+        },
+      },
+    ],
+  },
+
+  // 25. limit / sample / randomSplit
+  {
+    id: 'fn-sample-limit',
+    name: 'limit() / take() vs sample() / randomSplit()',
+    category: 'core-df',
+    categoryLabel: 'DataFrame Core & Partitioning',
+    signature: 'df.limit(100)  |  df.sample(False, 0.05, seed=42)  |  df.randomSplit([0.8, 0.2], seed=42)',
+    sparkVersion: 'Spark 1.3 – 4.0',
+    complexityBadge: 'GlobalLimit Shuffle Bottleneck vs Map Sampling',
+    coveredApiList: ['limit', 'take', 'head', 'sample', 'sampleBy', 'randomSplit'],
+    summary:
+      'Compares `df.limit(N)` (which pulls slices through `GlobalLimit -> SinglePartition Collect`!) against parallel `sample()` and ML train/test `randomSplit()` (which sorts partitions FIRST to guarantee deterministic splits!).',
+    sampleOutput: `+--------+-------+
+|order_id|amount |
++--------+-------+
+|   10042|  249.5|
++--------+-------+`,
+    trapWarning:
+      'TWO HIDDEN TRAPS: 1) `df.limit(5_000_000)` triggers `CollectLimitExec` pulling ALL 5M rows into ONE Driver/Single Partition causing `Driver OOM`! 2) `df.randomSplit([0.8, 0.2])` runs an **implicit full Sort per partition (`sortWithinPartitions`)** BEFORE Bernoulli sampling — costing far more CPU than expected if un-cached!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: 'small_sample = df.sample(withReplacement=False, fraction=0.05, seed=42)',
+        stageTag: 'NARROW CPU',
+        whatHappensSimple: 'Each partition independently runs a Bernoulli RNG filter locally in memory — ZERO Shuffle!',
+        driverAndCatalyst:
+          'Binds `SampleExec(lb=0.0, ub=0.05, seed=42)` directly above `FileScan` inside `Stage 0` with zero partition re-distribution.',
+        executorBackend:
+          'Task #K initializes `Poisson/BernoulliSampler(seed + K)` so parallel workers retain identical proportions without sorting or talking.',
+        memoryAndHeapDeepDive:
+          'Ultra-lightweight `< 5%` heap/off-heap cost. Unlike `randomSplit`, single `.sample()` does NOT insert an implicit partition sort!',
+        memorySnapshot: {
+          driverHeapPct: 4,
+          driverNote: 'Sample AST descriptor',
+          executorJvmHeapPct: 6,
+          jvmHeapNote: 'RNG iterator state per task',
+          tungstenOffHeapPct: 14,
+          tungstenNote: 'Streams 5% surviving rows downstream',
+          pythonOverheadPct: 0,
+          pythonNote: 'Zero Python execution',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Zero',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'top_n = small_sample.limit(500).collect()',
+        stageTag: 'HEAP DANGER',
+        whatHappensSimple: '`LocalLimit(500)` per partition -> `CollectLimit(500)` funnels rows onto Driver JVM Heap!',
+        driverAndCatalyst:
+          'Note: Spark optimizes `limit(500)` cleanly using incremental doubling partition reads (`CollectLimit` fetches 1 partition first, then 4, then 16...), NOT scanning all 10,000 partitions upfront!',
+        executorBackend:
+          'If `df` had a selective upstream filter yielding 0 rows in Partition 0, Driver fires more batches until 500 rows collect or all partitions finish.',
+        memoryAndHeapDeepDive:
+          '**Driver Heap Risk:** Passing `.limit(2_000_000).collect()` materializes 2M Python `Row()` + `dict` objects inside Driver RAM (`4x–10x` blowup), throwing Driver OOM!',
+        memorySnapshot: {
+          driverHeapPct: 62,
+          driverNote: 'CollectLimit funnels serialized rows into Driver JVM + Python Row objects!',
+          executorJvmHeapPct: 12,
+          jvmHeapNote: 'LocalLimit caps rows buffered per task',
+          tungstenOffHeapPct: 18,
+          tungstenNote: 'Collect serializer buffer',
+          pythonOverheadPct: 42,
+          pythonNote: 'Unpickles Python Row list inside Driver Python RAM!',
+          networkShufflePct: 12,
+          diskSpillRisk: 'None',
+          gcPressure: 'Moderate',
+        },
+      },
+    ],
+  },
+
+  // 26. createOrReplaceTempView / spark.sql / expr
+  {
+    id: 'fn-tempview-sql',
+    name: 'createOrReplaceTempView() / spark.sql(args={}) / expr()',
+    category: 'core-df',
+    categoryLabel: 'DataFrame Core & Partitioning',
+    signature: 'df.createOrReplaceTempView("v") | spark.sql("SELECT * FROM v WHERE id = :id", args={"id": 42})',
+    sparkVersion: 'Spark 2.0 – 4.0 (Parameterized SQL 3.4+)',
+    complexityBadge: 'SessionCatalog Pointer · Zero Data Copy',
+    coveredApiList: ['createOrReplaceTempView', 'createOrReplaceGlobalTempView', 'spark.sql', 'expr', 'sql.args'],
+    summary:
+      'Registers any DataFrame lazily inside `SparkSession.catalog` with ZERO bytes copied in RAM, letting SQL analysts & PySpark engineers share the exact same Catalyst optimization tree cleanly — and preventing SQL injection via Spark 3.4+ `args={}`!',
+    sampleOutput: `+---+-------+------+
+| id|country|amount|
++---+-------+------+
+| 42|     JP| 240.0|
++---+-------+------+`,
+    trapWarning:
+      'COMMON MYTH: `createOrReplaceTempView("orders")` does NOT cache or materialize rows in memory! It merely binds `"orders"` -> current LogicalPlan inside your ONE `SparkSession` (invisible to other SparkSessions unless `global_temp` is used!). Never f-string user inputs into `spark.sql()` — always use `args={"param": val}`!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: 'df.filter(expr("amount * 1.18 > 100")).createOrReplaceTempView("high_orders")',
+        stageTag: 'DRIVER PLAN',
+        whatHappensSimple: 'Parses SQL string expression via ANTLR and registers a name pointer inside Driver `SessionCatalog` — ZERO data copied!',
+        driverAndCatalyst:
+          '`expr("amount * 1.18 > 100")` invokes Catalyst `SparkSqlParser` generating identical AST to PySpark `(col("amount") * 1.18) > 100`. `createOrReplaceTempView` inserts `View("high_orders", plan)` into `SessionCatalog`.',
+        executorBackend: 'Executors do 0% work — not a single byte stored or read yet.',
+        memoryAndHeapDeepDive:
+          'Costs `< 1 KB` in Driver JVM `SessionCatalog` map. Scoped strictly to that `SparkSession` lifecycle.',
+        memorySnapshot: {
+          driverHeapPct: 5,
+          driverNote: 'Registers logical view alias inside active SparkSession.catalog',
+          executorJvmHeapPct: 0,
+          jvmHeapNote: '0 bytes cached on Executors',
+          tungstenOffHeapPct: 0,
+          tungstenNote: 'Lazy pointer only',
+          pythonOverheadPct: 2,
+          pythonNote: 'Thin Py4J return',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Zero',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'res = spark.sql("SELECT country, SUM(amount) AS total FROM high_orders WHERE country = :ctry GROUP BY country", args={"ctry": "JP"}).show()',
+        stageTag: 'SHUFFLE NET',
+        whatHappensSimple: 'Compiles parameterized SQL string safely into the EXACT same Catalyst Physical Plan & executes 2-stage HashAgg across Executors.',
+        driverAndCatalyst:
+          'Driver `Analyzer` resolves `high_orders` from `SessionCatalog`, pushes `:ctry = "JP"` straight BELOW the original DataFrame `.filter()` into Parquet FileScan (`Predicate Pushdown` seamlessly across SQL + DataFrame API boundary!), then runs Partial -> Final `HashAggregate`.',
+        executorBackend:
+          'Workers run identical `WholeStageCodegen` bytecode loops regardless of whether written in Python API or SQL string.',
+        memoryAndHeapDeepDive:
+          '`Unified Execution Memory`: Partial HashAggregate buffers per Executor (`BytesToBytesMap`), tiny Driver sample returned for `.show()`.',
+        memorySnapshot: {
+          driverHeapPct: 10,
+          driverNote: 'Safely binds SQL parameter literal + receives show() preview',
+          executorJvmHeapPct: 12,
+          jvmHeapNote: 'Partial aggregation group metadata',
+          tungstenOffHeapPct: 38,
+          tungstenNote: 'BytesToBytesMap + Exchange shuffle buffers',
+          pythonOverheadPct: 2,
+          pythonNote: 'Prints stdout table',
+          networkShufflePct: 35,
+          diskSpillRisk: 'None',
+          gcPressure: 'Minimal',
+        },
+      },
+    ],
+  },
 ];
+

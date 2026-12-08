@@ -334,4 +334,148 @@ export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
     dagReadingGuide:
       '`SQL / DataFrame` terminates at `Execute InsertIntoHadoopFsRelationCommand` (or `DeltaInvariantChecks` -> Parquet/ORC writer inside each Task).',
   },
+  'fn-na-handling': {
+    useCaseWhereAndWhy:
+      'Use `fillna()`, `dropna(subset=...)`, and `replace()` at data ingestion cleanup boundaries before joins or ML pipelines so missing keys don’t skew joins or corrupt float math with `NaN`.',
+    productionImpact:
+      'Zero network shuffle (`WholeStageCodegen *(1)`). Specifying `subset=` on `dropna` prevents unintended deletion of valid rows while turning `dropna` on join keys into Parquet `IsNotNull` pushdown!',
+    driverMemoryDepth:
+      'Minimal Driver RAM: `fillna(dict)` iterates schema fields in Driver JVM (`< 1 ms`) building typed `Coalesce/CaseWhen` expressions.',
+    executorMemoryDepth:
+      'Operates straight on `UnsafeRow` null bitmasks in Execution registers (`< 1 CPU cycle` bit check) with nearly zero Heap GC overhead.',
+    callBoundarySummary:
+      'Lines run as lazy Py4J expression trees inside Driver `SparkSession` until an Action streams filtered/filled `UnsafeRow` partitions across Executor Tasks.',
+    sparkSessionScopeNote:
+      'Schema nullability checks & NaN handling run per DataFrame inside your active `SparkSession`; ANSI checks if enabled govern strict type casting during fills.',
+    sparkUiAppearanceWhy:
+      'Runs invisibly inside Stage 0 map Tasks (`Scan -> Filter (IsNotNull) -> Project`) with 0 B Shuffle Read/Write and flat GC Time.',
+    dagReadingGuide:
+      '`FileScan parquet` shows `PushedFilters: [IsNotNull(key)]` pushed by `.dropna(subset=...)`, followed by `*(1) Filter` and `Project`.',
+  },
+  'fn-isin-between': {
+    useCaseWhereAndWhy:
+      'Use `.isin(...)` and `.between(low, high)` for clean categorical/range filtering (< 500 values), and switch immediately to `.join(broadcast(ids), ..., "left_semi")` when filtering against thousands/millions of IDs.',
+    productionImpact:
+      'Small `isin`/`between` compiles to O(1) `InSet` and Parquet Min/Max skipping (`0 B` shuffle). Giant Python `isin(500k_list)` explodes Driver AST compile times unless replaced with `left_semi` BroadcastHashJoin.',
+    driverMemoryDepth:
+      'Critical contrast: small `isin` takes `< 5 KB` on Driver, while passing 200k Python elements inside `isin()` eats hundreds of MBs of Driver Heap serializing expressions per task!',
+    executorMemoryDepth:
+      '`between` and `InSet` evaluate inside off-heap registers; `left_semi` stores 1 read-only `HashedRelation` broadcast table per Executor in Execution/BlockManager RAM.',
+    callBoundarySummary:
+      'Driver compiles `InSet` literals directly into Task bytecode or dispatches Stage 0 broadcast build + Stage 1 probe for `left_semi` joins.',
+    sparkSessionScopeNote:
+      '`spark.sql.optimizer.inSetConversionThreshold` and `autoBroadcastJoinThreshold` live on active `SparkSession.conf`.',
+    sparkUiAppearanceWhy:
+      'Small `isin`/`between` shows 1 single map Stage with high input row reduction; `left_semi` shows a parallel `BroadcastExchange` side branch feeding `BroadcastHashJoin`!',
+    dagReadingGuide:
+      'Watch `PushedFilters: [In(country, [US,IN,JP]), GreaterThanOrEqual(age,18)]` inside `FileScan parquet` on the SQL DAG.',
+  },
+  'fn-substring-pad': {
+    useCaseWhereAndWhy:
+      'Use `substring`, `instr`, `lpad`, and `rpad` instead of heavy regex functions whenever parsing fixed-position product codes, account IDs, or normalizing 9-digit padded strings.',
+    productionImpact:
+      'Runs 3x–5x faster CPU than regex engines inside `WholeStageCodegen *(1)` with zero shuffle exchange.',
+    driverMemoryDepth:
+      'Minimal (`< 2 KB`) static expression nodes inside Catalyst Project plan on Driver.',
+    executorMemoryDepth:
+      'Reads/slices `UTF8String` byte spans directly in L1/L2 CPU cache; modest Young Gen turnover only when padding/allocating long strings.',
+    callBoundarySummary:
+      'Py4J creates Catalyst string expressions on Driver `SparkSession`; Executor runs native JVM `UTF8String` slice routines per row inside Tasks.',
+    sparkSessionScopeNote:
+      '1-based SQL indexing obeys ANSI SQL semantics configured on `SparkSession`.',
+    sparkUiAppearanceWhy:
+      'Appears as fast green **Computing Time** inside 1 map Stage with `0 B` Shuffle Read/Write.',
+    dagReadingGuide:
+      'Fused directly inside `*(1) Filter` (`instr > 0`) and `*(1) Project` (`substring`, `lpad`) on the SQL DAG.',
+  },
+  'fn-map-functions': {
+    useCaseWhereAndWhy:
+      'Use `create_map`, `str_to_map`, and `element_at` when storing semi-structured dynamic key-value tags (`utm_source`, HTTP params, JSON dicts) cleanly inside native Parquet Map columns.',
+    productionImpact:
+      'Narrow CPU transformation (`0` Shuffle). Reading keys/values from `UnsafeMapData` avoids Python dict unpickling and repeated JSON scanning.',
+    driverMemoryDepth:
+      'Lightweight Catalyst schema binding (`MapType(StringType, StringType)`) inside Driver LogicalPlan.',
+    executorMemoryDepth:
+      'Stores contiguous `[keyArray | valueArray]` inside off-heap `UnsafeMapData` binary chunks—preventing massive Java `HashMap` GC overhead.',
+    callBoundarySummary:
+      'Lazy Driver AST construction until Action streams Tasks computing `str_to_map` / `element_at` directly inside Executors.',
+    sparkSessionScopeNote:
+      '`spark.sql.ansi.enabled` controls out-of-bounds index/missing-key behavior inside your active `SparkSession`.',
+    sparkUiAppearanceWhy:
+      'Single-stage narrow pipeline (`0 B` shuffle) with tight GC profile compared to UDF `json.loads()` dictionaries.',
+    dagReadingGuide:
+      'Compiled straight inside `*(1) Project [str_to_map(...), element_at(...)]` on SQL / DataFrame DAG.',
+  },
+  'fn-hash-ids': {
+    useCaseWhereAndWhy:
+      'Use `xxhash64()` for fast deterministic integer surrogate keys & CDC row comparison hashes, `sha2(..., 256)` for irreversible PII masking, and reserve `monotonically_increasing_id()` strictly when partition-scoped temporary IDs suffice.',
+    productionImpact:
+      '`xxhash64` runs narrow bitwise math in primitive CPU registers! Caution: `monotonically_increasing_id()` is non-deterministic and blocks Catalyst pushdown rewrites across it!',
+    driverMemoryDepth:
+      'Non-deterministic markers force Catalyst to isolate downstream plans; keep pipelines simple or cache if reusing monotonic IDs twice.',
+    executorMemoryDepth:
+      '`xxhash64` creates zero strings (`8-byte long`), while `sha2` allocates 64-byte hex `UTF8String` values per row.',
+    callBoundarySummary:
+      'Driver marks determinism attribute in Catalyst plan; Task threads execute deterministic CPU hashing or read `TaskContext.partitionId()` bit offsets locally.',
+    sparkSessionScopeNote:
+      '`spark.sql.function.sha2` and deterministic plan flags live in active `SparkSession` Catalyst rules.',
+    sparkUiAppearanceWhy:
+      '1 Stage Narrow Map (`0 B` shuffle). If calling `monotonically_increasing_id()` then filtering, SQL DAG shows Filter sitting ABOVE Project (Pushdown blocked!).',
+    dagReadingGuide:
+      'Inspect `Filter` position relative to `Project` on SQL DAG — `xxhash64` pushes filters underneath cleanly while non-deterministic IDs block pushdown.',
+  },
+  'fn-first-last-ntile': {
+    useCaseWhereAndWhy:
+      'Use `last(col, ignorenulls=True)` over cumulative windows for IoT/financial forward-filling (`carry last known price/status`), and `ntile(N)` for customer value tiers/quartiles without manual percentile UDFs.',
+    productionImpact:
+      'Forces **Shuffle by `partitionBy` -> TimSort by `orderBy` -> WindowExec scan**. Grouping multiple functions on the identical `WindowSpec` merges cleanly into ONE single shuffle!',
+    driverMemoryDepth:
+      'Driver Optimizer checks `EnsureRequirements` to schedule `Exchange -> Sort -> Window` stages.',
+    executorMemoryDepth:
+      '`UnsafeExternalRowSorter` consumes Unified Execution Memory during Sort; `ntile` tracks full partition lengths inside `ExternalAppendOnlyUnsafeRowArray`, spilling to SSD on giant skewed keys.',
+    callBoundarySummary:
+      'Driver compiles unified `WindowExec`; Stage 0 shuffles by `partitionBy`, Stage 1 sorts & slides rows inside Executor Tasks.',
+    sparkSessionScopeNote:
+      'Shuffle partitions & AQE skew mitigation govern Stage 1 execution inside that `SparkSession`.',
+    sparkUiAppearanceWhy:
+      'Shows **2 Stages (`Exchange` Shuffle Write -> `Sort + WindowExec`)**. Watch `Duration max` vs median percentiles if one skewed key dominates `partitionBy`.',
+    dagReadingGuide:
+      'One shared `Exchange hashpartitioning` -> `Sort` -> single `Window [last(...), ntile(4)]` operator box on SQL DAG!',
+  },
+  'fn-sample-limit': {
+    useCaseWhereAndWhy:
+      'Use `.sample()` for cheap unbiased skew debugging or random subsets, `.randomSplit()` for reproducible ML train/test splits, and strictly tiny `.limit(20)` previews (NOT `.limit(5_000_000).collect()`!).',
+    productionImpact:
+      '`.sample()` is 100% map-only (`0 B` shuffle). Beware `.limit(N)` forces a `CollectLimit` single-partition collection to Driver if combined with `.collect()`, and `.randomSplit()` triggers hidden partition sorts!',
+    driverMemoryDepth:
+      '**High Risk on `.limit(N).collect()`:** Pulls N rows through Netty into Driver JVM Heap (`driver.maxResultSize`) -> unpickles into Python `Row` dicts causing frequent Driver OOM!',
+    executorMemoryDepth:
+      '`Sample` allocates tiny RNG state; `LocalLimit` truncates task streams early so downstream executors avoid scanning unnecessary partitions.',
+    callBoundarySummary:
+      '`.sample()` stops in Driver until Action; `.limit(N).collect()` actively pulls surviving Executor partition batches BACK across Netty socket into Driver RAM!',
+    sparkSessionScopeNote:
+      '`spark.driver.maxResultSize` (`1 GB` default) and `spark.sql.limit.scaleUpFactor` are configured on active `SparkSession / SparkContext`.',
+    sparkUiAppearanceWhy:
+      '`sample()` + write runs 1 clean stage. `limit(N).collect()` runs incremental `CollectLimit` jobs reading 1 -> 4 -> 16 partitions dynamically until N rows return!',
+    dagReadingGuide:
+      'Look on SQL DAG for `Sample` (Narrow) vs `CollectLimit` (SinglePartition pull back to Driver).',
+  },
+  'fn-tempview-sql': {
+    useCaseWhereAndWhy:
+      'Use `createOrReplaceTempView()` + `spark.sql(..., args={})` when combining readable multi-CTE SQL analytics (`MERGE INTO`, window reports) cleanly with modular PySpark DataFrames inside ONE Catalyst pipeline!',
+    productionImpact:
+      'Zero performance penalty vs PySpark DataFrame API and **zero memory copy** (`createOrReplaceTempView` creates a logical pointer only!). Always use parameterized `args={}` to block SQL injection.',
+    driverMemoryDepth:
+      'Stores a tiny logical view entry (`< 1 KB`) inside Driver `SparkSession.catalog` (`SessionCatalog`) hash map.',
+    executorMemoryDepth:
+      'Identical Tungsten off-heap / Shuffle execution to native DataFrames — Catalyst pushes filters seamlessly across the TempView boundary down to Parquet!',
+    callBoundarySummary:
+      'Line 1 (`createOrReplaceTempView`) stops 100% inside Driver `SparkSession.catalog` (zero cluster communication); Line 2 Action executes full Cluster Plan!',
+    sparkSessionScopeNote:
+      '**Exact Scope Boundary:** Temporary views (`createOrReplaceTempView`) are visible **ONLY inside that single `SparkSession`**! Use `createOrReplaceGlobalTempView` (`global_temp.view`) to share across multiple sessions on the same `SparkContext`.',
+    sparkUiAppearanceWhy:
+      'SQL queries appear in Spark UI identically to DataFrame pipelines — showing full SQL DAG, `PushedFilters`, and Stage timelines under `SQL / DataFrame`!',
+    dagReadingGuide:
+      'Catalyst expands the TempView pointer inline before Optimization — so SQL DAG shows `FileScan -> Filter -> HashAggregate` with ZERO view overhead node!',
+  },
 };

@@ -33,6 +33,7 @@ import { SQL_BANK_PART_1 } from '../data/sqlBankPart1';
 import { SQL_BANK_PART_2 } from '../data/sqlBankPart2';
 import { SQL_BANK_PART_3 } from '../data/sqlBankPart3';
 import { SQL_BANK_PART_4 } from '../data/sqlBankPart4';
+import { SQL_BANK_PART_5 } from '../data/sqlBankPart5';
 import { SQL_FUNCTION_GUIDES } from '../data/sqlFunctionGuides';
 import {
   RealSparkUiFunctionEmulator,
@@ -51,11 +52,19 @@ import { RichInlineText } from './RichInlineText';
 
 const SOLVED_STORAGE_KEY = 'sparkforge_sql224_solved';
 
+const CORE_28_IDS = new Set([
+  ...SQL_BANK_PART_1.map((f) => f.id),
+  ...SQL_BANK_PART_2.map((f) => f.id),
+  ...SQL_BANK_PART_3.map((f) => f.id),
+  ...SQL_BANK_PART_4.map((f) => f.id),
+]);
+
 const ALL_SQL_FUNCTIONS: SqlFunctionModule[] = [
   ...SQL_BANK_PART_1,
   ...SQL_BANK_PART_2,
   ...SQL_BANK_PART_3,
   ...SQL_BANK_PART_4,
+  ...SQL_BANK_PART_5,
 ];
 
 const CATEGORIES: ('All' | SqlFunctionCategory)[] = [
@@ -267,6 +276,7 @@ function DataTableCard({
 
 export function SqlFunctionsPracticeView() {
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedBank, setSelectedBank] = useState<'all' | 'core28' | 'extras'>('all');
   const [selectedCategory, setSelectedCategory] = useState<'All' | SqlFunctionCategory>('All');
   const [selectedDifficulty, setSelectedDifficulty] = useState<'All' | SqlDifficulty>('All');
   const [statusFilter, setStatusFilter] = useState<'all' | 'todo' | 'solved'>('all');
@@ -295,6 +305,8 @@ export function SqlFunctionsPracticeView() {
   const filteredFunctions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return ALL_SQL_FUNCTIONS.filter((fn) => {
+      if (selectedBank === 'core28' && !CORE_28_IDS.has(fn.id)) return false;
+      if (selectedBank === 'extras' && CORE_28_IDS.has(fn.id)) return false;
       if (selectedCategory !== 'All' && fn.category !== selectedCategory) return false;
       if (!q) return true;
       const inMeta =
@@ -308,7 +320,7 @@ export function SqlFunctionsPracticeView() {
       );
       return inMeta || inQuestions;
     });
-  }, [searchQuery, selectedCategory]);
+  }, [searchQuery, selectedBank, selectedCategory]);
 
   const activeFn: SqlFunctionModule = useMemo(() => {
     const exact = filteredFunctions.find((f) => f.id === activeFunctionId);
@@ -517,10 +529,10 @@ export function SqlFunctionsPracticeView() {
           <div className="space-y-2 max-w-3xl">
             <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-3 py-1 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
               <Sparkles className="h-3.5 w-3.5" />
-              FOCUSED SQL PRACTICE ARENA · 28 CORE FUNCTIONS
+              FOCUSED SQL PRACTICE ARENA · 28 CORE + 8 MOST-USED FUNCTIONS
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--text-primary)]">
-              28 Core PySpark SQL Functions{' '}
+              {ALL_SQL_FUNCTIONS.length} Essential PySpark SQL Functions{' '}
               <span className="text-emerald-600 dark:text-emerald-400">
                 · {totalQuestions} Animated Problems
               </span>
@@ -618,6 +630,29 @@ export function SqlFunctionsPracticeView() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ['all', `All (${ALL_SQL_FUNCTIONS.length})`],
+                ['core28', 'Core 28 Bank'],
+                ['extras', 'Popular Extras (8)'],
+              ] as const
+            ).map(([bankId, label]) => (
+              <button
+                key={bankId}
+                type="button"
+                onClick={() => setSelectedBank(bankId)}
+                className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
+                  selectedBank === bankId
+                    ? 'border-emerald-600 bg-emerald-600 text-white shadow-2xs'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-secondary)] hover:border-emerald-500/40'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+
+            <span className="mx-1 opacity-30">|</span>
+
             {CATEGORIES.map((cat) => {
               const active = selectedCategory === cat;
               return (

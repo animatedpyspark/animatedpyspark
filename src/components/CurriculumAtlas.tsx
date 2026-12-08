@@ -201,7 +201,7 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
                 className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/45 bg-emerald-500/12 px-4 py-2.5 text-sm font-semibold text-emerald-700 shadow-xs transition hover:bg-emerald-500/20 dark:text-emerald-300"
               >
                 <Sparkles className="h-4 w-4" />
-                28 SQL Functions · 224 Qs
+                36 SQL Functions · 288 Qs
               </button>
             </div>
 
@@ -386,17 +386,17 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
           <div className="space-y-2">
             <div className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/12 px-2.5 py-1 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
               <Sparkles className="h-3.5 w-3.5" />
-              WORKSPACE 03 · 28 FUNCTIONS · 224 Qs
+              WORKSPACE 03 · 36 FUNCTIONS · 288 Qs
             </div>
             <h2 className="text-base font-bold text-[var(--text-primary)] group-hover:text-emerald-600 dark:group-hover:text-emerald-400">
-              28 SQL Functions Practice Arena
+              36 SQL Functions Practice Arena
             </h2>
             <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
-              <RichInlineText text="Drill `col`, `when`, `coalesce`, `window`, `lag`/`lead`, `explode`, and `get_json_object` with concept rules, animated row traces, and solutions." />
+              <RichInlineText text="Drill all 28 core + 8 popular extras (`fillna`, `dropDuplicates`, `substring`, `round`, `collect_list`, `ntile`, `posexplode`, `create_map`) with live traces & Spark UI." />
             </p>
           </div>
           <div className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-            Practice 224 Problems <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
+            Practice 288 Problems <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
           </div>
         </button>
       </section>

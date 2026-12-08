@@ -374,4 +374,108 @@ export const SQL_FUNCTION_GUIDES: Record<string, SqlFunctionGuide> = {
       output: 'city = "NYC" (String)',
     },
   },
+  'fn-fillna': {
+    plainEnglish:
+      'Fills missing `null` and floating-point `NaN` values cleanly with sensible typed defaults before aggregations or ML training.',
+    howItTransforms:
+      'Rewrites into `Coalesce / CaseWhen(IsNull || IsNaN)` expressions type-matched against your schema inside `WholeStageCodegen *(1)`.',
+    nullAndEdgeRule:
+      '`fillna("N/A")` only affects **String** columns, and `fillna(0)` only affects **Numeric** columns! Also note `fillna` catches `Float("nan")` automatically, unlike SQL `coalesce`, while blank strings `""` stay untouched unless `.replace("", None)` runs first.',
+    sampleTrace: {
+      input: 'Row(id=2, bonus=null)',
+      operation: 'df.fillna({"bonus": 0})',
+      output: 'Row(id=2, bonus=0)',
+    },
+  },
+  'fn-drop-duplicates': {
+    plainEnglish:
+      'Removes duplicate rows across the entire DataFrame (`distinct()`) or per chosen key columns (`dropDuplicates(["email"])`).',
+    howItTransforms:
+      '**2-Phase Wide Shuffle:** Stage 0 deduplicates partial keys per Executor, shuffles hashes of the subset keys over network, and Stage 1 picks the surviving record.',
+    nullAndEdgeRule:
+      'All **`null`** values hash together and collapse into ONE row! Also `dropDuplicates(["user_id"])` picks an arbitrary non-key row across partitions—use **`Window` + `row_number() == 1`** when you must deterministically keep the newest record!',
+    sampleTrace: {
+      input: '[(1,"a@x.com"), (2,"a@x.com")]',
+      operation: 'df.dropDuplicates(["email"])',
+      output: '[(1,"a@x.com")] (1 unique row)',
+    },
+  },
+  'fn-substring': {
+    plainEnglish:
+      'Extracts a fixed character slice from a string column at wire speed without compiling regexes.',
+    howItTransforms:
+      'Invokes `UTF8String.substringSQL(pos, len)` inline inside each Executor partition loop.',
+    nullAndEdgeRule:
+      '**1-Based Indexing!** `substring(col, 1, 3)` starts at the 1st character (NOT 0!). Passing negative `pos = -4` counts cleanly from the end of the string.',
+    sampleTrace: {
+      input: 'Row(card="4111-XXXX-9988")',
+      operation: 'substring(col("card"), -4, 4)',
+      output: 'last4 = "9988"',
+    },
+  },
+  'fn-round': {
+    plainEnglish:
+      'Rounds numeric values cleanly (`scale > 0` for decimals, `scale = 0` for whole numbers, `scale < 0` for 10s/100s/1000s).',
+    howItTransforms:
+      'Executes native JVM Half-Up math per row inside Tungsten `*(1)` codegen with zero allocations.',
+    nullAndEdgeRule:
+      'Import as `from pyspark.sql.functions import round as s_round` so Python’s built-in `round()` isn’t overwritten! Notice `round(2.5, 0)` returns `3.0` (`HALF_UP`), unlike `bround()` (`HALF_EVEN`).',
+    sampleTrace: {
+      input: 'Row(sal=12460)',
+      operation: 'round(col("sal"), -2)',
+      output: 'bucket = 12500',
+    },
+  },
+  'fn-collect-list': {
+    plainEnglish:
+      'Aggregates all grouped column values into an Array (`collect_list` preserves duplicates; `collect_set` returns unique values).',
+    howItTransforms:
+      'Shuffles group keys and executes **`ObjectHashAggregateExec`**, buffering variable-length Java `ArrayList` collections in Executor memory.',
+    nullAndEdgeRule:
+      '**OOM & Order Traps:** 1) Silently ignores `null`s; 2) Array order is random across partitions unless wrapped in `array_sort(...)`; 3) Collecting millions of items on one hot group key triggers JVM Executor OOM!',
+    sampleTrace: {
+      input: 'IT: ["Alice", "Bob"]',
+      operation: 'groupBy("dept").agg(collect_list("name"))',
+      output: 'dept="IT", names=["Alice", "Bob"]',
+    },
+  },
+  'fn-ntile': {
+    plainEnglish:
+      'Splits an ordered Window partition evenly into `N` numbered buckets (`1..N`, e.g., quartiles `ntile(4)` or deciles `ntile(10)`).',
+    howItTransforms:
+      'Triggers `Exchange -> Sort -> WindowExec`, counts total rows inside the partition first, then assigns balanced buckets sequentially (`1..N`).',
+    nullAndEdgeRule:
+      'When row count doesn’t divide evenly (`5 rows / 3 buckets`), **earlier buckets get the extra rows** (`2, 2, 1`). Always supply `partitionBy(...)` when feasible to avoid `SinglePartition` bottleneck.',
+    sampleTrace: {
+      input: 'Sorted Scores: [100, 80, 60, 40]',
+      operation: 'ntile(2).over(w)',
+      output: '[1, 1, 2, 2]',
+    },
+  },
+  'fn-posexplode': {
+    plainEnglish:
+      'Flattens every Array or Map element into its own row AND automatically includes its 0-based `pos` index.',
+    howItTransforms:
+      'Runs `GenerateExec` iterator locally per partition without network shuffle, emitting `(pos, val)` pairs (or `(pos, key, val)` for Maps).',
+    nullAndEdgeRule:
+      'Just like `explode()`, `posexplode()` **drops rows where the array/map is `null` or `[]`!** Swap to **`posexplode_outer()`** to preserve empty parent rows with `null` indices.',
+    sampleTrace: {
+      input: 'Row(id=1, items=["pen", "book"])',
+      operation: 'posexplode(col("items")).alias("pos", "item")',
+      output: '[(1, 0, "pen"), (1, 1, "book")]',
+    },
+  },
+  'fn-create-map': {
+    plainEnglish:
+      'Packs alternating key/value columns cleanly into a compact native Spark `MapType` (`{k1 -> v1, k2 -> v2}`).',
+    howItTransforms:
+      'Writes `[keyArray | valueArray]` contiguously into off-heap `UnsafeMapData` inside `WholeStageCodegen *(1)`.',
+    nullAndEdgeRule:
+      'Keys cannot be `null`, and all keys share one type & all values share one type (cast mixed numbers/strings first!). Pair `explode(create_map(...))` cleanly to unpivot wide columns into rows!',
+    sampleTrace: {
+      input: 'Row(id=1, q1=100, q2=250)',
+      operation: 'explode(create_map(lit("q1"), col("q1"), lit("q2"), col("q2")))',
+      output: '[(1, "q1", 100), (1, "q2", 250)]',
+    },
+  },
 };

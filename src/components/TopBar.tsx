@@ -104,7 +104,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               }`}
             >
               <Sparkles className="h-3.5 w-3.5" />
-              28 SQL Functions (224 Qs)
+              36 SQL Functions (288 Qs)
             </button>
           </nav>
         </div>
