@@ -409,28 +409,34 @@ export const SIMULATOR_STEP_SPECS: Record<SimulatorId, SimulatorStepBundle> = {
   },
   'parquet-pruning': {
     codeLines: [
-      'df = spark.read.parquet("s3a://lake/events/")',
-      'pruned = df.filter("dt = \'2026-12-01\' AND user_id = 8812")',
-      'pruned.select("event_type", "amount").show()',
+      'df = spark.read.option("parquet.encryption.kms.client.class", "AwsKmsClient").parquet(path)',
+      'pruned = df.filter("dt = \'2026-12-01\' AND amount > 900")',
+      'pruned.select("tx_id", "amount").show()',
     ],
     steps: [
       {
         stageTag: 'DRIVER PLAN',
+        activeLine: 0,
+        requestSummary: 'Step 0 (Seek EOF - 8B + KMS DEK): Executor reads Parquet Footer (decrypting `PARE` via cached DEK if PME enabled) before scanning 1 data byte!',
+        memory: snap(12, 'Driver lists partitions & distributes KMS config cleanly', 8, 'Tiny Parquet FileMetaData Thrift object', 14, 'Caches DEK token in RAM (1 KMS request/hr)', 0),
+      },
+      {
+        stageTag: 'CATALYST RULE',
         activeLine: 1,
-        requestSummary: 'Layer 1 (Folder Pruning): Driver drops 99% of untouched date directories via `PartitionFilters` before launching tasks!',
-        memory: snap(8, 'InMemoryFileIndex loads ONLY 2026-12-01 directory keys', 0, 'Idle', 0, '0 skipped folders touched'),
+        requestSummary: 'Layer 1 (Partition Folder Pruning): Catalyst drops 75% of untouched date folders cleanly via `PartitionFilters` before launching tasks.',
+        memory: snap(8, 'InMemoryFileIndex keeps ONLY 2026-12-01 path', 0, 'Skipped directories never opened', 0, '0 bytes read for pruned dates'),
       },
       {
         stageTag: 'NARROW CPU',
         activeLine: 1,
-        requestSummary: 'Layer 2 (Footer Skipping): `ParquetFilters` checks `[min, max]` RowGroup stats in metadata — skips 93% of blocks!',
-        memory: snap(6, 'Tracks numFilesPruned metrics', 6, 'Small footer metadata parse', 14, 'Reads ONLY matching RowGroup byte ranges over HTTP', 0),
+        requestSummary: 'Layer 2 (RowGroup Min/Max + Format Stride): Sorted Parquet Footer / ORC 10k-Stride / Avro SyncMarker skips RG 0 & RG 1 completely!',
+        memory: snap(6, 'Tracks numFilesPruned counters', 8, 'Evaluates min/max bounds & optional Bloom Filter', 18, 'DirectByteBuffer holds ONLY matching metadata pages', 0),
       },
       {
         stageTag: 'NARROW CPU',
         activeLine: 2,
-        requestSummary: 'Layer 3 (Column Projection): Decodes ONLY 2 requested columns via Vectorized Batch (`4096 rows`) ignoring 48 untouched columns!',
-        memory: snap(6, 'Shows 20 rows', 8, 'Tiny wrapper state', 20, 'Streams OffHeapColumnVector at memory bandwidth', 0),
+        requestSummary: 'Layer 3 (Selective Range GET + AES-NI Decrypt → Off-Heap Batch): Decrypts + Zstd-decompresses ONLY `tx_id, amount` into 4,096-row `ColumnarBatch`!',
+        memory: snap(6, 'Receives 20 rows', 8, 'Near-zero Java Heap churn (0 Row objects)', 28, 'Hardware AES-NI + Zstd -> OffHeapColumnVector batch', 0, 'JVM', 0, 'None', 'Zero'),
       },
     ],
   },

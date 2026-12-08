@@ -720,4 +720,99 @@ Size in Memory: 8.4 GB (Compressed Columnar) | Size on Disk: 0 B`,
       },
     ],
   },
+
+  // 18. Storage Formats & Parquet Modular Encryption (PME)
+  {
+    id: 'fn-storage-formats-crypto',
+    name: 'write.parquet() / orc() / format("avro") + Column Encryption (PARE)',
+    category: 'streaming-acid',
+    categoryLabel: 'Streaming & Delta Lake ACID',
+    signature: 'df.write.option("parquet.encryption.column.keys", "k1:ssn").parquet(path)',
+    sparkVersion: 'Spark 3.2+ (Parquet 1.12+ Modular Crypto)',
+    complexityBadge: 'Footer Seek (-8B) + AES-GCM + Off-Heap Vectors',
+    coveredApiList: ['parquet', 'orc', 'avro', 'parquet.encryption.column.keys', 'parquet.encryption.footer.key', 'AES_GCM_V1'],
+    summary:
+      'Traces every physical byte phase of writing and reading encrypted columnar files: KMS Envelope key wrapping (`KEK → DEK`), Footer `PARE` metadata seek (`EOF - 8B`), `AES-GCM` page authentication, and hardware AES-NI decryption straight into Tungsten!',
+    sampleOutput: `Magic Bytes: PARE (Encrypted Footer + Per-Column AES_GCM_V1)
+Authorized Columns [country, amount]: Decrypted in 4,096-row Off-Heap Vector batch
+Unauthorized Column [ssn]: KeyAccessDeniedException (cannot unwrap PII DEK)`,
+    trapWarning:
+      'Never set `parquet.encryption.cache.lifetime.seconds = 0` in production — without Executor DEK caching, every task of a 50,000-file read sends live KMS HTTP requests triggering AWS KMS `ThrottlingException`!',
+    lines: [
+      {
+        lineNumber: 1,
+        code: 'hconf.set("parquet.encryption.kms.client.class", "AwsKmsClient"); hconf.set("parquet.encryption.cache.lifetime.seconds", "3600")',
+        stageTag: 'DRIVER PLAN',
+        whatHappensSimple: 'Configures Envelope KMS client & caches unwrapped DEKs per Executor container cleanly.',
+        driverAndCatalyst:
+          'Serializes `parquet.encryption.*` flags inside Spark Hadoop Configuration broadcast to Executors; Master KEK stays safely inside AWS KMS HSM.',
+        executorBackend: 'Each Executor initializes 1 local thread-safe `KeyMaterial` cache holding unwrapped DEKs up to 1 hour.',
+        memoryAndHeapDeepDive:
+          '`Executor JVM Heap`: Costs `< 100 KB` for cached 256-bit DEKs while saving millions of external KMS HTTP calls!',
+        memorySnapshot: {
+          driverHeapPct: 6,
+          driverNote: 'Broadcasts crypto factory & KMS endpoints cleanly in task HadoopConf',
+          executorJvmHeapPct: 4,
+          jvmHeapNote: '< 100 KB key ring cache in Executor RAM',
+          tungstenOffHeapPct: 0,
+          tungstenNote: 'Buffers allocate upon scan',
+          pythonOverheadPct: 0,
+          pythonNote: 'Native Java parquet-mr crypto engine',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Zero',
+        },
+      },
+      {
+        lineNumber: 2,
+        code: 'df.write.option("parquet.encryption.column.keys", "k_pii:ssn").option("parquet.encryption.footer.key", "k_meta").parquet(path)',
+        stageTag: 'ACTION DISK',
+        whatHappensSimple: 'Writes Zstd-compressed Pages encrypted per-column via `AES_GCM_V1` + binds 16B `AAD` tamper tag + writes `PARE` Footer.',
+        driverAndCatalyst:
+          'Plans parallel `FileFormatWriter`: each output Partition generates random file DEKs, wraps them cleanly via 1 KMS request, and writes encrypted RowGroups.',
+        executorBackend:
+          '`ColumnWriter` encodes Dremel `(R, D)` + Dictionary -> Zstd -> encrypts page in `AES-GCM` appending 16-byte auth tag -> commits `PARE` encrypted Footer at EOF.',
+        memoryAndHeapDeepDive:
+          '`DirectByteBuffer` & `Unified Pool`: Encryption staging buffer (~1–4 MB/column) operates off-heap via hardware Intel/AMD **AES-NI** instructions with minimal GC overhead.',
+        memorySnapshot: {
+          driverHeapPct: 12,
+          driverNote: 'Commits final Parquet files cleanly via Hadoop Committer',
+          executorJvmHeapPct: 16,
+          jvmHeapNote: 'Tiny crypto cipher contexts',
+          tungstenOffHeapPct: 44,
+          tungstenNote: 'Zstd + AES-NI off-heap DirectByteBuffers compress & encrypt in C/JVM',
+          pythonOverheadPct: 0,
+          pythonNote: 'Zero Python execution',
+          networkShufflePct: 10,
+          diskSpillRisk: 'None',
+          gcPressure: 'Minimal',
+        },
+      },
+      {
+        lineNumber: 3,
+        code: 'spark.read.parquet(path).filter("country == \'US\'").select("country", "amount").show()',
+        stageTag: 'NARROW CPU',
+        whatHappensSimple: 'Seeks `EOF - 8B` (`PARE`), unwraps authorized DEKs ONLY (`never touches k_pii`!), decrypts `amount`, and populates Off-Heap `ColumnarBatch`!',
+        driverAndCatalyst:
+          '`ColumnPruning` drops `ssn` from `ReadSchema` completely BEFORE opening files — so even an Analyst WITHOUT `k_pii` permission reads `country` & `amount` smoothly!',
+        executorBackend:
+          'Decrypts `PARE` Footer -> skips RowGroups -> Range-GETs `country` & `amount` pages -> validates 16B `AAD` tags -> unpacks 4,096 rows into `OffHeapColumnVector`!',
+        memoryAndHeapDeepDive:
+          'Because decryption happens cleanly BEFORE `VectorizedParquetRecordReader` populates `ColumnarBatch`, Tungsten receives 100% normal plaintext off-heap vectors cleanly inside WholeStageCodegen!',
+        memorySnapshot: {
+          driverHeapPct: 8,
+          driverNote: 'Collects 20 rows for show()',
+          executorJvmHeapPct: 10,
+          jvmHeapNote: 'Reuses DEK cache & cipher buffers cleanly',
+          tungstenOffHeapPct: 28,
+          tungstenNote: 'Hardware AES-NI decrypts straight to OffHeapColumnVector batch',
+          pythonOverheadPct: 0,
+          pythonNote: 'None',
+          networkShufflePct: 0,
+          diskSpillRisk: 'None',
+          gcPressure: 'Zero',
+        },
+      },
+    ],
+  },
 ];

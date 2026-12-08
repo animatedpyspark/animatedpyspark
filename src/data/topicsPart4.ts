@@ -216,104 +216,119 @@ res = (
     number: 18,
     trackId: 'vectorization-lakehouse',
     simulatorId: 'parquet-pruning',
-    title: 'Parquet Internals: Columnar Pruning, Row-Group Skipping & Z-Ordering',
-    shortTitle: 'Parquet & Z-Ordering',
+    title: 'File Formats & Encryption Internals: Parquet, ORC, Avro, KMS & Binary Pruning',
+    shortTitle: 'File Formats & Encryption',
     tagline:
-      'How Partition Pruning, Footer Min/Max Statistics, Dictionary/RLE encoding, and Z-Order curves eliminate 95%+ of Disk I/O.',
+      'Complete byte-level architecture of Parquet, ORC, Avro, and CSV/JSON, exact production use cases, how Spark reads/decodes bytes into Tungsten off-heap batches, and Parquet Modular Encryption (KMS Envelope + AES-GCM + AAD).',
     difficulty: 'Deep Internals',
     experienceBand: 'Level 0 → Year 40',
-    readMinutes: 16,
+    readMinutes: 24,
     sparkVersions: 'Spark 2.x – 4.0',
     zeroAnalogy:
-      'Reading a CSV to get 2 columns is like reading an entire 1,000-page book cover-to-cover just to write down everyone’s phone number. Parquet puts an index card at the back (Footer) saying "Pages 1–300 only contain amounts $1–$50; phone numbers live exclusively on Pages 800–850"—so Spark skips 95% of the book completely!',
+      'Reading a CSV to get 2 columns is like reading an entire 1,000-page book cover-to-cover. **Parquet** adds a table of contents at the very back (`Footer` + `Min/Max`), **ORC** adds mini indexes every 10,000 rows, **Avro** stamps checkpoint bookmarks every block so streaming writers stay fast, and **Parquet Modular Encryption (`PARE`)** locks individual sensitive columns (like `ssn`) in hardware safes while letting analysts read unlocked columns (`country`)!',
     mentalModel:
-      'Parquet slices files into **Row Groups (~128 MB)**, stores values column-by-column (**Column Chunks** + **Pages**), and saves exact `min`, `max`, and `null_count` per Column Chunk in the **Footer**—letting Spark skip entire chunks via HTTP Range GETs without reading row bytes!',
+      'Spark seeks to **EOF - 8 bytes** on Parquet (`PAR1`/`PARE`) to inspect Footer metadata FIRST, eliminates non-matching folders & RowGroups via `[min, max]` and Bloom filters, unwraps cached `DEK` keys via KMS (`AES-GCM`), decompresses via `Zstd`/`Snappy`, and decodes Dremel `(R, D)` levels straight into Off-Heap 4,096-row `ColumnarBatch` vectors.',
     scaleImpact:
-      'Combining Partition Pruning + Column Projection + Parquet Min/Max Skipping + Z-Ordering routinely cuts S3/ADLS scan volume from 10 TB down to < 50 GB.',
+      'Choosing the right storage format + columnar Zstd + RowGroup sorting + column encryption routinely slashes S3 I/O from `10 TB` to `< 50 GB` while keeping zero unencrypted PII bytes on disk or JVM Heap.',
     deepSections: [
       {
-        title: 'Level 0 (From Scratch): Why Parquet Beats CSV & JSON by 10x–100x',
+        title: 'Level 0 (From Scratch): Parquet vs ORC vs Avro vs CSV/JSON — Format Architectures & Use Cases',
         level: 'zero',
-        badge: 'Storage Fundamentals',
+        badge: 'Format Comparison',
         summary:
-          'Row-based formats (CSV/JSON) pack all fields of Row 1 together, then Row 2. Columnar formats (Parquet/ORC) pack all `user_id` values together, then all `amount` values together.',
+          'Choosing a file format defines how bytes sit on disk, whether Spark can skip unopened columns, and whether compression chunks split cleanly across cluster workers.',
         bullets: [
           {
-            label: 'Compression Wins (4x–10x Smaller Files)',
+            label: '1) Apache Parquet (`.parquet`) — Hybrid Columnar (Best Overall Analytics & Data Lakes)',
             detail:
-              'Grouping identical types side-by-side lets Dictionary + Run-Length Encoding (`"US" x 50,000`) + Zstd compress gigabytes down to megabytes!',
+              'Groups rows into **~128 MB Row Groups**, each storing contiguous **Column Chunks** compressed into **Pages** (`Dictionary` + `Data`). Header & Footer both end in 4 magic bytes `PAR1`. Use for Delta/Iceberg lakes, Spark/Trino/DuckDB OLAP scans, and nested Struct/Array pruning.',
           },
           {
-            label: 'Read Only Needed Columns (`ReadSchema`)',
+            label: '2) Apache ORC (`.orc`) — Stripe Columnar (Best for Hive & Maximum String Compression)',
             detail:
-              'Selecting 3 of 100 columns reads ~3% of disk bytes instead of parsing 97 unwanted columns.',
+              'Organizes data into **64–256 MB Stripes**, embedding lightweight **10,000-row Index Strides** (`min/max` + Bloom filters), RLE v2 integer bit-packing, and high Zlib/Zstd ratios. Ideal for Hive ACID legacy warehouses and wide repetitive string tables.',
+          },
+          {
+            label: '3) Apache Avro (`.avro`) — Splittable Binary Row Format (Best for Kafka & Schema Evolution)',
+            detail:
+              'Writes row-by-row compact binary records prefixed by a header JSON Schema and split cleanly across cluster tasks using a **16-byte `SyncMarker`**. Ideal for high-speed streaming append ingestion & strict Schema Registry forward/backward evolution — slow for reading 2 out of 100 columns.',
+          },
+          {
+            label: '4) CSV / JSON Lines (`.csv`, `.json`) — Row-Based UTF-8 Text (Ingestion Landing Only)',
+            detail:
+              'Must parse every delimiter & quote character on CPU with ZERO column statistics (`inferSchema=True` scans files twice!). Never leave terabytes in raw CSV/JSON; `.csv.gz` disables Spark splitting and traps entire files on 1 single core!',
           },
         ],
       },
       {
-        title: 'Level 1 (Practitioner): Partitioning Rules & The Small-Files Problem',
+        title: 'Level 1 (Practitioner): Partitioning Hygiene, Compaction & Codecs (`Zstd` vs `Snappy` vs `Gzip`)',
         level: 'practitioner',
         badge: 'Data Lake Hygiene',
         summary:
-          'Partitioning (`partitionBy("event_date")`) creates sub-directories—great for coarse keys, disastrous for high-cardinality keys!',
+          'Format efficiency collapses if partitioned wrong or compressed with unsplittable codecs.',
         bullets: [
           {
-            label: 'Target 128 MB – 1 GB Per File & Coarse Partition Keys',
+            label: 'Target `128 MB – 512 MB` Files & Low-Cardinality Partition Folders',
             detail:
-              'Never `partitionBy("user_id")` or `partitionBy("timestamp")`! Creating 5 million 10 KB small files destroys S3 `ListObjects` latency and overwhelms the Driver scanning millions of Parquet footers.',
+              'Partition cleanly on coarse keys (`event_date`, `region`) and sort within files (`sortWithinPartitions("merchant_id")`) so each RowGroup traps tight `[min, max]` bounds. Never `partitionBy("user_id")`!',
           },
           {
-            label: 'Sort Before Writing (`sortWithinPartitions`)',
+            label: 'Codec Rules: `Zstd` (Default Lake), `Snappy` (Ultra-Low CPU), Avoid `.gz` Text',
             detail:
-              'If your queries filter by `merchant_id`, sorting rows within partitions packs narrow `[min, max]` ranges into every Row Group so Parquet skips non-matching chunks!',
+              'Inside Parquet/ORC, each **Page** is compressed individually (`Snappy` or `Zstd` level 3–6), so files remain 100% splittable across RowGroups! Outside Parquet (raw `.csv.gz` / `.json.gz`), Gzip streams CANNOT split — 1 task suffers reading the entire file!',
           },
         ],
       },
       {
-        title: 'Level 2 (Internals): Footer Stats, Vectorized Reader & Dynamic Partition Pruning (DPP)',
+        title: 'Level 2 (Internals): Inside Parquet Binary Layout, Dremel `(R, D)` Levels & How Spark Reads Files',
         level: 'internals',
-        badge: 'I/O Skipping Stack',
+        badge: 'Binary Seek & Vectorization',
         summary:
-          'Three distinct pruning layers fire before a single value hits Tungsten:',
+          'Here is exact byte-level execution from S3 object open to Tungsten Off-Heap registers:',
         bullets: [
           {
-            label: 'Layer 1 — Static & Dynamic Partition Pruning (DPP)',
+            label: 'Step 1 — Driver Split Planning & EOF `-8 Byte` Reverse Seek',
             detail:
-              'Static pruning skips `event_date=` folders directly. DPP (Spark 3.0+) injects broadcasted Dimension filter keys at runtime to skip unreferenced Fact folders during Joins!',
+              'Driver slices paths into `128 MB` `FilePartition` splits. Executor opens file stream, seeks straight to `EOF - 8` (`4-byte Footer Length + PAR1`), parses `FileMetaData` Thrift struct FIRST before touching 1 row byte!',
           },
           {
-            label: 'Layer 2 — Row Group Min/Max & Bloom Filters (`PushedFilters`)',
+            label: 'Step 2 — Footer Skipping + Dremel Repetition (`R`) & Definition (`D`) Decoding',
             detail:
-              'Spark seeks to the Parquet Footer (last few KB), checks `min`/`max` per Row Group (and Page Index in Spark 3.2+ / Parquet Bloom Filters for exact point lookups), skipping unmatched chunks completely!',
+              '`ParquetFilters` inspects RowGroup `[min, max]` + optional **Parquet Bloom Filters**. Surviving columns encode optional/repeated nested arrays tightly via Google **Dremel `R` / `D` bitpacked integers** without storing heavy NULL pointers.',
           },
           {
-            label: 'Layer 3 — Vectorized Parquet Reader (`ColumnarBatch`)',
+            label: 'Step 3 — Dictionary/RLE Unpack → Off-Heap `ColumnarBatch` (`4,096 rows`)',
             detail:
-              'Decodes batches of 4,096 values directly into compressed off-heap columnar vectors instead of constructing row objects.',
+              '`VectorizedParquetRecordReader` issues coalesced HTTP Range GETs ONLY on projected ColumnChunks, unpacks dictionaries/RLE straight into `OffHeapColumnVector` slices feeding `WholeStageCodegen *(1)` zero-GC loops!',
           },
         ],
         callout: {
           type: 'performance',
-          title: 'Why Z-Ordering / Liquid Clustering Beats 1D Sorting',
-          body: 'Plain `sort("colA")` gives tight `[min, max]` bounds for `colA` while scrambling `colB` across every file! Space-filling **Z-Order curves** (or Liquid Clustering in modern lakes) interleave bits of `(colA, colB)` so BOTH columns skip cleanly!',
+          title: 'Why Z-Ordering / Liquid Clustering Multiplies File Skipping',
+          body: 'Plain `sort("colA")` leaves `colB` scattered randomly across all RowGroups (`min=1, max=999999`). Space-filling **Z-Order curves** interleave bits of `(colA, colB)` so BOTH columns skip 90%+ RowGroups cleanly!',
         },
       },
       {
-        title: 'Level 3 (Principal / 40-Yr Systems): S3 Range GET Coalescing, Dictionary Filtering & Footer Cache',
+        title: 'Level 3 (Principal / 40-Yr Systems): How Encryption & Decryption Work (`SSE-KMS` vs `Parquet Modular Encryption PARE`)',
         level: 'principal',
-        badge: 'Cloud Object Store I/O',
+        badge: 'Security & Cryptography',
         summary:
-          'On cloud object stores (S3/GCS/ADLS), HTTP request latency (~30–80ms per GET) dominates tiny reads.',
+          'Two fundamentally different encryption architectures exist in production Spark lakes — understanding their byte boundaries protects PII without killing KMS or cluster speed.',
         bullets: [
           {
-            label: 'Parquet Dictionary Pushdown (`dictionary_filter`)',
+            label: 'Mode A: Cloud Storage Encryption (`SSE-S3` / `SSE-KMS`) — Whole-File Blob Security',
             detail:
-              'Low-cardinality string columns (`country`, `status`) encode values inside a tiny per-Row-Group Dictionary Page. Parquet checks if `"JP"` exists inside that 4 KB Dictionary Page BEFORE decoding the entire Row Group!',
+              'Cloud storage encrypts the entire `.parquet` file at rest using one key. When Spark reads via `S3AFileSystem`, AWS/Azure decrypts the entire HTTP stream transparently before Executor parses Parquet. **Limitation:** Anyone with S3 bucket + KMS read access can read EVERY column (`ssn`, `salary`, `country`)!',
           },
           {
-            label: 'Driver FileListing Bottleneck (`fileStatusCache` & Parallel Listing)',
+            label: 'Mode B: Parquet Modular Encryption (`PME` / `PARE`) — Per-Column & Footer Encryption (`AES_GCM_V1`)',
             detail:
-              'Reading 200,000 raw Parquet paths forces Driver `InMemoryFileIndex` to run S3 `LIST` calls (`spark.sql.sources.parallelPartitionDiscovery.threshold = 32`). Maintaining a Delta/Iceberg manifest eliminates `S3 LIST` completely!',
+              'Official Apache Parquet crypto spec encrypts individual sensitive columns (`ssn` with `Key_PII`, `amount` with `Key_Finance`) and Footer metadata (`PAR1` → **`PARE`**!) inside the binary file! Analysts lacking `Key_PII` still run fast aggregate queries over `country` + `amount` while being cryptographically blocked from reading or seeing stats on `ssn`!',
+          },
+          {
+            label: 'Envelope Key Wrapping (`KEK → DEK` Caching) & Tamper-Proof `AAD` Authentication',
+            detail:
+              'Master Keys (`KEK`) NEVER leave AWS KMS / HashiCorp Vault HSM! Spark generates random 128/256-bit File/Column **Data Encryption Keys (`DEK`)**, wraps them once via `KmsClient`, and caches unwrapped DEKs (`parquet.encryption.cache.lifetime.seconds`) so 100k Executor tasks decrypt via hardware **AES-NI** instructions in RAM without DDoSing KMS! Every AES-GCM encrypted Page verifies a **16-byte `AAD` tag** (`file_aad + rowGroup + column + pageIdx`) throwing `AEADBadTagException` on any tampered bit!',
           },
         ],
       },
@@ -393,6 +408,12 @@ df.write.partitionBy("user_id", "event_date").parquet("s3a://lake/bad_events/")`
         defaultVal: 'true',
         recommended: 'true',
         impact: 'Prunes partitioned Fact scans dynamically using filtered dimension keys during Joins.',
+      },
+      {
+        key: 'parquet.encryption.column.keys / footer.key',
+        defaultVal: 'unset (plaintext)',
+        recommended: 'Set per-column KMS keys + DEK cache for PII columns',
+        impact: 'Enables Apache Parquet Modular AES-GCM Encryption (`PARE` header) without blocking non-PII analytics.',
       },
     ],
     quiz: [

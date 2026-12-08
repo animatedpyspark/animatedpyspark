@@ -58,40 +58,113 @@ tx.withColumns({
   'parquet-pruning': {
     zero: {
       syntax: {
-        signature: 'df.write.partitionBy("dt").parquet(path)  |  spark.read.parquet(path).filter("dt >= ...")',
+        signature: 'df.write.option("compression", "zstd").parquet(path) | .orc(path) | .format("avro").save(path)',
         params: [
-          { name: 'partitionBy("dt")', description: 'Physical folder directories (`dt=2026-12-01/`). Low cardinality (`< 5000` dirs) avoids S3 LIST storms!' },
-          { name: 'RowGroup Min/Max Stats', description: 'Parquet footer tracks min/max per 128 MB chunk — sorting (`sortWithinPartitions`) multiplies skipping 50x!' },
-          { name: 'Small File Compaction', description: 'Aim for `128 MB – 512 MB` files via `OPTIMIZE` / coalesced writes.' },
+          { name: '.parquet(path)', description: 'Hybrid columnar (`PAR1`, ~128 MB RowGroups, Dremel R/D nested encoding) — best OLAP default.' },
+          { name: '.orc(path)', description: 'Stripe columnar (`64–256 MB`, 10k row strides + RLE v2) — top string Zlib/Zstd density for Hive.' },
+          { name: '.format("avro")', description: 'Row binary (`Obj\\x01` + `16B SyncMarker`) — fast streaming writes & schema evolution, slow partial column reads.' },
         ],
       },
       codeBlock: {
-        title: 'Partition Pruning + Z-Order Column Skipping Example',
-        code: `# Write partitioned by low-cardinality dt & locally sorted on user_id for tighter RowGroup stats:
-df.repartition("dt").sortWithinPartitions("user_id") \\
+        title: 'Comparing Parquet vs ORC vs Avro File Size, Schema & Read Speed',
+        code: `orders = spark.range(0, 1_000_000).selectExpr("id", "id % 100 as country", "concat('user_', id) as name")
+
+orders.write.mode("overwrite").option("compression", "zstd").parquet("/tmp/bench_parquet")
+orders.write.mode("overwrite").option("compression", "zstd").orc("/tmp/bench_orc")
+orders.write.mode("overwrite").format("avro").save("/tmp/bench_avro")
+
+# Columnar projection: Parquet & ORC read ONLY 'country' bytes (~5 MB), Avro scans ALL columns!
+spark.read.parquet("/tmp/bench_parquet").select("country").distinct().count()`,
+        outputTable: `+---------+------------+-------------------+------------------------+------------------------+
+| Format  | Layout     | Compression Size  | Selective Column Read  | Splittable Across Cores|
++---------+------------+-------------------+------------------------+------------------------+
+| Parquet | Columnar   | ~6.4 MB (Zstd)    | Instant (HTTP Range)   | Yes (RowGroups)        |
+| ORC     | Columnar   | ~5.9 MB (Zstd)    | Instant (10k Stride)   | Yes (Stripes)          |
+| Avro    | Row Binary | ~28.5 MB (Snappy) | Slow (Reads all cols)  | Yes (16B SyncMarker)   |
+| CSV .gz | Row Text   | ~19.0 MB (Gzip)   | Slowest (Parses text)  | NO! (1 Core Only!)     |
++---------+------------+-------------------+------------------------+------------------------+`,
+      },
+      inlineAnim: {
+        kind: 'pipeline',
+        title: 'Format Selection Pipeline: Row Text vs Streaming Avro vs Lakehouse Parquet/ORC',
+        subtitle: 'Why Silver/Gold Analytics tables always land on Columnar storage',
+        steps: [
+          { label: 'CSV / JSON (.gz)', detail: 'Raw landing text; zero binary stats & `.gz` locks 100% of a file onto 1 single Executor CPU.', metric: 'Ingest Only', accent: 'rose' },
+          { label: 'Avro (16B SyncMarker)', detail: 'Splittable row binary + Schema Registry evolution — ideal for high-speed Kafka/CDC append streams.', metric: 'Fast Append', accent: 'amber' },
+          { label: 'Parquet / ORC (Zstd)', detail: 'Footer/Stripe Min-Max skipping + Off-Heap Vectorized decoding cuts read bytes by 95%.', metric: '10x–100x OLAP', accent: 'emerald' },
+        ],
+      },
+    },
+    practitioner: {
+      codeBlock: {
+        title: 'Partition Pruning + `sortWithinPartitions()` RowGroup Skipping Example',
+        code: `df.repartition("dt").sortWithinPartitions("user_id") \\
   .write.mode("overwrite").partitionBy("dt").parquet("s3a://lake/events/")
 
-# Good query: directly filters partition key + clustered sort key -> 95% files & rowgroups skipped!
 spark.read.parquet("s3a://lake/events/") \\
   .filter("dt = '2026-12-01' AND user_id = 8812") \\
-  .select("event_type", "amount") \\
-  .explain()`,
+  .select("event_type", "amount").explain()`,
         outputTable: `== Physical Plan ==
 *(1) Project [event_type, amount]
 +- *(1) ColumnarToRow
    +- FileScan parquet [event_type,amount,dt,user_id]
       PartitionFilters: [isnotnull(dt), (dt = 2026-12-01)]
-      PushedFilters: [IsNotNull(user_id), EqualTo(user_id,8812)]
-      ReadSchema: struct<event_type:string,amount:double>`,
+      PushedFilters: [IsNotNull(user_id), EqualTo(user_id,8812)]`,
       },
       inlineAnim: {
         kind: 'pipeline',
-        title: '3-Layer Parquet + Delta I/O Skipping Funnel',
-        subtitle: 'Skip directories, skip files via Min/Max, skip columns via vectorized decode',
+        title: '3-Layer Parquet Byte Skipping Pipeline (`EOF - 8B` → `ColumnarBatch`)',
+        subtitle: 'Exact sequence inside an Executor reading a Parquet file',
         steps: [
-          { label: '1. Partition Directory Skip', detail: '`PartitionFilters: dt = 2026-12-01` bypasses 99% of date folders immediately.', metric: 'Folders Skipped', accent: 'amber' },
-          { label: '2. Parquet Footer Min/Max', detail: 'Checks RowGroup min/max bounds against `user_id = 8812` without reading column bytes.', metric: '93% Files Pruned', accent: 'indigo' },
-          { label: '3. Columnar Projection', detail: 'Reads ONLY `event_type` and `amount` off NVMe/S3 — skips 48 other unused columns.', metric: '100x Less I/O', accent: 'emerald' },
+          { label: '1. Reverse Seek EOF - 8B', detail: 'Reads 4-byte Footer len + `PAR1`, loading Thrift `FileMetaData` into memory.', metric: 'Seek Footer 1st', accent: 'amber' },
+          { label: '2. Min/Max + Bloom Skip', detail: '`ParquetFilters` eliminates 90%+ non-matching RowGroups before requesting column bytes.', metric: 'RGs Pruned', accent: 'indigo' },
+          { label: '3. Off-Heap Vector Decode', detail: 'Range-GETs projected ColumnChunks -> Zstd -> `4,096-row ColumnarBatch` in Tungsten!', metric: '0 Heap Rows', accent: 'emerald' },
+        ],
+      },
+    },
+    principal: {
+      syntax: {
+        signature: 'spark.conf: parquet.encryption.column.keys + parquet.encryption.footer.key + kms.client.class',
+        params: [
+          { name: 'column.keys', description: 'Maps Master Key IDs to exact columns (`key_pii:ssn,email;key_fin:salary`) encrypted individually with AES-GCM.' },
+          { name: 'footer.key', description: 'Encrypts file schema, row counts & `[min, max]` Footer stats cleanly (`PAR1` → `PARE` magic header!).' },
+          { name: 'cache.lifetime.seconds', description: 'Caches unwrapped Data Encryption Keys (`DEK`) across Executor tasks so KMS HSM is never throttled!' },
+        ],
+      },
+      codeBlock: {
+        title: 'Apache Parquet Modular Encryption (PME) Write & Authorized Column Read in Spark',
+        code: `# 1. Configure KmsClient + Envelope Encryption Keys:
+hconf = spark.sparkContext._jsc.hadoopConfiguration()
+hconf.set("parquet.crypto.factory.class", "org.apache.parquet.crypto.keytools.PropertiesDrivenCryptoFactory")
+hconf.set("parquet.encryption.kms.client.class", "com.corp.security.AwsKmsClient")
+hconf.set("parquet.encryption.cache.lifetime.seconds", "3600")
+
+# 2. Write Encrypted Parquet (PARE Header + Columnar AES-GCM Keys):
+(
+    employees.write
+    .option("parquet.encryption.column.keys", "key_pii:ssn,email;key_fin:salary")
+    .option("parquet.encryption.footer.key", "key_footer_meta")
+    .option("parquet.encryption.algorithm", "AES_GCM_V1")
+    .mode("overwrite")
+    .parquet("s3a://secure-lake/employees_encrypted/")
+)
+
+# 3. Analyst WITHOUT 'key_pii' can still query plaintext 'country' + authorized columns!
+spark.read.parquet("s3a://secure-lake/employees_encrypted/").select("country").groupBy("country").count().show()`,
+        outputTable: `Parquet Binary Magic Byte Check:  "PARE" (Encrypted Footer Active!)
+Column 'country': Plaintext Zstd Page  -> Decoded cleanly by Analyst!
+Column 'ssn':     AES_GCM_V1 [Key_PII] -> BLOCKED unless IAM grants KMS:Decrypt(key_pii)!
+Page Tamper Test: Any modified byte    -> AEADBadTagException (16-Byte AAD mismatch!)`,
+        note: 'Master keys (`KEK`) never leave AWS KMS / Vault; Executors unwrap compact `DEK`s once per hour cache window and decrypt pages in hardware AES-NI instructions!',
+      },
+      inlineAnim: {
+        kind: 'pipeline',
+        title: 'Envelope Encryption & AES-GCM Decryption Flow Inside Spark Executors',
+        subtitle: 'Master KEK wraps DEK → KMS cache → Hardware AES-NI + AAD Verify → Off-Heap Batch',
+        steps: [
+          { label: '1. KMS Master Key (KEK)', detail: 'HSM wraps per-column 256-bit Data Encryption Keys (`DEK`). Executor caches unwrapped keys cleanly.', metric: '1 KMS Call/Hr', accent: 'amber' },
+          { label: '2. Read PARE Page + AAD', detail: 'Executor verifies `AAD = file_aad + rowGroup + col + page` via 16-byte GCM authentication tag.', metric: 'Anti-Tamper', accent: 'indigo' },
+          { label: '3. AES-NI -> DirectByteBuffer', detail: 'CPU hardware decrypts directly into Off-Heap page -> Zstd decompress -> `ColumnarBatch`!', metric: '<3% Overhead', accent: 'emerald' },
         ],
       },
     },
