@@ -12,6 +12,8 @@ import {
   Monitor,
   Play,
   Search,
+  Settings2,
+  Sliders,
   Sparkles,
   Table2,
   Wrench,
@@ -20,6 +22,8 @@ import { Topic, Track, TrackId } from '../types/curriculum';
 import { RichInlineText } from './RichInlineText';
 import { CourseArtwork, CourseArtKind } from './home/CourseArtworks';
 import { LearningExperiencePreview } from './home/LearningExperiencePreview';
+import { ClusterCalculatorView } from './ClusterCalculatorView';
+import { SparkConfView } from './SparkConfView';
 import { CHEAT_SHEET_CARDS, INTERVIEW_QA_BANK, TROUBLESHOOTING_ROWS } from '../data/studyHubData';
 
 interface CurriculumAtlasProps {
@@ -30,6 +34,8 @@ interface CurriculumAtlasProps {
   onOpenFunctionsLab: (fnId?: string) => void;
   onOpenSqlFunctions: (targetId?: string) => void;
   onOpenStudyHub: (tab?: 'sheets' | 'triage' | 'qa') => void;
+  onOpenCalculator: () => void;
+  onOpenSparkConf: (confId?: string) => void;
 }
 
 interface CourseCardSpec {
@@ -116,6 +122,8 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
   onOpenFunctionsLab,
   onOpenSqlFunctions,
   onOpenStudyHub,
+  onOpenCalculator,
+  onOpenSparkConf,
 }) => {
   const [selectedSyllabusTrack, setSelectedSyllabusTrack] = useState<TrackId | 'all'>(
     tracks[0]?.id ?? 'zero-foundations'
@@ -296,6 +304,24 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
               Code X-Ray
             </button>
 
+            <button
+              type="button"
+              onClick={() => scrollToSection('cluster-calculator')}
+              className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-violet-400/50 bg-violet-300 px-3.5 py-2 text-[13px] font-bold text-slate-950 shadow-xs transition hover:-translate-y-0.5 hover:bg-violet-200"
+            >
+              <Sliders className="h-3.5 w-3.5" />
+              Cluster Calculator
+            </button>
+
+            <button
+              type="button"
+              onClick={() => scrollToSection('spark-conf-atlas')}
+              className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-teal-400/50 bg-teal-300 px-3.5 py-2 text-[13px] font-bold text-slate-950 shadow-xs transition hover:-translate-y-0.5 hover:bg-teal-200"
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+              Spark Confs
+            </button>
+
             <span className="hidden h-6 w-px bg-[var(--border-subtle)] lg:inline-block" />
 
             <button
@@ -395,6 +421,72 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
             </button>
           </div>
         </div>
+      </section>
+
+      {/* ===================================================================== */}
+      {/* SECTION 2B: SPARK CLUSTER & SHUFFLE CALCULATOR (Visible Anytime)       */}
+      {/* ===================================================================== */}
+      <section
+        id="cluster-calculator"
+        className="scroll-mt-24 rounded-3xl border border-emerald-500/25 bg-[var(--bg-surface)] px-5 py-10 shadow-sm sm:px-10 sm:py-12"
+      >
+        <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="space-y-2 max-w-2xl">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+              <Sliders className="h-3.5 w-3.5" />
+              Production Sizing Utility
+            </span>
+            <h2 className="text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl">
+              Spark Cluster &amp; Shuffle Calculator
+            </h2>
+            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+              Enter real shuffle volume (like <code className="font-mono text-emerald-600 dark:text-emerald-300">4850 GB</code>) and cluster cores (<code className="font-mono text-emerald-600 dark:text-emerald-300">312 cores</code>) to compute exact executor count, Compressed Oops heap bounds (&lt;32 GB), off-heap overhead, wave scheduling, and AQE-safe shuffle partitions.
+            </p>
+          </div>
+        </div>
+
+        <ClusterCalculatorView
+          embedded
+          onOpenFullCalculator={onOpenCalculator}
+          onOpenLesson1Tb={() => onSelectTopic('databricks-1tb-playbook')}
+        />
+      </section>
+
+      {/* ===================================================================== */}
+      {/* SECTION 2C: SPARK CONFIGURATIONS (Types, Importance & Case Studies)   */}
+      {/* ===================================================================== */}
+      <section
+        id="spark-conf-atlas"
+        className="scroll-mt-24 rounded-3xl border border-sky-500/25 bg-[var(--bg-surface)] px-5 py-10 shadow-sm sm:px-10 sm:py-12"
+      >
+        <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="space-y-2 max-w-3xl">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+              <Settings2 className="h-3.5 w-3.5" />
+              Configuration Playbook
+            </span>
+            <h2 className="text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl">
+              Spark Configurations (<code className="text-sky-600 dark:text-sky-400">spark.*</code>) Atlas
+            </h2>
+            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+              Master every configuration type, CLI vs <code className="font-mono">spark.conf.set()</code> rules, why each property critically impacts OOM/skew/cost, exact use cases, and real-world incidents solved in production.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenSparkConf()}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-sky-500"
+          >
+            Open Dedicated Spark Conf Page <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <SparkConfView
+          embedded
+          onOpenFullGuide={onOpenSparkConf}
+          onOpenCalculator={onOpenCalculator}
+          onSelectTopic={onSelectTopic}
+        />
       </section>
 
       {/* ===================================================================== */}
@@ -514,6 +606,7 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
           onOpenFunctionsLab={onOpenFunctionsLab}
           onOpenSqlFunctions={onOpenSqlFunctions}
           onOpenStudyHub={onOpenStudyHub}
+          onOpenCalculator={onOpenCalculator}
         />
       </section>
 
@@ -957,6 +1050,12 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
               </button>
               <button type="button" onClick={() => onSelectTopic('spark-ui-anatomy')} className="cursor-pointer text-left hover:text-emerald-500">
                 Real Spark UI Emulator
+              </button>
+              <button type="button" onClick={onOpenCalculator} className="inline-flex cursor-pointer items-center gap-1.5 text-left font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-500">
+                <Sliders className="h-3.5 w-3.5" /> Cluster &amp; Shuffle Calculator
+              </button>
+              <button type="button" onClick={() => onOpenSparkConf()} className="inline-flex cursor-pointer items-center gap-1.5 text-left font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-500">
+                <Settings2 className="h-3.5 w-3.5" /> Spark Configurations Playbook
               </button>
             </div>
           </div>

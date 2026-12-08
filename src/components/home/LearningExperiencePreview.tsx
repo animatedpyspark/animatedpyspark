@@ -10,12 +10,14 @@ import {
   Sliders,
   Sparkles,
 } from 'lucide-react';
+import { calculateSparkSizing } from '../../utils/sparkCalculator';
 
 interface LearningExperiencePreviewProps {
   onSelectTopic: (topicId: string) => void;
   onOpenFunctionsLab: (fnId?: string) => void;
   onOpenSqlFunctions: (targetId?: string) => void;
   onOpenStudyHub: (tab?: 'sheets' | 'triage' | 'qa') => void;
+  onOpenCalculator: () => void;
 }
 
 type FeatureTabId =
@@ -91,15 +93,22 @@ export const LearningExperiencePreview: React.FC<LearningExperiencePreviewProps>
   onOpenFunctionsLab,
   onOpenSqlFunctions,
   onOpenStudyHub,
+  onOpenCalculator,
 }) => {
   const [activeTab, setActiveTab] = useState<FeatureTabId>('simulators');
   const [depthPreview, setDepthPreview] = useState<'Zero' | 'Junior' | 'Senior' | 'Principal'>('Zero');
   const [dataGb, setDataGb] = useState(1000);
-  const [totalCores, setTotalCores] = useState(500);
+  const [totalCores, setTotalCores] = useState(312);
 
-  const tasksAt128 = Math.max(1, Math.ceil((dataGb * 1024) / 128));
-  const recShuffleParts = Math.max(totalCores * 2, tasksAt128);
-  const estWaves = Math.max(1, Math.ceil(tasksAt128 / totalCores));
+  const sizing = calculateSparkSizing({
+    dataGb,
+    totalCores,
+    splitSizeMb: 128,
+    shufflePct: 100,
+    workload: 'standard',
+    coreChoice: 'auto',
+    adaptiveEnabled: true,
+  });
 
   const currentTab = FEATURE_TABS.find((t) => t.id === activeTab) || FEATURE_TABS[0];
 
@@ -379,7 +388,7 @@ export const LearningExperiencePreview: React.FC<LearningExperiencePreviewProps>
                   <input
                     type="range"
                     min={10}
-                    max={5000}
+                    max={10000}
                     step={10}
                     value={dataGb}
                     onChange={(e) => setDataGb(Number(e.target.value))}
@@ -394,7 +403,7 @@ export const LearningExperiencePreview: React.FC<LearningExperiencePreviewProps>
                   <input
                     type="range"
                     min={8}
-                    max={1000}
+                    max={1024}
                     step={4}
                     value={totalCores}
                     onChange={(e) => setTotalCores(Number(e.target.value))}
@@ -405,20 +414,26 @@ export const LearningExperiencePreview: React.FC<LearningExperiencePreviewProps>
 
               <div className="grid grid-cols-2 gap-3 font-mono text-xs sm:grid-cols-4">
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-3">
-                  <div className="text-[10px] text-[var(--text-muted)]">Input Tasks (128MB)</div>
-                  <div className="mt-0.5 text-sm font-bold text-emerald-600 dark:text-emerald-400">{tasksAt128}</div>
+                  <div className="text-[10px] text-[var(--text-muted)]">Executors × Cores</div>
+                  <div className="mt-0.5 text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                    {sizing.executorCount} × {sizing.executorCores}
+                  </div>
                 </div>
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-3">
-                  <div className="text-[10px] text-[var(--text-muted)]">Execution Waves</div>
-                  <div className="mt-0.5 text-sm font-bold text-sky-600 dark:text-sky-400">{estWaves} waves</div>
+                  <div className="text-[10px] text-[var(--text-muted)]">Scan Waves</div>
+                  <div className="mt-0.5 text-sm font-bold text-sky-600 dark:text-sky-400">{sizing.wavesPerScan} waves</div>
                 </div>
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-3">
-                  <div className="text-[10px] text-[var(--text-muted)]">shuffle.partitions</div>
-                  <div className="mt-0.5 text-sm font-bold text-amber-600 dark:text-amber-400">{recShuffleParts}</div>
+                  <div className="text-[10px] text-[var(--text-muted)]">AQE shuffle.partitions</div>
+                  <div className="mt-0.5 text-sm font-bold text-amber-600 dark:text-amber-400">
+                    {sizing.recommendedShufflePartitions.toLocaleString()}
+                  </div>
                 </div>
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-3">
-                  <div className="text-[10px] text-[var(--text-muted)]">Heap / Exec</div>
-                  <div className="mt-0.5 text-sm font-bold text-violet-600 dark:text-violet-400">10–24 GB</div>
+                  <div className="text-[10px] text-[var(--text-muted)]">JVM Heap / Exec</div>
+                  <div className="mt-0.5 text-sm font-bold text-violet-600 dark:text-violet-400">
+                    {sizing.executorHeapGb} GB (+{sizing.memoryOverheadGb}G)
+                  </div>
                 </div>
               </div>
             </div>
@@ -477,13 +492,22 @@ export const LearningExperiencePreview: React.FC<LearningExperiencePreviewProps>
               </button>
             )}
             {activeTab === 'sizing' && (
-              <button
-                type="button"
-                onClick={() => onOpenStudyHub('sheets')}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-violet-500"
-              >
-                Open 1 TB Playbook &amp; Cheat Sheets <ArrowRight className="h-3.5 w-3.5" />
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onOpenCalculator}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                >
+                  Open Full Cluster Calculator <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenStudyHub('sheets')}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-violet-500"
+                >
+                  Cheat Sheets <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
             )}
           </div>
         </div>

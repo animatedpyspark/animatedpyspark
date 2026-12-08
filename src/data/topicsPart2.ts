@@ -747,7 +747,7 @@ df.write.mode("overwrite").saveAsTable("orders")`,
           'High-cardinality `partitionBy` creates millions of tiny files/folders, and Managed `DROP TABLE` irreversibly deletes physical warehouse files.',
       },
       goodCode: {
-        label: 'Production Pattern: External Table + Bucketing (`saveAsTable`) + Local Sort',
+        label: 'Production Pattern: External Table + Bucketing (saveAsTable) + Local Sort',
         code: `# 1) Pre-bucket high-cardinality join keys (requires saveAsTable Metastore tracking):
 (
     orders.repartition(32, "user_id")

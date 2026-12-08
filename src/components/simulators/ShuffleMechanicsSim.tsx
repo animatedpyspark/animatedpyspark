@@ -55,7 +55,7 @@ export const ShuffleMechanicsSim: React.FC = () => {
         <button
           type="button"
           onClick={() => setMapCombine((v) => !v)}
-          className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
+          className={`cursor-pointer rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
             mapCombine
               ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
               : 'border-rose-500/50 bg-rose-500/15 text-rose-700 dark:text-rose-300'
@@ -70,7 +70,11 @@ export const ShuffleMechanicsSim: React.FC = () => {
           {[0, 1].map((m) => (
             <div
               key={m}
-              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] p-3 space-y-2 shadow-xs"
+              className={`rounded-xl border p-3 space-y-2 transition-all ${
+                anim.step === 0
+                  ? 'border-indigo-500/60 bg-[var(--bg-node)] shadow-sm ring-2 ring-indigo-500/15'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-node)] shadow-xs'
+              }`}
             >
               <div className="flex justify-between">
                 <span className="font-bold text-indigo-700 dark:text-indigo-300">Mapper #{m}</span>
@@ -102,31 +106,70 @@ export const ShuffleMechanicsSim: React.FC = () => {
                     <HardDrive className="h-3.5 w-3.5" />
                     shuffle_0_{m}.data + .index
                   </span>
-                  <span>{mapCombine ? '9 MB' : '320 MB'}</span>
+                  <span className="font-bold">{mapCombine ? '9 MB' : '320 MB'}</span>
                 </div>
               )}
             </div>
           ))}
         </div>
 
-        <div className="md:col-span-2 flex flex-col items-center justify-center text-center">
-          <svg className="h-20 w-24" viewBox="0 0 96 72">
-            {[18, 54].map((y1) =>
-              [18, 54].map((y2) => (
-                <line
-                  key={`${y1}-${y2}`}
-                  x1="4"
-                  y1={y1}
-                  x2="92"
-                  y2={y2}
-                  stroke={anim.step >= 2 ? (mapCombine ? '#6366f1' : '#f43f5e') : '#cbd5e1'}
-                  strokeWidth={mapCombine ? '1.8' : '3.5'}
-                  className={anim.step >= 2 ? 'animate-flow' : ''}
-                />
-              ))
+        <div className="md:col-span-2 flex flex-col items-center justify-center text-center gap-1">
+          <svg className="h-24 w-28" viewBox="0 0 112 80" aria-hidden="true">
+            {[20, 60].map((y1, i) =>
+              [20, 60].map((y2, j) => {
+                const pathD = `M 6 ${y1} L 106 ${y2}`;
+                const active = anim.step >= 2;
+                return (
+                  <g key={`${i}-${j}`}>
+                    <line
+                      x1="6"
+                      y1={y1}
+                      x2="106"
+                      y2={y2}
+                      stroke={active ? (mapCombine ? '#6366f1' : '#f43f5e') : '#64748b'}
+                      strokeOpacity={active ? 0.8 : 0.25}
+                      strokeWidth={active ? (mapCombine ? '2' : '3.8') : '1.2'}
+                      strokeDasharray={active ? '5 4' : undefined}
+                    />
+                    {active && (
+                      <>
+                        <circle
+                          r={mapCombine ? '3.5' : '5.5'}
+                          fill={mapCombine ? '#818cf8' : '#fb7185'}
+                        >
+                          <animateMotion
+                            dur={mapCombine ? '1.3s' : '0.85s'}
+                            begin={`${(i * 0.2 + j * 0.3).toFixed(2)}s`}
+                            repeatCount="indefinite"
+                            path={pathD}
+                          />
+                        </circle>
+                        {!mapCombine && (
+                          <circle r="4.5" fill="#f43f5e">
+                            <animateMotion
+                              dur="0.85s"
+                              begin={`${(0.42 + i * 0.15 + j * 0.25).toFixed(2)}s`}
+                              repeatCount="indefinite"
+                              path={pathD}
+                            />
+                          </circle>
+                        )}
+                      </>
+                    )}
+                  </g>
+                );
+              })
             )}
           </svg>
-          <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
+          <span
+            className={`rounded border px-2 py-0.5 text-[10px] font-bold ${
+              anim.step >= 2
+                ? mapCombine
+                  ? 'border-indigo-500/40 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300'
+                  : 'border-rose-500/50 bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
+            }`}
+          >
             Netty: {mapCombine ? '18 MB' : '640 MB!'}
           </span>
         </div>

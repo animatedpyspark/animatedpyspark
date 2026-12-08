@@ -131,7 +131,7 @@ export const GraphAnalyticsSim: React.FC = () => {
           </div>
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] px-3.5 py-2 text-[11px] text-[var(--text-secondary)]">
             <Network className="mr-1.5 inline h-3.5 w-3.5 text-indigo-500" />
-            Each iteration dampens (`0.85 * incoming_votes + 0.15`) across vertex partitions — set checkpointDir on large loops!
+            Each iteration dampens (<code>0.85 * incoming_votes + 0.15</code>) across vertex partitions — set checkpointDir on large loops!
           </div>
         </div>
       )}

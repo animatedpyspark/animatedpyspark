@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { StoryboardFrame, StoryStep } from '../visuals/StoryboardFrame';
+import { FlowPipe } from '../visuals/FlowPipe';
 import { useStepAnimation } from '../../hooks/useStepAnimation';
 
 type JoinType = 'BHJ' | 'SMJ' | 'SHJ' | 'BNLJ';
@@ -103,6 +104,10 @@ export const JoinStrategiesSim: React.FC = () => {
   const steps = STEPS_MAP[strategy];
   const anim = useStepAnimation(steps.length, 2300);
 
+  const isBroadcastMode = strategy === 'BHJ' || strategy === 'BNLJ';
+  const bigTableShuffles = !isBroadcastMode && anim.step >= 0;
+  const smallTableFlows = (isBroadcastMode ? anim.step >= 1 : anim.step >= 0);
+
   return (
     <StoryboardFrame
       codeLines={CODE_MAP[strategy]}
@@ -129,7 +134,7 @@ export const JoinStrategiesSim: React.FC = () => {
                 setStrategy(s);
                 anim.reset();
               }}
-              className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-bold transition ${
+              className={`cursor-pointer rounded-lg border px-2.5 py-1 font-mono text-[11px] font-bold transition ${
                 strategy === s
                   ? s === 'BNLJ'
                     ? 'border-rose-500/50 bg-rose-500/15 text-rose-700 dark:text-rose-300'
@@ -143,75 +148,87 @@ export const JoinStrategiesSim: React.FC = () => {
         </div>
       }
     >
-      <div className="grid gap-4 md:grid-cols-3 items-center font-mono text-xs">
-        <div className="space-y-2.5">
+      <div className="grid gap-3 md:grid-cols-12 items-center font-mono text-xs">
+        {/* Input Tables */}
+        <div className="md:col-span-4 space-y-2.5">
           <div className="rounded-xl border border-orange-500/40 bg-[var(--bg-node)] p-3 shadow-xs">
             <div className="font-bold text-orange-600 dark:text-orange-300">Orders (500 GB)</div>
             <div className="mt-1 text-[10px] text-[var(--text-primary)]">Row(id=42, amt=$180)</div>
-            <div className="mt-1 text-[10px] text-[var(--text-muted)]">
-              {strategy === 'BHJ' || strategy === 'BNLJ' ? 'Stays Local (0 GB Shuffle!)' : 'Shuffles 500 GB'}
+            <div className="mt-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+              {isBroadcastMode ? 'Stays Local (0 GB Shuffle!)' : 'Shuffles 500 GB by hash(id)'}
             </div>
           </div>
 
           <div className="rounded-xl border border-indigo-500/40 bg-[var(--bg-node)] p-3 shadow-xs">
             <div className="font-bold text-indigo-600 dark:text-indigo-300">
-              Customers ({strategy === 'BHJ' || strategy === 'BNLJ' ? '8 MB' : '200 GB'})
+              Customers ({isBroadcastMode ? '8 MB' : '200 GB'})
             </div>
             <div className="mt-1 text-[10px] text-[var(--text-primary)]">Row(id=42, tier="GOLD")</div>
             <div className="mt-1 text-[10px] text-[var(--text-muted)]">
-              {strategy === 'BHJ' || strategy === 'BNLJ' ? 'Driver TorrentBroadcast' : 'Shuffles 200 GB'}
+              {isBroadcastMode ? 'Driver TorrentBroadcast' : 'Shuffles 200 GB by hash(id)'}
             </div>
           </div>
         </div>
 
-        <div className="flex flex-col items-center justify-center text-center">
-          <svg className="h-14 w-full max-w-[160px]" viewBox="0 0 160 56">
-            <line
-              x1="10"
-              y1="16"
-              x2="150"
-              y2="28"
-              stroke={strategy === 'BHJ' || strategy === 'BNLJ' ? '#f97316' : '#6366f1'}
-              strokeWidth="2"
-              className={strategy === 'SMJ' || strategy === 'SHJ' ? 'animate-flow' : ''}
-            />
-            <line
-              x1="10"
-              y1="40"
-              x2="150"
-              y2="28"
-              stroke="#6366f1"
-              strokeWidth="2.5"
-              className="animate-flow"
-            />
-          </svg>
-          <span className="text-[10px] text-[var(--text-muted)]">
-            {strategy === 'BHJ'
-              ? 'Broadcast Small Only'
-              : strategy === 'BNLJ'
-                ? 'O(N × M) Nested Scan'
-                : 'All-to-All Hash Shuffle'}
-          </span>
+        {/* Animated Data Movement Lanes (2 stacked pipes!) */}
+        <div className="md:col-span-4 space-y-3">
+          <FlowPipe
+            label={isBroadcastMode ? 'Local Scan (0 Network)' : 'Shuffle 500 GB →'}
+            tone={isBroadcastMode ? 'emerald' : 'amber'}
+            active={bigTableShuffles}
+            packets={bigTableShuffles ? 3 : 1}
+            durationSec={1.5}
+          />
+          <FlowPipe
+            label={
+              isBroadcastMode
+                ? strategy === 'BNLJ'
+                  ? 'Broadcast Nested Loop!'
+                  : 'Broadcast 8 MB Copy →'
+                : 'Shuffle 200 GB →'
+            }
+            tone={strategy === 'BNLJ' ? 'rose' : 'indigo'}
+            active={smallTableFlows}
+            packets={strategy === 'BNLJ' ? 3 : 2}
+            durationSec={1.2}
+          />
         </div>
 
+        {/* Executor Join Kernel & Output */}
         <div
-          className={`rounded-xl border p-4 transition ${
+          className={`md:col-span-4 rounded-xl border p-4 transition-all ${
             strategy === 'BNLJ'
               ? 'border-rose-500/50 bg-rose-50/70 dark:bg-rose-950/25'
-              : 'border-emerald-500/45 bg-emerald-50/60 dark:bg-emerald-950/20'
+              : anim.step >= 2
+                ? 'border-emerald-500/60 bg-emerald-50/70 shadow-sm dark:bg-emerald-950/20'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-node)]'
           }`}
         >
-          <div className="font-bold text-[var(--text-primary)]">Executor Output</div>
-          <div className="mt-2 rounded-lg bg-[var(--bg-node)] border border-[var(--border-subtle)] p-2.5 text-[11px] text-emerald-700 dark:text-emerald-300">
+          <div className="flex items-center justify-between">
+            <span className="font-bold text-[var(--text-primary)]">Executor Task</span>
+            <span
+              className={`rounded px-1.5 py-0.5 text-[9.5px] font-bold ${
+                strategy === 'BNLJ'
+                  ? 'bg-rose-500/20 text-rose-700 dark:text-rose-200'
+                  : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+              }`}
+            >
+              {strategy}
+            </span>
+          </div>
+
+          <div className="mt-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-2.5 text-[10.5px]">
             {anim.step >= 2
-              ? 'Row(id=42, amt=$180, tier="GOLD") ✓'
+              ? strategy === 'BNLJ'
+                ? '⚠️ O(N × M) completed after heavy CPU stall'
+                : 'Row(id=42, amt=$180, tier="GOLD") ✓'
               : anim.step === 1
                 ? strategy === 'SMJ'
-                  ? 'Radix Sorting Streams...'
+                  ? 'Radix Sorting Streams (spill-safe)...'
                   : strategy === 'BNLJ'
-                    ? 'Looping N × M pairs...'
-                    : 'Building Hash Table...'
-                : 'Preparing Inputs...'}
+                    ? 'Looping every N × M pair...'
+                    : 'Probing Local HashedRelation...'
+                : 'Waiting on Input Streams...'}
           </div>
         </div>
       </div>

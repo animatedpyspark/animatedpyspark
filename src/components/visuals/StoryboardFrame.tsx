@@ -61,8 +61,8 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
 }) => {
   const simulatorId = useSimulatorId();
   const [showDeepNote, setShowDeepNote] = useState(false);
-  const [showStepDag, setShowStepDag] = useState(true);
-  const [showMemoryFlow, setShowMemoryFlow] = useState(true);
+  const [showStepDag, setShowStepDag] = useState(false);
+  const [showMemoryFlow, setShowMemoryFlow] = useState(false);
   const [showCodeSplit, setShowCodeSplit] = useState(true);
 
   const safeStepIdx = Math.min(step, steps.length - 1);
@@ -143,40 +143,20 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
           </button>
         </div>
 
-        {/* Clickable Step Pills + Code/Memory Toggles */}
+        {/* Focus Mode / Code Split / Optional Technical Overlays */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="flex flex-wrap items-center gap-1">
-            {steps.map((s, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => onSelectStep(idx)}
-                title={s.title}
-                className={`h-6 min-w-6 rounded-md px-2 font-mono text-[11px] font-semibold transition ${
-                  idx === step
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : idx < step
-                      ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
-                      : 'bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {idx + 1}
-              </button>
-            ))}
-          </div>
-
           {hasCode && (
             <button
               type="button"
               onClick={() => setShowCodeSplit((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[10.5px] font-semibold transition ${
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[10.5px] font-semibold transition ${
                 showCodeSplit
                   ? 'border-indigo-500/45 bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               <PanelLeft className="h-3 w-3" />
-              Code Split
+              {showCodeSplit ? 'Code Split' : '+ Code'}
             </button>
           )}
 
@@ -184,14 +164,15 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
             <button
               type="button"
               onClick={() => setShowStepDag((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[10.5px] font-semibold transition ${
+              title="Toggle low-level physical operator DAG graph below canvas"
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[10.5px] font-semibold transition ${
                 showStepDag
                   ? 'border-indigo-500/45 bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:border-indigo-500/35 hover:text-[var(--text-primary)]'
               }`}
             >
               <GitBranch className="h-3 w-3" />
-              Step DAG
+              {showStepDag ? 'Hide DAG' : '+ Step DAG'}
             </button>
           )}
 
@@ -199,14 +180,15 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
             <button
               type="button"
               onClick={() => setShowMemoryFlow((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[10.5px] font-semibold transition ${
+              title="Toggle JVM heap execution/storage allocation bars below canvas"
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[10.5px] font-semibold transition ${
                 showMemoryFlow
                   ? 'border-cyan-500/45 bg-cyan-500/12 text-cyan-700 dark:text-cyan-300'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:border-cyan-500/35 hover:text-[var(--text-primary)]'
               }`}
             >
               <Cpu className="h-3 w-3" />
-              Memory Flow
+              {showMemoryFlow ? 'Hide Heap' : '+ Memory Flow'}
             </button>
           )}
         </div>
@@ -224,6 +206,50 @@ export const StoryboardFrame: React.FC<StoryboardFrameProps> = ({
           className="h-full bg-gradient-to-r from-indigo-500 to-cyan-500 transition-all duration-300"
           style={{ width: `${progressPct}%` }}
         />
+      </div>
+
+      {/* Labeled Clickable Execution Sequence Strip */}
+      <div className="flex items-center gap-1.5 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 px-4 py-2">
+        {steps.map((s, idx) => {
+          const isCurrent = idx === safeStepIdx;
+          const isPast = idx < safeStepIdx;
+          const shortTitle = s.title.replace(/^Step\s+\d+:\s*/i, '').replace(/`[^`]+`/g, (m) => m.slice(1, -1));
+          return (
+            <React.Fragment key={idx}>
+              {idx > 0 && (
+                <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)] opacity-50">
+                  →
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => onSelectStep(idx)}
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-left transition ${
+                  isCurrent
+                    ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs'
+                    : isPast
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-muted)] hover:border-indigo-500/40 hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <span
+                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded font-mono text-[9.5px] font-bold ${
+                    isCurrent
+                      ? 'bg-white/20 text-white'
+                      : isPast
+                        ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-[var(--bg-elevated)] text-[var(--text-muted)]'
+                  }`}
+                >
+                  {isPast ? '✓' : idx + 1}
+                </span>
+                <span className="max-w-[140px] truncate text-[11px] font-semibold">
+                  {shortTitle}
+                </span>
+              </button>
+            </React.Fragment>
+          );
+        })}
       </div>
 
       {/* Main Split Theater: Clickable Code Side + Animated Visual Side */}

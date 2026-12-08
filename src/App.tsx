@@ -5,6 +5,8 @@ import { Sidebar } from './components/Sidebar';
 import { CurriculumAtlas } from './components/CurriculumAtlas';
 import { TopicView } from './components/TopicView';
 import { SearchModal } from './components/SearchModal';
+import { ClusterCalculatorView } from './components/ClusterCalculatorView';
+import { SparkConfView } from './components/SparkConfView';
 
 const FunctionsLabView = lazy(() =>
   import('./components/FunctionsLabView').then((m) => ({ default: m.FunctionsLabView }))
@@ -19,7 +21,7 @@ const StudyHubView = lazy(() =>
 );
 
 function parseRouteFromHash(): {
-  mode: 'home' | 'functions' | 'sql-functions' | 'study-hub' | 'topic';
+  mode: 'home' | 'functions' | 'sql-functions' | 'study-hub' | 'calculator' | 'spark-conf' | 'topic';
   topicId: string | null;
   subId: string | null;
 } {
@@ -42,6 +44,15 @@ function parseRouteFromHash(): {
   if (hash.startsWith('#/study-hub/')) {
     return { mode: 'study-hub', topicId: null, subId: hash.slice('#/study-hub/'.length) };
   }
+  if (hash === '#/calculator' || hash.startsWith('#/calculator/')) {
+    return { mode: 'calculator', topicId: null, subId: null };
+  }
+  if (hash === '#/spark-conf') {
+    return { mode: 'spark-conf', topicId: null, subId: null };
+  }
+  if (hash.startsWith('#/spark-conf/')) {
+    return { mode: 'spark-conf', topicId: null, subId: hash.slice('#/spark-conf/'.length) };
+  }
   if (hash.startsWith('#/topic/')) {
     const id = hash.slice('#/topic/'.length);
     if (TOPIC_MAP[id]) return { mode: 'topic', topicId: id, subId: null };
@@ -56,7 +67,7 @@ export function App() {
   });
 
   const [route, setRoute] = useState<{
-    mode: 'home' | 'functions' | 'sql-functions' | 'study-hub' | 'topic';
+    mode: 'home' | 'functions' | 'sql-functions' | 'study-hub' | 'calculator' | 'spark-conf' | 'topic';
     topicId: string | null;
     subId: string | null;
   }>(() => parseRouteFromHash());
@@ -64,6 +75,8 @@ export function App() {
   const isFunctionsLab = route.mode === 'functions';
   const isSqlFunctions = route.mode === 'sql-functions';
   const isStudyHub = route.mode === 'study-hub';
+  const isCalculator = route.mode === 'calculator';
+  const isSparkConf = route.mode === 'spark-conf';
 
   const [completedIds, setCompletedIds] = useState<Set<string>>(() => {
     try {
@@ -166,6 +179,18 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
+  const openCalculator = useCallback(() => {
+    window.location.hash = '#/calculator';
+    setRoute({ mode: 'calculator', topicId: null, subId: null });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const openSparkConf = useCallback((confId?: string) => {
+    window.location.hash = confId ? `#/spark-conf/${confId}` : '#/spark-conf';
+    setRoute({ mode: 'spark-conf', topicId: null, subId: confId ?? null });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   const toggleComplete = useCallback((topicId: string) => {
     setCompletedIds((prev) => {
       const next = new Set(prev);
@@ -202,10 +227,14 @@ export function App() {
         onOpenFunctionsLab={() => openFunctionsLab()}
         onOpenSqlFunctions={() => openSqlFunctions()}
         onOpenStudyHub={() => openStudyHub()}
+        onOpenCalculator={openCalculator}
+        onOpenSparkConf={() => openSparkConf()}
         isHome={route.mode === 'home'}
         isFunctionsLab={isFunctionsLab}
         isSqlFunctions={isSqlFunctions}
         isStudyHub={isStudyHub}
+        isCalculator={isCalculator}
+        isSparkConf={isSparkConf}
       />
 
       <div className="mx-auto flex max-w-[1600px]">
@@ -217,12 +246,16 @@ export function App() {
             isFunctionsLab={isFunctionsLab}
             isSqlFunctions={isSqlFunctions}
             isStudyHub={isStudyHub}
+            isCalculator={isCalculator}
+            isSparkConf={isSparkConf}
             completedIds={completedIds}
             onSelectTopic={selectTopic}
             onGoHome={goHome}
             onOpenFunctionsLab={() => openFunctionsLab()}
             onOpenSqlFunctions={() => openSqlFunctions()}
             onOpenStudyHub={() => openStudyHub()}
+            onOpenCalculator={openCalculator}
+            onOpenSparkConf={() => openSparkConf()}
             isOpen={sidebarOpen}
             onClose={() => setSidebarOpen(false)}
           />
@@ -268,6 +301,15 @@ export function App() {
                   }
                 />
               </Suspense>
+            ) : isCalculator ? (
+              <ClusterCalculatorView />
+            ) : isSparkConf ? (
+              <SparkConfView
+                initialConfId={route.subId}
+                onSelectConf={openSparkConf}
+                onOpenCalculator={openCalculator}
+                onSelectTopic={selectTopic}
+              />
             ) : activeTopic && activeTrack ? (
               <TopicView
                 key={activeTopic.id}
@@ -288,6 +330,8 @@ export function App() {
                 onOpenFunctionsLab={openFunctionsLab}
                 onOpenSqlFunctions={openSqlFunctions}
                 onOpenStudyHub={openStudyHub}
+                onOpenCalculator={openCalculator}
+                onOpenSparkConf={openSparkConf}
               />
             )}
           </div>
@@ -300,6 +344,8 @@ export function App() {
         topics={TOPICS}
         onSelectTopic={selectTopic}
         onOpenStudyHub={() => openStudyHub()}
+        onOpenCalculator={openCalculator}
+        onOpenSparkConf={() => openSparkConf()}
       />
     </div>
   );

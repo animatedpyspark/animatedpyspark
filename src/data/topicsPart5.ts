@@ -945,7 +945,7 @@ train_df.unpersist()`,
     readMinutes: 13,
     sparkVersions: 'Spark 2.x – 4.0 · GraphFrames',
     zeroAnalogy:
-      'SQL tables keep every person’s profile in one spreadsheet and transfers in another—asking *"Find 3 people sending money in a closed triangle loop"* requires painful multi-join SQL spaghetti! **GraphFrames** snaps those two tables directly into nodes (`id`) and arrows (`src -> dst`) so Spark discovers rings (`(a)-[e1]->(b); (b)-[e2]->(a)`), social influencers (**PageRank**), and isolated fraud clusters (**Connected Components**) across billions of relationships!',
+      'SQL tables keep every person’s profile in one spreadsheet and transfers in another—asking "Find 3 people sending money in a closed triangle loop" requires painful multi-join SQL spaghetti! **GraphFrames** snaps those two tables directly into nodes (`id`) and arrows (`src -> dst`) so Spark discovers rings (`(a)-[e1]->(b); (b)-[e2]->(a)`), social influencers (**PageRank**), and isolated fraud clusters (**Connected Components**) across billions of relationships!',
     mentalModel:
       'Spark supports graph processing through legacy **GraphX** (Scala/Java RDD-based `VertexRDD` & `EdgeRDD` with low-level Pregel supersteps) and **GraphFrames** (PySpark/DataFrame-based wrapper running Catalyst joins for pattern motifs while delegating heavy graph algorithms cleanly to GraphX!).',
     scaleImpact:

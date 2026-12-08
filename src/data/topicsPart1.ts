@@ -41,7 +41,7 @@ export const TOPICS_PART_1: Topic[] = [
           {
             label: '3. The Solution — UC Berkeley AMPLab Creates Spark (2009 → Today)',
             detail:
-              'In **2009**, **Matei Zaharia** and UC Berkeley AMPLab built **Spark** (*"Spark: Cluster Computing with Working Sets"*), keeping intermediate data in **Cluster RAM** (`up to 100x faster in-memory, ~10x faster on disk`)! Open-sourced in **2010**, donated to the **Apache Software Foundation** (and **Databricks** founded) in **2013**, Spark **1.0** (2014) -> Spark **2.0** (2016: `SparkSession`, Catalyst, Tungsten, Structured Streaming) -> Spark **3.0** (2020: AQE, Dynamic Pruning) -> Spark **4.0** (Spark Connect gRPC).',
+              'In **2009**, **Matei Zaharia** and UC Berkeley AMPLab built **Spark** ("Spark: Cluster Computing with Working Sets"), keeping intermediate data in **Cluster RAM** (`up to 100x faster in-memory, ~10x faster on disk`)! Open-sourced in **2010**, donated to the **Apache Software Foundation** (and **Databricks** founded) in **2013**, Spark **1.0** (2014) -> Spark **2.0** (2016: `SparkSession`, Catalyst, Tungsten, Structured Streaming) -> Spark **3.0** (2020: AQE, Dynamic Pruning) -> Spark **4.0** (Spark Connect gRPC).',
           },
         ],
       },
@@ -1201,7 +1201,7 @@ base.unpersist()`,
       title: 'Spark Connect Remote Session + Elastic K8s Spot Configuration',
       subtitle: 'Zero-JVM client connection + graceful shuffle migration on preemptible nodes',
       badCode: {
-        label: 'Anti-Pattern: Hardcoded Static Executors + Legacy `.rdd` in Connect',
+        label: 'Anti-Pattern: Hardcoded Static Executors + Legacy .rdd in Connect',
         code: `# 1) Static 80 executors sit 100% billed while user inspects small samples
 # 2) Fails under Spark Connect because sc/rdd requires local JVM coupling!
 spark = SparkSession.builder.master("local[*]").getOrCreate()

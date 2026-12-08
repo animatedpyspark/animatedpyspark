@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Compass, Code2, Sparkles, BookMarked } from 'lucide-react';
+import { CheckCircle2, Compass, Code2, Sparkles, BookMarked, Sliders, Settings2 } from 'lucide-react';
 import { Topic, Track } from '../types/curriculum';
 
 interface SidebarProps {
@@ -9,12 +9,16 @@ interface SidebarProps {
   isFunctionsLab: boolean;
   isSqlFunctions: boolean;
   isStudyHub: boolean;
+  isCalculator: boolean;
+  isSparkConf: boolean;
   completedIds: Set<string>;
   onSelectTopic: (topicId: string) => void;
   onGoHome: () => void;
   onOpenFunctionsLab: () => void;
   onOpenSqlFunctions: () => void;
   onOpenStudyHub: () => void;
+  onOpenCalculator: () => void;
+  onOpenSparkConf: () => void;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -26,12 +30,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isFunctionsLab,
   isSqlFunctions,
   isStudyHub,
+  isCalculator,
+  isSparkConf,
   completedIds,
   onSelectTopic,
   onGoHome,
   onOpenFunctionsLab,
   onOpenSqlFunctions,
   onOpenStudyHub,
+  onOpenCalculator,
+  onOpenSparkConf,
   isOpen,
   onClose,
 }) => {
@@ -57,7 +65,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               onClose();
             }}
             className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition ${
-              activeTopicId === null && !isFunctionsLab && !isSqlFunctions && !isStudyHub
+              activeTopicId === null && !isFunctionsLab && !isSqlFunctions && !isStudyHub && !isCalculator && !isSparkConf
                 ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
             }`}
@@ -112,6 +120,38 @@ export const Sidebar: React.FC<SidebarProps> = ({
           >
             <BookMarked className="h-3.5 w-3.5" />
             Cheat Sheets &amp; Q&amp;A
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onOpenCalculator();
+              onClose();
+            }}
+            className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+              isCalculator
+                ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
+                : 'border-emerald-500/25 bg-emerald-500/8 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'
+            }`}
+          >
+            <Sliders className="h-3.5 w-3.5" />
+            Cluster &amp; Shuffle Calc
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onOpenSparkConf();
+              onClose();
+            }}
+            className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+              isSparkConf
+                ? 'border-sky-500 bg-sky-600 text-white shadow-xs'
+                : 'border-sky-500/25 bg-sky-500/8 text-sky-700 hover:bg-sky-500/15 dark:text-sky-300'
+            }`}
+          >
+            <Settings2 className="h-3.5 w-3.5" />
+            Spark Conf Playbook
           </button>
         </div>
 
