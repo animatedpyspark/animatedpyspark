@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { SparkConfEntry, SPARK_CONF_ENTRIES } from '../data/sparkConfData';
 import { SPARK_CONF_ARTICLE_MAP } from '../data/sparkConfArticles';
+import { RichInlineText, RichProseBlocks } from './RichInlineText';
 import { SparkConfInteractiveSim } from './simulators/SparkConfInteractiveSim';
 
 interface SparkConfBlogReaderProps {
@@ -145,7 +146,7 @@ export const SparkConfBlogReader: React.FC<SparkConfBlogReaderProps> = ({
             {article.tldr.map((item, i) => (
               <li key={i} className="flex items-start gap-2.5">
                 <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-emerald-500" />
-                <span>{item}</span>
+                <span><RichInlineText text={item} /></span>
               </li>
             ))}
           </ul>
@@ -157,9 +158,7 @@ export const SparkConfBlogReader: React.FC<SparkConfBlogReaderProps> = ({
             <Flame className="h-5 w-5 text-amber-500" />
             1. The Production Problem Story
           </h2>
-          <p className="text-[15.5px] leading-[1.78] text-[var(--text-secondary)]">
-            {article.storyHook}
-          </p>
+          <RichProseBlocks text={article.storyHook} />
         </section>
 
         {/* 4. REAL LIVE INTERACTIVE SIMULATOR RIGHT INSIDE THE ARTICLE */}
@@ -180,7 +179,7 @@ export const SparkConfBlogReader: React.FC<SparkConfBlogReaderProps> = ({
           </h2>
           <div className="space-y-3.5 text-[15.5px] leading-[1.78] text-[var(--text-secondary)]">
             {article.howInternallyWorks.paragraphs.map((p, i) => (
-              <p key={i}>{p}</p>
+              <RichProseBlocks key={i} text={p} className="space-y-3.5" />
             ))}
           </div>
 
@@ -193,7 +192,9 @@ export const SparkConfBlogReader: React.FC<SparkConfBlogReaderProps> = ({
                 <div className="text-xs font-bold text-indigo-600 dark:text-indigo-300">
                   {step.title}
                 </div>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{step.detail}</p>
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  <RichInlineText text={step.detail} />
+                </p>
               </div>
             ))}
           </div>
@@ -217,7 +218,7 @@ export const SparkConfBlogReader: React.FC<SparkConfBlogReaderProps> = ({
                 </pre>
               </div>
               <p className="text-xs leading-relaxed text-rose-700 dark:text-rose-200">
-                <strong>Why it breaks:</strong> {article.beforeCode.issue}
+                <strong>Why it breaks:</strong> <RichInlineText text={article.beforeCode.issue} />
               </p>
             </div>
 
@@ -243,7 +244,7 @@ export const SparkConfBlogReader: React.FC<SparkConfBlogReaderProps> = ({
                 </pre>
               </div>
               <p className="text-xs leading-relaxed text-emerald-800 dark:text-emerald-200">
-                <strong>Why it wins:</strong> {article.afterCode.benefit}
+                <strong>Why it wins:</strong> <RichInlineText text={article.afterCode.benefit} />
               </p>
             </div>
           </div>
@@ -268,7 +269,7 @@ export const SparkConfBlogReader: React.FC<SparkConfBlogReaderProps> = ({
           <ol className="space-y-2 border-l-2 border-violet-500/35 pl-4 text-sm text-[var(--text-secondary)]">
             {article.incidentTimeline.map((line, i) => (
               <li key={i} className="leading-relaxed">
-                {line}
+                <RichInlineText text={line} />
               </li>
             ))}
           </ol>
@@ -282,7 +283,7 @@ export const SparkConfBlogReader: React.FC<SparkConfBlogReaderProps> = ({
               Rule-of-Thumb Formula
             </div>
             <p className="text-sm font-medium leading-relaxed text-[var(--text-primary)]">
-              {article.formulaOrRule}
+              <RichInlineText text={article.formulaOrRule} />
             </p>
           </div>
 
@@ -293,7 +294,7 @@ export const SparkConfBlogReader: React.FC<SparkConfBlogReaderProps> = ({
             </div>
             <ul className="space-y-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
               {article.commonMistakes.map((m, i) => (
-                <li key={i}>• {m}</li>
+                <li key={i}>• <RichInlineText text={m} /></li>
               ))}
             </ul>
           </div>

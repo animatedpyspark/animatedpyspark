@@ -75,9 +75,9 @@ export const RealSparkUiFunctionEmulator: React.FC<SparkUiEmulatorInput> = ({
   const shortFn = functionName.split('(')[0].slice(0, 32);
 
   return (
-    <div className="space-y-3">
+    <div className="min-w-0 space-y-3">
       {/* Authentic Light-Chrome Apache Spark Web UI Window */}
-      <div className="real-spark-window">
+      <div className="real-spark-window min-w-0 max-w-full overflow-hidden">
         {/* Spark Navbar (#f8f9fa) */}
         <div className="real-spark-navbar px-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center">
@@ -111,7 +111,7 @@ export const RealSparkUiFunctionEmulator: React.FC<SparkUiEmulatorInput> = ({
         </div>
 
         {/* White Spark Web UI Viewport */}
-        <div className="bg-white p-4 text-[12.5px] text-[#212529] space-y-3">
+        <div className="min-w-0 bg-white p-4 text-[12.5px] text-[#212529] space-y-3">
           {uiTab === 'jobs' && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -483,9 +483,9 @@ export const SparkSessionCallScopeVisualizer: React.FC<{
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {/* Call Path & Stop Boundary Visual */}
-      <div className="elevated-card rounded-2xl border border-indigo-500/30 p-4 sm:p-5 space-y-4">
+      <div className="elevated-card min-w-0 rounded-2xl border border-indigo-500/30 p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
             <Network className="h-3.5 w-3.5" />
@@ -558,7 +558,10 @@ export const SparkSessionCallScopeVisualizer: React.FC<{
       <div className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-4 sm:p-5 space-y-3">
         <div className="inline-flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-300">
           <Lock className="h-3.5 w-3.5" />
-          Exact Scope: `SparkSession` vs `SparkContext` vs Task Closures
+          <span>
+            Exact Scope: <code className="text-violet-700 dark:text-violet-200">SparkSession</code> vs{' '}
+            <code className="text-violet-700 dark:text-violet-200">SparkContext</code> vs Task Closures
+          </span>
         </div>
 
         <p className="text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
@@ -606,9 +609,9 @@ export const MemoryArchitectureDeepDive: React.FC<{
 }> = ({ driverMemoryDepth, executorMemoryDepth, memory }) => {
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-2">
         {/* Driver Memory Deep Card */}
-        <div className="elevated-card rounded-2xl border border-amber-500/35 p-4 sm:p-5 space-y-3">
+        <div className="elevated-card min-w-0 rounded-2xl border border-amber-500/35 p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between">
             <div className="inline-flex items-center gap-2 font-mono text-xs font-bold text-amber-700 dark:text-amber-300">
               <Server className="h-4 w-4" />

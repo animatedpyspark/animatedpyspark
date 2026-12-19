@@ -12,9 +12,9 @@ export interface FunctionInternalsMeta {
 export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
   'fn-read-scan': {
     useCaseWhereAndWhy:
-      'Use `spark.read.schema(...).parquet(...)` at the entry of every ETL ingestion pipeline (landing Bronze/Silver lake data) because Parquet stores column types, RowGroup `[min, max]` statistics, and splits cleanly across 128 MB tasks—unlike `.csv(inferSchema=True)` which scans every byte twice.',
+      'Use `spark.read.schema(...).parquet(...)` at the entry of every ETL ingestion pipeline (Bronze/Silver tables) so Parquet stores types, RowGroup `[min, max]` stats, and splits evenly into 128 MB parallel tasks — unlike `.csv(inferSchema=True)`, which scans every byte twice.',
     productionImpact:
-      'Narrow map-only read stage (Zero Shuffle). Passing explicit `StructType` + selecting only needed columns typically cuts S3/ADLS network reads by 70%–95%.',
+      'Narrow map-only read stage (Zero Shuffle). Passing an explicit `StructType` and reading only required columns typically cuts S3/ADLS network reads by 70%–95%.',
     driverMemoryDepth:
       'Driver JVM Heap holds `InMemoryFileIndex` (every discovered file path, size, and Parquet block location — ~300 bytes/file). Listing 5M uncompacted files can eat ~1.5 GB Old Gen on the Driver before 1 task even starts! Plus reading merged schemas collects footers on Driver unless `mergeSchema=false`.',
     executorMemoryDepth:
@@ -32,7 +32,7 @@ export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
     useCaseWhereAndWhy:
       'Use `df.withColumns({...})` (Spark 3.3+) or `df.select([...])` whenever deriving or renaming 5–500 feature columns in ML feature engineering or Silver cleansing—NEVER call `df.withColumn(...)` inside a Python `for` loop.',
     productionImpact:
-      'Dramatically impacts Driver planning latency & Driver JVM Heap: 200 chained `.withColumn()` calls create an `O(N^2)` nested Catalyst AST causing multi-minute Driver stalls before tasks even launch.',
+      'Chokes Driver planning latency and Driver JVM Heap: 200 chained `.withColumn()` calls build an `O(N^2)` nested Catalyst AST that stalls the Driver for minutes before a single task launches.',
     driverMemoryDepth:
       'ALL AST rewriting happens in Driver JVM Heap inside Catalyst `RuleExecutor`. Deeply nested `Project(Project(Project(...)))` trees exhaust Driver CPU and Driver Old Gen Heap (`StackOverflowError` or white gap on Spark UI!).',
     executorMemoryDepth:
@@ -68,7 +68,7 @@ export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
     useCaseWhereAndWhy:
       'Use `when(...).otherwise(...)` + `coalesce()` + `.cast()` in data standardization and NULL-safe schema enforcement (e.g., turning null/empty amounts into `0.0`, bucketing credit risk tiers, enforcing strict Decimal/Double precision).',
     productionImpact:
-      'Zero Shuffle, pure narrow CPU projection (`WholeStageCodegen *(1)`). Beware implicit string-to-double casts that return `NULL` silently unless `spark.sql.ansi.enabled=true` is set on `SparkSession`.',
+      'Zero Shuffle, pure narrow CPU projection (`WholeStageCodegen *(1)`). Watch out for implicit string-to-double casts: unparseable strings turn into `NULL` without warning unless `spark.sql.ansi.enabled=true` is set on `SparkSession`.',
     driverMemoryDepth:
       'Negligible Driver Heap: Catalyst `ConstantFolding` & `CaseWhen` optimizer rules fold literal branches on Driver in `< 1 ms`.',
     executorMemoryDepth:
@@ -88,7 +88,7 @@ export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
     productionImpact:
       'Narrow CPU stage (`0 B Shuffle`), EXCEPT **catastrophic backtracking regexes** like `(a+)+$` lock CPU cores at 100% for hours inside tasks, and very long string results allocate short-lived JVM Heap objects before writing into `UTF8String` off-heap buffers.',
     driverMemoryDepth:
-      'Driver compiles/validates pattern literals at plan time (~KB of Driver Heap). Note: Python raw strings `r"..."` pass regex cleanly over Py4J socket to Driver JVM.',
+      'Driver compiles and validates pattern literals at plan time (~KB of Driver Heap). Use Python raw strings `r"..."` so regex backslashes pass intact across the Py4J socket to the Driver JVM.',
     executorMemoryDepth:
       'Executors compile `java.util.regex.Pattern` once per Task/partition (`RegExp`), NOT per row! High regex allocations create temporary char arrays in Executor Young Gen (`Eden`), triggering frequent minor G1GC sweeps if strings are multi-MB JSON blobs.',
     callBoundarySummary:
@@ -114,7 +114,7 @@ export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
     sparkSessionScopeNote:
       '`spark.sql.session.timeZone` is scoped strictly per **`SparkSession`**! Two notebooks sharing the same `SparkContext` can parse the exact same Parquet timestamp column into different local wall-clock strings!',
     sparkUiAppearanceWhy:
-      'Runs cleanly inside `Scan -> Filter -> Project` on 1 Stage. Watch `SQL -> Scan Parquet` **`PartitionFilters`** if filtering raw date columns vs wrapped functions!',
+      'Fuses inside `Scan -> Filter -> Project` on 1 Stage. Check `SQL -> Scan parquet` **`PartitionFilters`** whenever filtering raw date columns vs wrapped date functions.',
     dagReadingGuide:
       'Sits inside `*(1) Filter` / `*(1) Project` in SQL DAG; when comparing SARGable timestamps (`ts >= ...`), `PushedFilters` populates inside the `FileScan` node.',
   },
@@ -188,7 +188,7 @@ export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
     sparkUiAppearanceWhy:
       '1 Stage Narrow Map task: compare **Task Computing Time** dropping 5x when replacing 15x `get_json_object` calls with 1x `from_json` in the Stages Detail timeline!',
     dagReadingGuide:
-      'SQL DAG collapses multiple nested `struct.*` field pulls cleanly into one `*(1) Project` operator after `from_json`.',
+      'SQL DAG collapses multiple nested `struct.*` field pulls into a single `*(1) Project` operator right after `from_json`.',
   },
   'fn-joins-union': {
     useCaseWhereAndWhy:
@@ -228,7 +228,7 @@ export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
   },
   'fn-streaming-watermark-merge': {
     useCaseWhereAndWhy:
-      'Use `.withWatermark("event_ts", "10 minutes")` on every streaming stateful aggregation/dedup + Delta `MERGE INTO` (`foreachBatch`) to bound late event memory forever cleanly.',
+      'Attach `.withWatermark("event_ts", "10 minutes")` to every stateful streaming aggregation or deduplication, and use Delta `MERGE INTO` inside `foreachBatch` so late events never bloat state indefinitely.',
     productionImpact:
       '**NO WATERMARK = GUARANTEED OOM EVENTUALLY:** Without a watermark cutoff, RocksDB / HDFS State Store retains every key from Day 1 until Executor state RAM or checkpoint compaction collapses!',
     driverMemoryDepth:
@@ -246,9 +246,9 @@ export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
   },
   'fn-filter-pushdown': {
     useCaseWhereAndWhy:
-      'Write SARGable `.filter()` predicates directly on raw partitioned/sorted columns (`event_date >= "2026-12-01"`, `amount > 100`) instead of wrapping columns in functions (`year(dt) == 2026`) or Python UDFs so Catalyst pushes checks into storage!',
+      'Write SARGable `.filter()` predicates directly on raw partitioned or sorted columns (`event_date >= "2026-12-01"`, `amount > 100`) instead of wrapping columns in functions (`year(dt) == 2026`) or Python UDFs so Catalyst pushes checks into storage.',
     productionImpact:
-      'Pushes `PartitionFilters` and Parquet `PushedFilters` down to disk: skips 95%+ folders and RowGroups BEFORE opening compressed pages!',
+      'Pushes `PartitionFilters` and Parquet `PushedFilters` down to disk: skips 95%+ of folders and RowGroups before decompressing a single data page.',
     driverMemoryDepth:
       'Catalyst `PushDownPredicate` runs on Driver JVM during Planning (`< 1 ms`) and prunes non-matching metadata directories in `InMemoryFileIndex`.',
     executorMemoryDepth:
@@ -264,7 +264,7 @@ export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
   },
   'fn-cache-persist-memory': {
     useCaseWhereAndWhy:
-      'Use `df.persist(StorageLevel.MEMORY_AND_DISK)` ONLY when an expensive intermediate DataFrame is reused **2+ times** across branching Actions (ML iterations, multi-sink splits). Use `df.localCheckpoint(eager=True)` to break huge iterative DAG lineages!',
+      'Use `df.persist(StorageLevel.MEMORY_AND_DISK)` only when an expensive intermediate DataFrame feeds **2+ downstream branches** (ML iterations, multi-sink writes). Drop `df.localCheckpoint(eager=True)` in loops to sever oversized Driver DAG lineages.',
     productionImpact:
       'Prevents re-computing upstream joins/scans multiple times, BUT caching once-used data **WASTES Storage Memory and evicts Execution Shuffle RAM**, causing more Disk Spill!',
     driverMemoryDepth:
@@ -282,9 +282,9 @@ export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
   },
   'fn-rollup-cube-pivot': {
     useCaseWhereAndWhy:
-      'Use `groupBy().pivot("region", ["US", "IN", "JP"]).sum("amt")` cleanly with an explicit pivot list (`values` arg) for cross-tabs, and `rollup()` / `cube()` for multi-level BI subtotals.',
+      'Pass an explicit `values` list to `groupBy().pivot("region", ["US", "IN", "JP"]).sum("amt")` for cross-tabs so Spark skips distinct pre-scans, and reserve `rollup()` / `cube()` for multi-level subtotals.',
     productionImpact:
-      'Omitting the explicit list on `.pivot("region")` triggers a **Hidden Extra Spark Job** scanning distinct values to Driver! Meanwhile `cube(c1, c2, c3, c4)` uses `ExpandExec` to **multiply row count by $2^4 = 16x$** before shuffling!',
+      'Omitting `values` on `.pivot("region")` triggers a **Hidden Extra Spark Job** collecting distinct strings to the Driver. Meanwhile `cube(c1, c2, c3, c4)` uses `ExpandExec` to **clone every row 16x** (`2^4`) before shuffling.',
     driverMemoryDepth:
       'Without pivot values specified, Driver runs a preliminary distinct Job, collects ALL distinct category strings to **Driver Heap**, and builds output columns (fails if distinct values > `spark.sql.pivotMaxValues = 10000`!).',
     executorMemoryDepth:
@@ -300,7 +300,7 @@ export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
   },
   'fn-sort-orderby': {
     useCaseWhereAndWhy:
-      'Use `.sortWithinPartitions()` when preparing sorted Parquet RowGroups before writes (Zero Shuffle!), and reserve global `.orderBy()` ONLY for final small reports / windowed rankings (`LIMIT`).',
+      'Use `.sortWithinPartitions()` when tightening Parquet RowGroup compression before writes (zero Shuffle), and reserve global `.orderBy()` for final small reports or `LIMIT` top-K queries.',
     productionImpact:
       'Global `orderBy()` executes a **2-Pass `RangePartitioner` Shuffle**: Stage 0 samples partitions to Driver, Stage 1 shuffles all rows into sorted ranges, then TimSorts every partition — often followed by `limit(N)`!',
     driverMemoryDepth:
@@ -318,9 +318,9 @@ export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
   },
   'fn-storage-formats-crypto': {
     useCaseWhereAndWhy:
-      'Use **Parquet + Zstd** for general analytical Delta/Iceberg lakes, **ORC** for legacy Hive wide-string tables, **Avro** for streaming append/Schema Registry logs, and **Parquet Modular Encryption (`PARE`)** when masking PII columns (`ssn`, `card`) cleanly per KMS policy!',
+      'Pick **Parquet + Zstd** for analytical Delta/Iceberg lakes, **ORC** for legacy Hive wide-string tables, **Avro** for streaming Schema Registry logs, and **Parquet Modular Encryption (`PARE`)** to lock specific PII columns (`ssn`, `card`) behind KMS policies.',
     productionImpact:
-      'Compressing pages cleanly inside Parquet Zstd cuts S3 storage & reads 4x–8x, while Parquet Modular Encryption encrypts ONLY sensitive columns (`AES-GCM + KMS DEK caching`) leaving non-PII queries completely unblocked.',
+      'Zstd-compressed Parquet pages cut S3 storage and network I/O 4x–8x, while Parquet Modular Encryption locks only PII columns (`AES-GCM + KMS DEK caching`) so non-PII analytics stay fast and unblocked.',
     driverMemoryDepth:
       'Driver commits final Parquet footers (`_SUCCESS` / `_delta_log/*.json`) and initializes KMS envelope policy (`parquet.encryption.kms.client.class`) in Driver session config.',
     executorMemoryDepth:
@@ -354,7 +354,7 @@ export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
   },
   'fn-isin-between': {
     useCaseWhereAndWhy:
-      'Use `.isin(...)` and `.between(low, high)` for clean categorical/range filtering (< 500 values), and switch immediately to `.join(broadcast(ids), ..., "left_semi")` when filtering against thousands/millions of IDs.',
+      'Use `.isin(...)` and `.between(low, high)` for categorical or range filters (< 500 values), and switch immediately to `.join(broadcast(ids), ..., "left_semi")` when filtering against thousands or millions of IDs.',
     productionImpact:
       'Small `isin`/`between` compiles to O(1) `InSet` and Parquet Min/Max skipping (`0 B` shuffle). Giant Python `isin(500k_list)` explodes Driver AST compile times unless replaced with `left_semi` BroadcastHashJoin.',
     driverMemoryDepth:
@@ -390,7 +390,7 @@ export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
   },
   'fn-map-functions': {
     useCaseWhereAndWhy:
-      'Use `create_map`, `str_to_map`, and `element_at` when storing semi-structured dynamic key-value tags (`utm_source`, HTTP params, JSON dicts) cleanly inside native Parquet Map columns.',
+      'Use `create_map`, `str_to_map`, and `element_at` to store dynamic key-value tags (`utm_source`, HTTP query params, flat JSON dicts) inside native Parquet Map columns.',
     productionImpact:
       'Narrow CPU transformation (`0` Shuffle). Reading keys/values from `UnsafeMapData` avoids Python dict unpickling and repeated JSON scanning.',
     driverMemoryDepth:
@@ -422,13 +422,13 @@ export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
     sparkUiAppearanceWhy:
       '1 Stage Narrow Map (`0 B` shuffle). If calling `monotonically_increasing_id()` then filtering, SQL DAG shows Filter sitting ABOVE Project (Pushdown blocked!).',
     dagReadingGuide:
-      'Inspect `Filter` position relative to `Project` on SQL DAG — `xxhash64` pushes filters underneath cleanly while non-deterministic IDs block pushdown.',
+      'Check `Filter` placement relative to `Project` on the SQL DAG — `xxhash64` lets filters sink underneath, while non-deterministic IDs block filter pushdown.',
   },
   'fn-first-last-ntile': {
     useCaseWhereAndWhy:
       'Use `last(col, ignorenulls=True)` over cumulative windows for IoT/financial forward-filling (`carry last known price/status`), and `ntile(N)` for customer value tiers/quartiles without manual percentile UDFs.',
     productionImpact:
-      'Forces **Shuffle by `partitionBy` -> TimSort by `orderBy` -> WindowExec scan**. Grouping multiple functions on the identical `WindowSpec` merges cleanly into ONE single shuffle!',
+      'Forces **Shuffle by `partitionBy` -> TimSort by `orderBy` -> WindowExec scan**. Sharing the exact same `WindowSpec` across multiple functions collapses them into ONE Shuffle.',
     driverMemoryDepth:
       'Driver Optimizer checks `EnsureRequirements` to schedule `Exchange -> Sort -> Window` stages.',
     executorMemoryDepth:
@@ -444,7 +444,7 @@ export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
   },
   'fn-sample-limit': {
     useCaseWhereAndWhy:
-      'Use `.sample()` for cheap unbiased skew debugging or random subsets, `.randomSplit()` for reproducible ML train/test splits, and strictly tiny `.limit(20)` previews (NOT `.limit(5_000_000).collect()`!).',
+      'Use `.sample()` for cheap map-only skew debugging, `.randomSplit()` for train/test ML splits (after `.cache()`), and tiny `.limit(20)` previews — never `.limit(5_000_000).collect()`.',
     productionImpact:
       '`.sample()` is 100% map-only (`0 B` shuffle). Beware `.limit(N)` forces a `CollectLimit` single-partition collection to Driver if combined with `.collect()`, and `.randomSplit()` triggers hidden partition sorts!',
     driverMemoryDepth:
@@ -462,13 +462,13 @@ export const FUNCTIONS_INTERNALS_META: Record<string, FunctionInternalsMeta> = {
   },
   'fn-tempview-sql': {
     useCaseWhereAndWhy:
-      'Use `createOrReplaceTempView()` + `spark.sql(..., args={})` when combining readable multi-CTE SQL analytics (`MERGE INTO`, window reports) cleanly with modular PySpark DataFrames inside ONE Catalyst pipeline!',
+      'Combine `createOrReplaceTempView()` with `spark.sql(..., args={})` when mixing multi-CTE SQL (`MERGE INTO`, window reports) and PySpark DataFrame code inside ONE Catalyst pipeline.',
     productionImpact:
-      'Zero performance penalty vs PySpark DataFrame API and **zero memory copy** (`createOrReplaceTempView` creates a logical pointer only!). Always use parameterized `args={}` to block SQL injection.',
+      'Zero speed gap vs PySpark DataFrame calls and **zero data copied** (`createOrReplaceTempView` stores a logical alias only). Pass dynamic parameters with `args={}` to block SQL injection.',
     driverMemoryDepth:
       'Stores a tiny logical view entry (`< 1 KB`) inside Driver `SparkSession.catalog` (`SessionCatalog`) hash map.',
     executorMemoryDepth:
-      'Identical Tungsten off-heap / Shuffle execution to native DataFrames — Catalyst pushes filters seamlessly across the TempView boundary down to Parquet!',
+      'Identical Tungsten off-heap and Shuffle execution to native DataFrames — Catalyst pushes filters straight through the TempView boundary down to Parquet footers.',
     callBoundarySummary:
       'Line 1 (`createOrReplaceTempView`) stops 100% inside Driver `SparkSession.catalog` (zero cluster communication); Line 2 Action executes full Cluster Plan!',
     sparkSessionScopeNote:

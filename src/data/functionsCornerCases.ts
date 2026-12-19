@@ -8,7 +8,7 @@ export interface FunctionCornerBundle {
 export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
   'fn-read-scan': {
     problemStatement:
-      'Loading multi-terabyte cloud lakes naively (without explicit schemas or columnar Parquet stats) causes double full-file scans (`inferSchema=True`), single-core `.gz` stalls, and S3 listing delays on the Driver.',
+      'Loading multi-terabyte cloud lakes without explicit schemas or columnar Parquet stats triggers double full-file scans (`inferSchema=True`), single-core `.gz` bottlenecks, and long S3 listing pauses on the Driver.',
     cornerCases: [
       {
         caseName: 'Unsplittable `.csv.gz` / `.json.gz` compression trap',
@@ -30,7 +30,7 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
   },
   'fn-withcolumns-select': {
     problemStatement:
-      'Transforming dozens of columns cleanly is a staple of feature pipelines, yet chaining `.withColumn()` in Python loops explodes Catalyst’s Driver AST tree exponentially (`O(N^2)`).',
+      'Deriving dozens of features is routine in ETL, yet calling `.withColumn()` inside a Python `for` loop expands Catalyst’s Driver AST tree quadratically (`O(N^2)`).',
     cornerCases: [
       {
         caseName: '200+ Chained `withColumn()` Loop -> Driver StackOverflow / Hang',
@@ -41,7 +41,7 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
         behavior: '`df.withColumns({"a": x + 1, "b": col("a") * 2})` works in Spark 3.3+ ONLY because `withColumns` resolves dependencies, whereas inside single `.select()`, referencing sibling aliases fails!',
       },
       {
-        caseName: 'Overwrite silently drops previous column with same name (case-insensitive)',
+        caseName: 'Overwrite drops previous column with matching name (case-insensitive)',
         behavior: '`withColumn("Salary", ...)` overwrites existing `"salary"` when `caseSensitive=false`.',
       },
       {
@@ -60,7 +60,7 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
       },
       {
         caseName: '`df.coalesce(1000)` NEVER increases partition count!',
-        behavior: 'On a 50-partition DataFrame, `coalesce(1000, shuffle=False)` stays at **50 partitions** silently! Use `repartition(1000)` to fan UP.',
+        behavior: 'On a 50-partition DataFrame, `coalesce(1000, shuffle=False)` stays stuck at **50 partitions** without warning! Use `repartition(1000)` to fan UP.',
       },
       {
         caseName: '`repartition(col)` vs `repartition(N, col)` hash skewness',
@@ -74,7 +74,7 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
   },
   'fn-when-coalesce-cast': {
     problemStatement:
-      'Dirty raw ingestion mixes NULLs, IEEE `NaN`s, empty strings, and mixed numeric strings — leading to silent `NULL` arithmetic, dropped filter rows, or ANSI crashes.',
+      'Raw ingestion mixes `NULL`s, IEEE `NaN`s, empty strings, and malformed numeric text — causing hidden `NULL` arithmetic errors, dropped filter rows, or ANSI crashes.',
     cornerCases: [
       {
         caseName: 'Three-valued SQL NULL comparisons (`x != "US"` drops `NULL`s!)',
@@ -86,7 +86,7 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
       },
       {
         caseName: 'Float `NaN` ignores `coalesce()` (`nanvl` / `isnan` required)',
-        behavior: 'IEEE `Float("nan")` passes cleanly right through `coalesce(col, 0)`.',
+        behavior: 'IEEE `Float("nan")` passes straight through `coalesce(col, 0)` untouched.',
       },
       {
         caseName: 'ANSI Mode strict cast failures (`"abc".cast("int")`)',
@@ -121,12 +121,12 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
       'Global distributed datasets suffer off-by-hours timezone bugs, Proleptic Gregorian formatting crashes (`MM` vs `mm`), and slow partition scans when date columns are wrapped inside functions.',
     cornerCases: [
       {
-        caseName: '`spark.sql.session.timeZone` silently shifts Timestamp wall-clock strings!',
+        caseName: '`spark.sql.session.timeZone` shifts Timestamp wall-clock rendering!',
         behavior: 'Parquet stores UTC microseconds; `.show()` / `hour()` renders using the active `SparkSession` timezone! Always pin `spark.conf.set("spark.sql.session.timeZone", "UTC")`.',
       },
       {
         caseName: '`year(dt) == 2026` can defeat Parquet Min/Max pushdown',
-        behavior: 'Rewrite cleanly as `dt >= "2026-01-01" AND dt < "2027-01-01"` (SARGable range predicate).',
+        behavior: 'Rewrite as `dt >= "2026-01-01" AND dt < "2027-01-01"` (SARGable range predicate).',
       },
       {
         caseName: '`datediff(end, start)` truncates time-of-day completely',
@@ -187,7 +187,7 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
       'Modifying elements inside nested Arrays historically forced `explode -> filter/math -> groupBy(collect_list)` pipelines that blew up memory 100x over Shuffles.',
     cornerCases: [
       {
-        caseName: '`explode()` silently deletes rows with `null` or empty `[]` arrays',
+        caseName: '`explode()` drops rows with `null` or empty `[]` arrays',
         behavior: 'Use **`explode_outer()`** / **`posexplode_outer()`** to preserve every parent row.',
       },
       {
@@ -196,7 +196,7 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
       },
       {
         caseName: 'Python closure variable capture freezes scalar value at planning time',
-        behavior: 'Works cleanly for scalar constants, cannot mutate external Python lists per row.',
+        behavior: 'Works for scalar constants, cannot mutate external Python lists per row.',
       },
       {
         caseName: 'Dual independent `explode()` creates N×M row amplification',
@@ -210,7 +210,7 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
     cornerCases: [
       {
         caseName: 'Single `from_json(col, schema)` parses JSON ONCE (5x–10x faster than multiple `get_json_object`)',
-        behavior: 'Outputs typed Struct directly cleanly enabling nested Parquet pruning later.',
+        behavior: 'Outputs a typed Struct directly, enabling nested Parquet column pruning downstream.',
       },
       {
         caseName: '`get_json_object` ALWAYS returns `StringType` (even integers & booleans!)',
@@ -232,14 +232,14 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
     cornerCases: [
       {
         caseName: 'NULL keys NEVER match on `==` (`c1 == c2`), use `eqNullSafe()` (`<=>`) if `NULL == NULL` should join!',
-        behavior: 'Standard equijoin drops NULL join rows; `c1.eqNullSafe(c2)` treats two NULLs as equal cleanly.',
+        behavior: 'Standard equijoin drops NULL join rows; `c1.eqNullSafe(c2)` matches `NULL` to `NULL`.',
       },
       {
         caseName: 'Broadcast (`broadcast(df)`) pulls ENTIRE table to **Driver JVM Heap** first!',
         behavior: 'Force-broadcasting a 4 GB table exceeds `spark.driver.maxResultSize` or `spark.driver.memory`, crashing the Driver!',
       },
       {
-        caseName: '`df1.union(df2)` aligns by POSITION (silently swapping swapped columns!), NOT Name!',
+        caseName: '`df1.union(df2)` aligns by POSITION (swapping mismatched columns!), NOT Name!',
         behavior: 'ALWAYS use **`df1.unionByName(df2, allowMissingColumns=True)`** so schema evolution never corrupts `(amount, tax)` columns!',
       },
       {
@@ -262,7 +262,7 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
       },
       {
         caseName: 'Closing over `spark` / `DataFrame` inside `@udf` throws `PicklingError`',
-        behavior: 'Executors have zero `SparkSession` reference; only broadcast small lookup dicts cleanly.',
+        behavior: 'Executors hold zero `SparkSession` reference; ship small lookup dicts via `sparkContext.broadcast()`.',
       },
       {
         caseName: '`StructType` return schemas vs Nullable type mismatches raise Arrow IPC crashes',
@@ -284,7 +284,7 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
       },
       {
         caseName: 'Stream-Static vs Stream-Stream Join Watermark requirements',
-        behavior: 'Left/Right outer stream-stream joins MUST set watermarks + range time conditions on BOTH sides cleanly for RocksDB eviction.',
+        behavior: 'Left/Right outer stream-stream joins MUST set watermarks and range time conditions on BOTH sides so RocksDB can evict expired state.',
       },
       {
         caseName: 'Micro-batch `foreachBatch` must be IDEMPOTENT across retries (`batch_id`)',
@@ -294,29 +294,29 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
   },
   'fn-filter-pushdown': {
     problemStatement:
-      'Placing filters after joins/functions or filtering unindexed text wastes cluster money scanning 100% of 10 TB buckets when only 2% of rows were needed.',
+      'Placing filters after UDFs or wrapping partition columns inside functions forces Spark to scan 100% of 10 TB buckets when only 2% of rows match.',
     cornerCases: [
       {
         caseName: 'Wrapping partition columns in expressions (`month(dt) == 12`) kills Partition Pruning!',
         behavior: 'Write SARGable range predicates (`dt >= "2026-12-01" AND dt < "2027-01-01"`) so Catalyst skips whole storage folders.',
       },
       {
-        caseName: 'OR across columns (`a > 5 OR b > 5`) fails Parquet Min/Max RowGroup skipping cleanly unless BOTH match',
-        behavior: 'Parquet skips RowGroups cleanly primarily on conjunctive (`AND`) bounds; complex `OR` across unaligned columns scans widely.',
+        caseName: 'OR across columns (`a > 5 OR b > 5`) defeats Parquet Min/Max RowGroup skipping unless BOTH miss',
+        behavior: 'Parquet skips RowGroups primarily on conjunctive (`AND`) bounds; complex `OR` across unaligned columns scans widely.',
       },
       {
         caseName: 'Filtering after non-deterministic `rand()` / `monotonically_increasing_id()` blocks pushdown!',
         behavior: 'Catalyst refuses to push filters past non-deterministic nodes.',
       },
       {
-        caseName: '`filter(col != "X")` silently drops rows where `col IS NULL`!',
-        behavior: 'Include `| col.isNull()` or use `~col.eqNullSafe("X")` cleanly!',
+        caseName: '`filter(col != "X")` drops rows where `col IS NULL` without warning!',
+        behavior: 'Include `| col.isNull()` or use `~col.eqNullSafe("X")`.',
       },
     ],
   },
   'fn-cache-persist-memory': {
     problemStatement:
-      'Engineers either re-compute expensive 20-minute joins 4 times across branching actions OR overuse `.cache()` on 1-use tables — evicting Execution Shuffle memory and triggering heavy Disk Spill!',
+      'Teams either recompute expensive 20-minute joins four times across branching actions OR drop `.cache()` on single-use DataFrames — evicting Shuffle Execution memory and spiking Disk Spill.',
     cornerCases: [
       {
         caseName: '`.cache()` is LAZY — nothing hits Storage RAM until an Action runs!',
@@ -324,7 +324,7 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
       },
       {
         caseName: 'Cached table read by `.limit(10)` leaves 99% partitions un-cached (`Fraction Cached 2%`)',
-        behavior: 'Partial scan caches ONLY visited partitions cleanly.',
+        behavior: 'Partial scan populates ONLY visited partitions in `BlockManager`.',
       },
       {
         caseName: 'Forgetting `.unpersist()` starves Unified Shuffle Execution Memory downstream',
@@ -338,7 +338,7 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
   },
   'fn-rollup-cube-pivot': {
     problemStatement:
-      'Building multi-dimensional BI summaries (`cube`/`rollup`) or dynamic cross-tabs (`pivot`) unexpectedly multiplies shuffled bytes exponentially ($2^k$) or triggers secret pre-jobs that crash Drivers.',
+      'Multi-dimensional BI summaries (`cube`/`rollup`) or unbounded cross-tabs (`pivot`) multiply shuffled bytes exponentially (`2^k`) or trigger hidden distinct scans that stall Drivers.',
     cornerCases: [
       {
         caseName: '`groupBy().pivot("col")` WITHOUT `values=[...]` fires a Hidden Eager Job to Driver!',
@@ -350,20 +350,20 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
       },
       {
         caseName: 'Aggregated subtotals put `NULL` inside rolled-up dimension columns (ambiguous with real NULL keys!)',
-        behavior: 'Use **`grouping("col")` / `grouping_id()`** cleanly to tell `SUBTOTAL NULL` (`1`) apart from an actual `NULL` data record (`0`)!',
+        behavior: 'Use **`grouping("col")` / `grouping_id()`** to distinguish `SUBTOTAL NULL` (`1`) from an actual `NULL` data record (`0`).',
       },
       {
         caseName: '`rollup(year, month)` order matters (Hierarchical), unlike `cube` (All combinations)',
-        behavior: '`rollup(year, month)` yields `(year, month)`, `(year, null)`, `(null, null)` cleanly.',
+        behavior: '`rollup(year, month)` yields `(year, month)`, `(year, null)`, and `(null, null)`.',
       },
     ],
   },
   'fn-sort-orderby': {
     problemStatement:
-      'Calling global `orderBy()` before Parquet writes triggers two extra cluster passes (Range Sampling Job + Full Network Shuffle) when local `sortWithinPartitions()` achieves equal Min/Max skipping with ZERO network cost!',
+      'Calling global `orderBy()` before Parquet writes pays for two extra cluster passes (Range Sampling Job + Full Network Shuffle) when local `sortWithinPartitions()` gets equal Min/Max skipping at zero network cost.',
     cornerCases: [
       {
-        caseName: '`.orderBy().write` does NOT preserve global file ordering cleanly across parallel output files!',
+        caseName: '`.orderBy().write` does NOT guarantee global file ordering across parallel output files!',
         behavior: 'Outputs multiple sorted files whose filenames alone aren’t globally merged — use `sortWithinPartitions()` for RowGroup pruning, OR `coalesce(1).orderBy()` only for tiny final exports!',
       },
       {
@@ -375,21 +375,21 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
         behavior: 'In SQL standard & Spark, ascending sort puts `NULL` FIRST unless `.asc_nulls_last()` is specified!',
       },
       {
-        caseName: 'Wide string sort spills `UnsafeExternalRowSorter` to SSD cleanly',
-        behavior: 'Only 16-byte `[prefix + pointer]` keys stay in hot CPU cache while large string values spill nicely if RAM fills.',
+        caseName: 'Wide string sort spills `UnsafeExternalRowSorter` to local SSD',
+        behavior: 'Only 16-byte `[prefix + pointer]` keys stay in hot CPU cache while large string values spill sequentially to NVMe if RAM fills.',
       },
     ],
   },
   'fn-storage-formats-crypto': {
     problemStatement:
-      'Dumping petabytes in unindexed CSV/JSON bloats cloud storage 10x and exposes PII columns across the whole file when bucket-level KMS lets any analyst decrypt all columns together.',
+      'Writing petabytes in unindexed CSV or JSON swells cloud storage 8x and exposes PII columns across the whole file when bucket-level KMS lets any analyst decrypt every column together.',
     cornerCases: [
       {
         caseName: '`parquet.encryption.cache.lifetime.seconds = 0` DDoSes AWS KMS!',
-        behavior: 'Disabling Executor DEK caching makes every task hit KMS over HTTP (`ThrottlingException`). Keep `3600` seconds cleanly.',
+        behavior: 'Disabling Executor DEK caching makes every task hit KMS over HTTP (`ThrottlingException`). Keep `3600` seconds.',
       },
       {
-        caseName: 'Analyst WITHOUT `Key_PII` still queries non-PII columns cleanly on `PARE` files!',
+        caseName: 'Analysts WITHOUT `Key_PII` still read non-PII columns on `PARE` files!',
         behavior: 'Provided `ssn` is omitted from `.select()` (pruned by Catalyst), Spark never asks KMS for `Key_PII`!',
       },
       {
@@ -398,13 +398,13 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
       },
       {
         caseName: 'Avro excels for Kafka/Schema Registry evolution; Parquet/ORC excel for columnar analytical scans',
-        behavior: 'Avro cannot skip columns without reading whole records; Parquet skips whole 128 MB RowGroups cleanly.',
+        behavior: 'Avro reads full records; Parquet skips whole 128 MB RowGroups from footer statistics.',
       },
     ],
   },
   'fn-na-handling': {
     problemStatement:
-      'Production ingestion arrives with `None`, empty strings `""`, sentinel `"N/A"`, and IEEE `Float("nan")` mixed together — corrupting aggregations and skewing joins on NULL keys.',
+      'Raw ingestion mixes `None`, empty strings `""`, sentinel `"N/A"`, and IEEE `Float("nan")` — poisoning aggregations and skewing joins on NULL keys.',
     cornerCases: [
       {
         caseName: '`fillna(val)` strictly matches Column DataType (`String` ignores `Int`!)',
@@ -426,7 +426,7 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
   },
   'fn-isin-between': {
     problemStatement:
-      'Filtering against allow-lists (`isin`) using 500k IDs crashes Catalyst planning & balloons Task closure serialization sizes on Driver RAM.',
+      'Filtering against allow-lists (`isin`) with 500k IDs stalls Catalyst planning, balloons Task closure RPCs on Driver RAM, and breaks Janino 64 KB JVM code generation.',
     cornerCases: [
       {
         caseName: '`col.isin(*huge_list)` > 50k items stalls Driver JVM AST & Task RPCs',
@@ -437,40 +437,40 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
         behavior: 'Unlike Python `range(1, 5)`, `.between(1, 5)` includes BOTH `1` and `5` — watch Timestamp date boundaries (`between("2026-01-01", "2026-01-31")` misses `2026-01-31 14:00:00` because bare date casts to `00:00:00`!)!',
       },
       {
-        caseName: '`NULL` in `isin([1, 2, None])` NEVER matches `NULL` rows cleanly!',
+        caseName: '`NULL` in `isin([1, 2, None])` NEVER matches `NULL` rows!',
         behavior: '`col("x").isin([1, None])` STILL yields `UNKNOWN` for rows where `x IS NULL`! Add `| col("x").isNull()` explicitly.',
       },
       {
-        caseName: 'Negating `~col.isin(...)` drops `NULL` rows silently unless checked!',
+        caseName: 'Negating `~col.isin(...)` drops `NULL` rows without warning!',
         behavior: '`NOT IN` returns `UNKNOWN` whenever `col` is `NULL` (even worse if list contains `None`!).',
       },
     ],
   },
   'fn-substring-pad': {
     problemStatement:
-      'Slicing fixed prefixes or zero-padding bank/ZIP codes via complex regex UDFs wastes CPU and risks off-by-one bugs between Python 0-based indexing and SQL 1-based indexing.',
+      'Slicing fixed prefixes or zero-padding bank/ZIP codes via regex UDFs burns CPU and causes off-by-one bugs between Python 0-based indexing and SQL 1-based indexing.',
     cornerCases: [
       {
         caseName: '`substring()` is **1-BASED** (`pos=0` behaves identically to `pos=1`)!',
-        behavior: 'Negative `pos` (`-4`) counts backward from the right tail cleanly.',
+        behavior: 'Negative `pos` (`-4`) counts backward from the right end of the string.',
       },
       {
         caseName: '`lpad(col, 5, "0")` TRUNCATES strings ALREADY longer than length 5!!',
-        behavior: 'CRITICAL TRAP: `lpad("1234567", 5, "0")` silently chops off digits -> `"12345"`! Check `length() <= 5` cleanly before padding IDs!',
+        behavior: 'CRITICAL TRAP: `lpad("1234567", 5, "0")` chops off trailing digits -> `"12345"`! Guard with `length() <= 5` before padding IDs!',
       },
       {
         caseName: '`instr(col, sub)` returns `1`-based offset if found and **`0`** if NOT found (NEVER `-1`!)',
-        behavior: 'Unlike Python `.find()`, missing match returns `0` cleanly (and `NULL` if input is `NULL`).',
+        behavior: 'Unlike Python `.find()`, a missing match returns `0` (and `NULL` if input is `NULL`).',
       },
       {
-        caseName: 'Out-of-range substring start returns `""` cleanly (zero exception)',
+        caseName: 'Out-of-range substring start returns `""` without raising an exception',
         behavior: 'Safe clamping on short codes without IndexOutOfBounds.',
       },
     ],
   },
   'fn-map-functions': {
     problemStatement:
-      'Parsing variable query parameters (`utm_source`, telemetry attributes) via repeated JSON decoding allocates heavy JVM objects instead of storing compact binary Map columns.',
+      'Extracting dynamic query parameters (`utm_source`, telemetry attributes) via repeated JSON parsing allocates heavy JVM objects instead of storing compact binary Map columns.',
     cornerCases: [
       {
         caseName: '`map["missing"]` vs `element_at(map, "missing")` & ANSI Mode bounds',
@@ -478,7 +478,7 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
       },
       {
         caseName: '`str_to_map` splits key/value delimiters using REGEX!',
-        behavior: 'Escape regex dots/pipes in `str_to_map(col, "\\|", "=")` cleanly.',
+        behavior: 'Escape regex dots/pipes in `str_to_map(col, "\\|", "=")`.',
       },
       {
         caseName: 'Map KEYS cannot be `NULL` (`NULL_IN_MAP_KEY`)',
@@ -492,7 +492,7 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
   },
   'fn-hash-ids': {
     problemStatement:
-      'Generating surrogate primary keys, Change Data Capture diff hashes, or masked PII cleanly across distributed clusters without single-node sequence locks or non-deterministic task-retry corruption.',
+      'Generating surrogate primary keys, CDC diff hashes, or masked PII across clusters breaks incremental merges when pipelines depend on volatile partition IDs or unsalted cryptographic hashes.',
     cornerCases: [
       {
         caseName: '`monotonically_increasing_id()` leaves huge 8.5-Billion gaps (`0, 1, 8589934592...`) and changes on task retries!',
@@ -508,25 +508,25 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
       },
       {
         caseName: 'Non-deterministic `monotonically_increasing_id()` blocks Catalyst Filter Pushdown!',
-        behavior: 'Catalyst isolates non-deterministic projections cleanly.',
+        behavior: 'Catalyst isolates non-deterministic projections so filters cannot sink past them.',
       },
     ],
   },
   'fn-first-last-ntile': {
     problemStatement:
-      'Time-series forward-fill of sparse telemetry values or quartile bucketing fails when learners misunderstand Spark’s default Window bounds (`RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`).',
+      'Time-series forward-fill of sparse telemetry or quartile bucketing fails when engineers overlook `ignorenulls=True` or Spark’s default `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` frame.',
     cornerCases: [
       {
         caseName: '`first()` / `last()` ignoreNULL flag is `FALSE` by default!',
-        behavior: 'Must explicitly pass **`ignorenulls=True`** (`last("status", ignorenulls=True)`) otherwise NULLs overwrite previous valid values cleanly!',
+        behavior: 'Must explicitly pass **`ignorenulls=True`** (`last("status", ignorenulls=True)`), otherwise `NULL` rows overwrite previous valid values!',
       },
       {
         caseName: '`last()` without full window frame (`UNBOUNDED FOLLOWING`) stops at CURRENT ROW when `orderBy` is set!',
-        behavior: 'For global partition last value, specify `.rowsBetween(Window.unboundedPreceding, Window.unboundedFollowing)` cleanly!',
+        behavior: 'For global partition last value, specify `.rowsBetween(Window.unboundedPreceding, Window.unboundedFollowing)`!',
       },
       {
         caseName: '`first` / `last` are NON-DETERMINISTIC without `orderBy` across partitions',
-        behavior: 'Always include deterministic ordering keys cleanly.',
+        behavior: 'Always include deterministic ordering and tie-breaker columns.',
       },
       {
         caseName: '`ntile()` assigns remainder rows to EARLIER buckets (`5/3 -> 2, 2, 1`) and requires full partition scan',
@@ -536,19 +536,19 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
   },
   'fn-sample-limit': {
     problemStatement:
-      'Inspecting previews, sampling skews, or splitting ML train/test datasets naively triggers `CollectLimit` Driver OOMs (`limit(5_000_000).collect()`) or hidden full-partition sorts (`randomSplit`).',
+      'Previewing rows, sampling skews, or splitting ML train/test datasets triggers `CollectLimit` Driver OOMs (`limit(5_000_000).collect()`), full-table reads (`sample`), or hidden local sorts (`randomSplit`).',
     cornerCases: [
       {
         caseName: '`df.randomSplit([0.8, 0.2])` runs a HIDDEN SORT on every partition (`SortExec`) before splitting!',
-        behavior: 'Without sorting, partition row ordering isn’t deterministic cleanly — so Spark pays a full local sort on EVERY split unless cached!',
+        behavior: 'Without sorting, partition row order shifts across task retries — so Spark runs a full local sort on EVERY split unless cached!',
       },
       {
         caseName: '`df.limit(N).collect()` pulls rows back to Driver JVM Heap (`maxResultSize` OOM!)',
-        behavior: 'Never collect huge row counts; write partitioned datasets cleanly with `.write` or `.limit(20).show()`.',
+        behavior: 'Never collect huge row counts; write partitioned datasets via `.write` or inspect small previews with `.limit(20).show()`.',
       },
       {
         caseName: '`sample()` fraction (`0.05`) is approximate (Bernoulli coin flip), NOT exact `count * 0.05` rows!',
-        behavior: 'Small tables vary slightly around 5% per run cleanly.',
+        behavior: 'Small tables fluctuate slightly around 5% across runs.',
       },
       {
         caseName: '`randomSplit([0.8, 0.2], seed=42)` WITHOUT upstream cache can overlap/leak rows across train/test if upstream data isn’t sorted deterministically!',
@@ -558,7 +558,7 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
   },
   'fn-tempview-sql': {
     problemStatement:
-      'Teams mixing DataFrames & complex SQL often confuse TempViews with cached memory, f-string parameters directly (SQL Injection!), or lose TempViews across separate `SparkSession`s.',
+      'Teams mixing DataFrames and SQL often mistake TempViews for cached RAM, interpolate variables via f-strings (SQL Injection!), or lose TempViews across separate `SparkSession`s.',
     cornerCases: [
       {
         caseName: '`createOrReplaceTempView` caches **0 bytes** in RAM (Pure Logical AST Pointer!)',
@@ -573,7 +573,7 @@ export const FUNCTIONS_CORNER_CASES: Record<string, FunctionCornerBundle> = {
         behavior: 'Always use Spark 3.4+ parameterized SQL: `spark.sql("... WHERE id = :id", args={"id": val})`.',
       },
       {
-        caseName: 'Re-registering the same TempView name silently overwrites previous view cleanly',
+        caseName: 'Re-registering the same TempView name overwrites the previous view',
         behavior: '`createTempView` throws `TempTableAlreadyExistsException`, while `createOrReplaceTempView` swaps atomically.',
       },
     ],

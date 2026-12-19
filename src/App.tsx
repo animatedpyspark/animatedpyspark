@@ -7,6 +7,7 @@ import { TopicView } from './components/TopicView';
 import { SearchModal } from './components/SearchModal';
 import { ClusterCalculatorView } from './components/ClusterCalculatorView';
 import { SparkConfView } from './components/SparkConfView';
+import { applyRouteSeo, RouteState } from './utils/seo';
 
 const FunctionsLabView = lazy(() =>
   import('./components/FunctionsLabView').then((m) => ({ default: m.FunctionsLabView }))
@@ -20,11 +21,7 @@ const StudyHubView = lazy(() =>
   import('./components/StudyHubView').then((m) => ({ default: m.StudyHubView }))
 );
 
-function parseRouteFromHash(): {
-  mode: 'home' | 'functions' | 'sql-functions' | 'study-hub' | 'calculator' | 'spark-conf' | 'topic';
-  topicId: string | null;
-  subId: string | null;
-} {
+function parseRouteFromHash(): RouteState {
   const hash = window.location.hash;
   if (hash === '#/functions') {
     return { mode: 'functions', topicId: null, subId: null };
@@ -66,11 +63,7 @@ export function App() {
     return saved === 'dark' ? 'dark' : 'light';
   });
 
-  const [route, setRoute] = useState<{
-    mode: 'home' | 'functions' | 'sql-functions' | 'study-hub' | 'calculator' | 'spark-conf' | 'topic';
-    topicId: string | null;
-    subId: string | null;
-  }>(() => parseRouteFromHash());
+  const [route, setRoute] = useState<RouteState>(() => parseRouteFromHash());
   const activeTopicId = route.mode === 'topic' ? route.topicId : null;
   const isFunctionsLab = route.mode === 'functions';
   const isSqlFunctions = route.mode === 'sql-functions';
@@ -97,6 +90,11 @@ export function App() {
     else root.classList.remove('dark');
     localStorage.setItem('animatedpyspark_theme_v2', theme);
   }, [theme]);
+
+  // Update dynamic title, meta description, Open Graph, and JSON-LD schema per route
+  useEffect(() => {
+    applyRouteSeo(route);
+  }, [route]);
 
   // Persist completion
   useEffect(() => {
@@ -271,7 +269,10 @@ export function App() {
                   </div>
                 }
               >
-                <FunctionsLabView initialFunctionId={route.subId} />
+                <FunctionsLabView
+                  initialFunctionId={route.subId}
+                  onSelectFunctionUrl={openFunctionsLab}
+                />
               </Suspense>
             ) : isSqlFunctions ? (
               <Suspense
@@ -281,7 +282,10 @@ export function App() {
                   </div>
                 }
               >
-                <SqlFunctionsPracticeView initialTarget={route.subId} />
+                <SqlFunctionsPracticeView
+                  initialTarget={route.subId}
+                  onSelectFunctionUrl={openSqlFunctions}
+                />
               </Suspense>
             ) : isStudyHub ? (
               <Suspense

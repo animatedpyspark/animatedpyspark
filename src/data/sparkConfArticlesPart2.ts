@@ -3,9 +3,9 @@ import { SparkConfArticle } from './sparkConfArticlesPart1';
 export const SPARK_CONF_ARTICLES_PART2: Record<string, SparkConfArticle> = {
   'conf-auto-broadcast': {
     confId: 'conf-auto-broadcast',
-    headline: 'Eliminating 900 GB Shuffles: How spark.sql.autoBroadcastJoinThreshold Picks Your Join Plan',
+    headline: 'Stopping 900 GB Shuffles: How spark.sql.autoBroadcastJoinThreshold Picks Your Join Plan',
     subheadline:
-      'Why Spark defaults to only 10 MB — and how raising it to 50–200 MB replaces slow SortMergeJoins with zero-shuffle BroadcastHashJoins.',
+      'Why Spark still caps auto-broadcasts at 10 MB — and when bumping the ceiling to 50–200 MB swaps SortMergeJoin for zero-shuffle BroadcastHashJoin.',
     readTimeMin: 6,
     simMode: 'join-broadcast',
     simInitial: {
@@ -27,31 +27,31 @@ export const SPARK_CONF_ARTICLES_PART2: Record<string, SparkConfArticle> = {
       defaultToggle: false,
     },
     tldr: [
-      'BroadcastHashJoin keeps the multi-TB Fact table 100% stationary — zero network shuffle!',
-      'Default `autoBroadcastJoinThreshold` is only `10 MB`, forcing huge `SortMergeJoin` shuffles on typical `20–150 MB` enterprise lookup tables.',
-      'Be careful: a 60 MB compressed Parquet file can expand 5x (~300 MB) in Java Heap `HashedRelation`, triggering Executor/Driver OOM if threshold is blind!',
+      '`BroadcastHashJoin` pins the multi-TB Fact table in place on reading executors — zero network shuffle across the cluster.',
+      'The `10 MB` default ceiling forces full `SortMergeJoin` shuffles on everyday `20–150 MB` enterprise lookup tables.',
+      'Disk size lies: a `60 MB` Snappy Parquet file can inflate 5x to `~300 MB` of JVM objects inside `HashedRelation` and crash executors with OOM.',
     ],
     storyHook:
-      'Picture joining a 900 GB Logistics Shipments Fact table with a 64 MB Hub Locations table. Because `64 MB > 10 MB`, Spark shrugs, serializes **all 900 GB** across the cluster network via `SortMergeJoin`, sorts both tables on disk, and takes 34 minutes — all because a single configuration limit was still at its 2015 default of 10 MB.',
+      'Picture joining a 900 GB Logistics Shipments table against a 64 MB Hub Locations lookup. Because 64 MB sits above the `10 MB` threshold, Spark shrugs and picks `SortMergeJoin`.\n\nInstead of copying one small lookup table, the cluster ships **all 900 GB** across the network, sorts both sides on disk, and burns 34 minutes — all over a conservative default from 2015.',
     howInternallyWorks: {
-      heading: 'How Driver Collection, TorrentBroadcast, and Compressed Expansion Actually Work',
+      heading: 'How Driver Collection, TorrentBroadcast, and Parquet Inflation Interact',
       paragraphs: [
-        'During Catalyst physical planning, Spark checks `CBO` / table file statistics (`sizeInBytes`) on both sides of an Equi-Join. If `smallTable.sizeInBytes <= spark.sql.autoBroadcastJoinThreshold`, Catalyst selects `BroadcastHashJoin`.',
-        'At runtime, the Driver collects every partition of the small dimension table over Netty, builds a read-only in-memory hash table (`HashedRelation`), slices it into 4 MB Torrent chunks (`spark.broadcast.blockSize`), and clones it peer-to-peer (`TorrentBroadcast`) so Executors avoid hitting Driver bottleneck simultaneously.',
-        'The catch? Parquet uses snappy/zstd dictionary encoding on disk! A 60 MB `.parquet` file can inflate to **300–400 MB of JVM objects** inside Driver and EVERY Executor simultaneously. Always verify actual SQL UI "BroadcastExchange data size" before pushing threshold > 200 MB.',
+        'During Catalyst physical planning, Spark checks table size statistics (`sizeInBytes`) on both sides of an equi-join. Think of it like a warehouse shipping floor: if the lookup sheet fits in a pocket folder (`<= spark.sql.autoBroadcastJoinThreshold`), Spark mails copies to every packing station instead of hauling 900 GB of pallets across docks.',
+        'At runtime, the Driver pulls every partition of that small table over Netty and builds one read-only hash table (`HashedRelation`). It slices the table into 4 MB chunks (`spark.broadcast.blockSize`) and distributes them peer-to-peer via `TorrentBroadcast` so 200 executors do not overwhelm the Driver\'s single network card at once.',
+        'Here is where things get tricky: Parquet stores columns compressed and dictionary-encoded on disk. A tidy 64 MB `.parquet` file can expand 4x to 6x into **250–380 MB of live JVM objects** inside the Driver and every single Executor simultaneously.\n\nDisk size lies. Always check **BroadcastExchange data size** in the Spark UI SQL tab before pushing this threshold above 200 MB.',
       ],
       bulletSteps: [
         {
-          title: 'Set `-1` to Force Disable Broadcasts',
-          detail: 'Emergency escape hatch when CBO underestimates a huge filtered CTE and causes Driver OOM.',
+          title: 'Set `-1` as an Emergency Brake',
+          detail: 'Setting `-1` turns off automatic broadcasts completely when Catalyst misjudges a filtered CTE and blows up the Driver.',
         },
         {
-          title: 'Explicit `.hint("broadcast")` Power Move',
-          detail: 'Lets you broadcast ONE specific table cleanly without globally inflating threshold for unsafe tables.',
+          title: 'Target One Table With `.hint("broadcast")`',
+          detail: 'Broadcasts a single trusted lookup table without raising the global ceiling for every unsafe query in the same session.',
         },
         {
-          title: 'AQE Dynamic Upgrade',
-          detail: 'With AQE enabled, even if table starts at 500 MB, filtering down < threshold flips SortMerge -> Broadcast live!',
+          title: 'AQE Runtime Plan Flip',
+          detail: 'With AQE on, a 500 MB dimension table that shrinks below the threshold after filtering switches from SortMerge to Broadcast between stages.',
         },
       ],
     },
@@ -60,31 +60,31 @@ export const SPARK_CONF_ARTICLES_PART2: Record<string, SparkConfArticle> = {
       code: `# Default spark.sql.autoBroadcastJoinThreshold = 10 MB
 # hub_dim = 64 MB Parquet -> Spark picks SortMergeJoin!
 shipments.join(hub_dim, "hub_id").write.parquet("enriched/")`,
-      issue: 'Both 900 GB Fact table and 64 MB Dim table undergo full cluster network Sort-Merge Shuffle (34 min).',
+      issue: 'Both the 900 GB Fact table and 64 MB Dimension table undergo a full cluster Sort-Merge shuffle (34 min).',
     },
     afterCode: {
-      title: 'Tuned Broadcast Threshold (Zero Fact Shuffle!)',
+      title: 'Tuned Broadcast Threshold (Zero Fact Shuffle)',
       code: `spark.conf.set("spark.sql.autoBroadcastJoinThreshold", 128 * 1024 * 1024)  # 128 MB
 shipments.join(hub_dim, "hub_id").write.parquet("enriched/")`,
-      benefit: 'Fact table stays local on reading executors; 64 MB dim clones once -> 4.2 min runtime!',
+      benefit: 'The 900 GB Fact table never leaves its reading executors; the 64 MB lookup clones once and finishes in 4.2 min.',
     },
     incidentTimeline: [
-      'Nightly logistics join shuffled 900 GB for a tiny 64 MB warehouse lookup table.',
-      'Checked Spark UI SQL tab: `SortMergeJoin` with two full `Exchange hashpartitioning` blocks.',
-      'Raised `autoBroadcastJoinThreshold` to 128 MB -> plan swapped cleanly to `BroadcastHashJoin`, cutting SLA from 34m -> 4.2m.',
+      'Nightly logistics job shuffled 900 GB just to attach a 64 MB warehouse lookup table.',
+      'Spark UI SQL tab showed `SortMergeJoin` preceded by two full `Exchange hashpartitioning` blocks.',
+      'Raised `autoBroadcastJoinThreshold` to 128 MB; the physical plan flipped to `BroadcastHashJoin` and cut runtime from 34m to 4.2m.',
     ],
-    formulaOrRule: 'Broadcast Safely When: Compressed Size × 4 <= Driver/Executor Heap × 0.15 (usually <= 150–200 MB compressed).',
+    formulaOrRule: 'Broadcast Safely When: Compressed Parquet Size × 5 <= Driver/Executor Heap × 0.15 (usually <= 150–200 MB on disk).',
     commonMistakes: [
-      'Setting autoBroadcastJoinThreshold to 2 GB — blows up Driver JVM and Executor heaps simultaneously!',
-      'Using Outer Join mismatches: Left Outer Join CANNOT broadcast the Left side!',
+      'Cranking `autoBroadcastJoinThreshold` to 2 GB — crashes the Driver and every Executor JVM at the exact same instant.',
+      'Expecting Outer Joins to broadcast the preserved side — a `LEFT OUTER JOIN` can only broadcast the right table, never the left.',
     ],
   },
 
   'conf-broadcast-timeout': {
     confId: 'conf-broadcast-timeout',
-    headline: 'Solving "Could Not Execute Broadcast in 300 Secs": Tuning broadcastTimeout & crossJoin Safety',
+    headline: 'Fixing "Could Not Execute Broadcast in 300 Secs": broadcastTimeout and crossJoin Safety',
     subheadline:
-      'Why filtered CTEs trigger 5-minute broadcast timeouts — and when to extend the timer vs materialize upstream.',
+      'Why a 4 MB lookup times out at minute five — and when to extend the countdown vs materialize the upstream subquery.',
     readTimeMin: 5,
     simMode: 'join-broadcast',
     simInitial: {
@@ -106,32 +106,32 @@ shipments.join(hub_dim, "hub_id").write.parquet("enriched/")`,
       defaultToggle: true,
     },
     tldr: [
-      'Spark puts a strict `300s` (5-minute) ceiling on Driver collecting and building any broadcast branch.',
-      'If the small broadcast side depends on an expensive upstream scan/agg taking 330s, Spark kills the entire job with TimeoutException.',
-      'Either raise `broadcastTimeout=600` (if the scan genuinely needs 6 min) OR materialize the filtered dimension table cleanly first!',
-      'Keep `spark.sql.crossJoin.enabled=false` — unintentional cross joins spawn catastrophic O(N × M) Nested Loops.',
+      'Spark enforces a hard `300s` ceiling for the Driver to materialize, collect, and build any broadcast branch.',
+      'Every upstream S3 scan, filter, and aggregation feeding that branch burns the same 300-second clock — not just the final network transfer.',
+      'Either raise `broadcastTimeout=600` when the scan genuinely takes 6 minutes, or materialize the filtered dimension before the join.',
+      'Leave `spark.sql.crossJoin.enabled=false` so accidental joins missing an `ON` key fail fast instead of launching O(N × M) loops.',
     ],
     storyHook:
-      'A pipeline joins a massive Orders stream against a tiny 4 MB Cohort Filter DataFrame. Yet instead of running fast, it blows up cleanly at the exact 5-minute mark with: `SparkException: Could not execute broadcast in 300 secs`. How could 4 MB take 5 minutes to broadcast?! Because calculating those 4 MB required scanning 300 GB of raw event history first!',
+      'A pipeline joins a massive Orders stream against a tiny 4 MB Cohort Filter DataFrame. Instead of finishing in seconds, it aborts right at minute five: `SparkException: Could not execute broadcast in 300 secs`.\n\nHow can shipping 4 MB across a local cluster take five full minutes? Because the 4 MB didn\'t exist yet — Spark had to scan and aggregate 300 GB of raw event history while the broadcast timer was already ticking.',
     howInternallyWorks: {
       heading: 'Why Broadcast Futures Race Against Upstream Subquery Compute',
       paragraphs: [
-        'In Spark SQL, `BroadcastExchangeExec` spawns an asynchronous background `Future` to execute the child DAG computing that small branch and return the built `HashedRelation` back to the Driver.',
-        'The Driver calls `ThreadUtils.awaitResult(broadcastFuture, 300.seconds)`. This 300-second countdown INCLUDES all time spent reading S3, filtering rows, and doing intermediate shuffles for the dimension subquery itself — NOT just transferring the final 4 MB!',
-        'Meanwhile, `spark.sql.crossJoin.enabled=false` stops accidental joins without `ON` conditions (`df1.join(df2)`) from triggering `BroadcastNestedLoopJoin` Cartesian loops.',
+        'In Spark SQL, `BroadcastExchangeExec` spins off an asynchronous `Future` to execute the child DAG of the small join side and ship the built `HashedRelation` back to the Driver.',
+        'The Driver blocks on `ThreadUtils.awaitResult(broadcastFuture, 300.seconds)`. That countdown starts the moment the query launches — so S3 listing, Parquet reads, filters, and any upstream shuffles all burn down that single 300-second fuse.\n\nOn busy shared YARN or Kubernetes queues, waiting 60 seconds just for executor allocation leaves only 4 minutes for compute.',
+        'Meanwhile, `spark.sql.crossJoin.enabled=false` acts as a guardrail against missing join predicates (`df1.join(df2)`), rejecting accidental Cartesian `BroadcastNestedLoopJoin` explosions at compile time.',
       ],
       bulletSteps: [
         {
-          title: 'Timeout Includes Upstream Work',
-          detail: 'Any CTE/subquery feeding a Broadcast counts against the single 300s wall-clock timer.',
+          title: 'Clock Includes All Upstream Stages',
+          detail: 'Spark UI shows the failure inside Stage 0 (`BroadcastExchange`) before the join stage ever starts running.',
         },
         {
-          title: 'Best Fix: Persist or Materialize Dim',
-          detail: 'Running `.localCheckpoint()` or `.cache()` + `.count()` before the join avoids timeout AND speeds retries.',
+          title: 'Better Fix: Materialize Upstream',
+          detail: 'Running `.localCheckpoint()` or writing a small temp table + `.count()` before the join avoids the timeout and speeds retries.',
         },
         {
-          title: 'Intentional Cross Joins',
-          detail: 'Never flip `crossJoin.enabled=true` globally — use explicit `df1.crossJoin(df2)` where intentional!',
+          title: 'Keep Cross Joins Explicit',
+          detail: 'Leave `crossJoin.enabled=false` globally and call `df1.crossJoin(df2)` at the exact spot where a Cartesian product is deliberate.',
         },
       ],
     },
@@ -140,31 +140,31 @@ shipments.join(hub_dim, "hub_id").write.parquet("enriched/")`,
       code: `cohort = raw_events_300gb.filter("cohort_flag = true").select("user_id").distinct()
 orders.join(F.broadcast(cohort), "user_id").write.parquet("out/")
 # Boom at 300s while raw_events_300gb is still scanning!`,
-      issue: 'Driver broadcast await timer expires at 300 seconds before cohort finishes aggregating.',
+      issue: 'The Driver await timer expires at 300 seconds before the 300 GB cohort scan finishes aggregating.',
     },
     afterCode: {
       title: 'Safe Timeout + Pre-Materialized Dimension',
       code: `spark.conf.set("spark.sql.broadcastTimeout", "600")
 cohort = raw_events_300gb.filter("cohort_flag = true").select("user_id").distinct()
 orders.join(F.broadcast(cohort), "user_id").write.parquet("out/")`,
-      benefit: 'Gives Driver headroom for heavy upstream filters, or combine with upstream caching for sub-minute joins.',
+      benefit: 'Gives the Driver 10 minutes of runway for heavy upstream filters, or pairs with upstream caching for sub-minute joins.',
     },
     incidentTimeline: [
-      'Healthcare cohort filter scanned 300 GB down to 12 MB taking ~340 seconds on busy shared YARN queues.',
-      'Hit hardcoded 300s timeout daily whenever queue contention delayed Stage 0 by even 40 seconds.',
-      'Materialized cohort + set `broadcastTimeout=600` -> 100% reliable completion in 5.8 min.',
+      'Healthcare cohort filter scanned 300 GB down to 12 MB, taking ~340 seconds on busy shared YARN queues.',
+      'Whenever queue contention delayed Stage 0 by even 40 seconds, the job died at the hardcoded 300s ceiling.',
+      'Pre-materialized the cohort and set `broadcastTimeout=600`; job held 100% reliability in 5.8 min.',
     ],
-    formulaOrRule: 'Default 300s = fine for static lookup tables; set 600s–900s (or materialize) when broadcasting filtered multi-hundred-GB CTEs.',
+    formulaOrRule: 'Keep 300s for static lookup tables; bump to 600s–900s (or materialize first) when broadcasting filtered multi-hundred-GB CTEs.',
     commonMistakes: [
-      'Raising broadcastTimeout to 3600s when Catalyst actually picked the WRONG huge 20 GB table to broadcast!',
+      'Cranking `broadcastTimeout` to 3600s when Catalyst actually misread statistics and tried to broadcast a 20 GB table.',
     ],
   },
 
   'conf-max-partition-bytes': {
     confId: 'conf-max-partition-bytes',
-    headline: 'Taming Small Files & Task Scheduling Overhead: maxPartitionBytes + openCostInBytes',
+    headline: 'Taming Small Files and Task Lag: maxPartitionBytes + openCostInBytes',
     subheadline:
-      'Control how Spark turns cloud object stores (S3/ADLS) into parallel tasks — turning 62,000 tiny reads into 4,100 smooth waves.',
+      'Control how Spark bins cloud objects into parallel read tasks — packing 62,000 tiny S3 files down into 4,100 steady tasks.',
     readTimeMin: 6,
     simMode: 'io-pruning-files',
     simInitial: {
@@ -187,27 +187,27 @@ orders.join(F.broadcast(cohort), "user_id").write.parquet("out/")`,
       defaultBadToggle: true,
     },
     tldr: [
-      '`maxPartitionBytes` (default 128 MB) caps max uncompressed byte slices packed into ONE Map Read Task.',
-      '`openCostInBytes` (default 4 MB) adds virtual cost per file so tiny 500 KB files pack cleanly together into ONE partition task.',
-      'At 1 TB+ scale, bumping `maxPartitionBytes` to 256 MB halves task count and slices Driver RPC scheduling lag cleanly!',
+      '`maxPartitionBytes` (default 128 MB) caps how many uncompressed bytes Spark packs into one Stage 0 read task.',
+      '`openCostInBytes` (default 4 MB) pads every file\'s virtual size so tiny 1–2 MB files bundle together into a single executor task.',
+      'At 1 TB+ scale on wide Parquet, bumping `maxPartitionBytes` to 256 MB halves read task counts and cuts Driver RPC scheduling lag.',
     ],
     storyHook:
-      'Suppose an upstream Kafka connector dumps 62,000 tiny 2 MB Parquet files into S3 every day. If you configure `openCostInBytes=0` or small split thresholds, Spark launches 62,000 separate Read Tasks! Executors spend 90% of CPU doing TLS/HTTP `HEAD/GET` round-trips against S3 instead of crunching actual columns.',
+      'An upstream Kafka sink dumps 62,000 tiny 2 MB Parquet files into S3 every day. If `openCostInBytes` is zero or split caps stay too small, Spark spawns tens of thousands of separate read tasks.\n\nThink of sending a warehouse forklift out from the loading dock to fetch one envelope at a time. Executors burn 90% of CPU doing TLS handshakes and S3 `HEAD`/`GET` round-trips instead of reading column data.',
     howInternallyWorks: {
-      heading: 'How FilePartition Bin-Packing Groups & Splits Cloud Files',
+      heading: 'How FilePartition Bin-Packing Groups Tiny Files and Splits Huge Ones',
       paragraphs: [
-        'Before Stage 0 launches, Spark’s `FileSourceScanExec` lists files in S3/ADLS/HDFS and computes `paddedSize = fileBytes + spark.sql.files.openCostInBytes` (default 4 MB).',
-        'Spark sorts files largest-first and packs them greedily into `FilePartition` bins up to `maxBytes = max(maxPartitionBytes, totalBytes / defaultParallelism)`. When you have 1 MB files and `openCost=4 MB`, each file consumes `1 + 4 = 5 MB` of virtual bin budget — stuffing ~25 tiny files neatly into ONE 128 MB task (`51` files inside `256 MB`)!',
-        'On large 1 TB–10 TB tables composed of healthy 500 MB–1 GB Parquet files, Spark ALSO slices large splittable Parquet row-groups into chunks of `maxPartitionBytes` (`128 MB` or `256 MB`). Using `256 MB` halves total Map tasks (`8,000 -> 4,000`), slashing execution waves (`R = T / (E × C)`)!',
+        'Before Stage 0 launches, `FileSourceScanExec` lists objects in S3 or ADLS and adds virtual padding to every file: `paddedSize = fileBytes + spark.sql.files.openCostInBytes` (default 4 MB).',
+        'Spark sorts files largest-first and packs them greedily into `FilePartition` bins up to `maxPartitionBytes`. With 2 MB files and `openCostInBytes=8 MB`, each file eats `2 + 8 = 10 MB` of virtual bin budget — stuffing ~25 tiny files into one 256 MB task instead of 25 separate HTTP requests.',
+        'On healthy 500 MB–1 GB Parquet files at multi-TB scale, Spark slices row groups into chunks of `maxPartitionBytes`. Raising it from 128 MB to 256 MB cuts Stage 0 task count in half (`8,000 -> 4,000`), reducing task waves (`R = Tasks / Cores`) and Driver scheduling overhead.\n\nNotice the trade-off: if median task time in Spark UI is under 500 ms with big **Scheduler Delay** bars, partitions are too small. Go the other way on wide nested JSON or array-heavy Parquet — 256 MB compressed on disk can unpack past 3 GB in JVM heap and OOM executors.',
       ],
       bulletSteps: [
         {
-          title: 'Tiny Files Packing Formula',
-          detail: 'Files per task ≈ `maxPartitionBytes / (avgFileSize + openCostInBytes)`. Larger openCost reduces S3 HTTP thrashing.',
+          title: 'Tiny File Packing Formula',
+          detail: 'Files per task ≈ `maxPartitionBytes / (avgFileSize + openCostInBytes)`. Raising `openCostInBytes` stops S3 HTTP thrashing.',
         },
         {
-          title: 'Beware Deep Nested JSON/Structs',
-          detail: 'Never push `maxPartitionBytes > 128 MB` on complex wide nested Parquet/JSON; 256 MB compressed on disk can bloat > 3 GB in JVM heap!',
+          title: 'Wide Nested Schema Cap',
+          detail: 'Keep `maxPartitionBytes <= 64–128 MB` when columns carry deep arrays, maps, or wide JSON strings that bloat in heap.',
         },
       ],
     },
@@ -216,31 +216,31 @@ orders.join(F.broadcast(cohort), "user_id").write.parquet("out/")`,
       code: `# Reading 62,000 tiny 2 MB Parquet files with conservative splits
 spark.conf.set("spark.sql.files.maxPartitionBytes", 64 * 1024 * 1024)
 df = spark.read.parquet("s3a://bronze/iot_tiny_files/")`,
-      issue: 'Launches ~28,000 read tasks on 200 cores -> 9+ minutes lost purely opening cloud HTTP files & scheduling.',
+      issue: 'Spawns ~28,000 read tasks across 200 cores -> 9+ minutes lost opening cloud HTTP files and scheduling tasks.',
     },
     afterCode: {
       title: '256 MB Bin-Packing + 8 MB Open Cost',
       code: `spark.conf.set("spark.sql.files.maxPartitionBytes", 256 * 1024 * 1024)
 spark.conf.set("spark.sql.files.openCostInBytes", 8 * 1024 * 1024)
 df = spark.read.parquet("s3a://bronze/iot_tiny_files/")`,
-      benefit: 'Combines ~16 tiny files cleanly per single task -> 4,100 smooth tasks finishing read 3.7x faster!',
+      benefit: 'Bundles ~16 tiny files into each read task -> 4,100 steady tasks finish Stage 0 reads 3.7x faster (2.4 min).',
     },
     incidentTimeline: [
       'Bronze ingestion job read 62,000 fragmented streaming micro-files on S3 across 200 cores.',
-      'Driver task launch delay & S3 GET metadata latency took 9 minutes before transformations even started.',
-      'Set maxPartitionBytes=256 MB + openCostInBytes=8 MB -> read stage completed in 2.4 minutes cleanly.',
+      'Spark UI Stage 0 showed 28,000 tasks spending 9 minutes in Driver scheduling delay and S3 `GET` opens.',
+      'Set `maxPartitionBytes=256 MB` and `openCostInBytes=8 MB`; read stage finished in 2.4 minutes.',
     ],
-    formulaOrRule: 'Standard 1 TB Parquet: 128–256 MB. Wide Nested Arrays/Maps: keep <= 64–128 MB.',
+    formulaOrRule: 'Healthy 1 TB Parquet: 128–256 MB splits. Deep Nested Arrays/Maps: cap at 64–128 MB.',
     commonMistakes: [
-      'Confusing `.csv.gz` behavior: gzipped files CANNOT be split across tasks regardless of maxPartitionBytes — 1 50 GB `.csv.gz` runs on 1 core!',
+      'Expecting `maxPartitionBytes` to split `.csv.gz` files — gzip is non-splittable, so a single 50 GB `.csv.gz` runs on 1 core.',
     ],
   },
 
   'conf-parquet-pushdown-dpp': {
     confId: 'conf-parquet-pushdown-dpp',
-    headline: 'Reading 95% Less Cloud Data: Parquet Filter Pushdown & Dynamic Partition Pruning (DPP)',
+    headline: 'Skipping 95% of Cloud Storage: Parquet Filter Pushdown and Dynamic Partition Pruning',
     subheadline:
-      'The fastest query optimization isn’t faster CPUs — it’s skipping 1,733 S3 folders completely before reading a single byte.',
+      'The biggest read speedup is not faster CPUs — it is skipping 1,733 S3 folders before reading a single byte.',
     readTimeMin: 6,
     simMode: 'io-pruning-files',
     simInitial: {
@@ -262,27 +262,27 @@ df = spark.read.parquet("s3a://bronze/iot_tiny_files/")`,
       defaultToggle: true,
     },
     tldr: [
-      'Static Partition Pruning skips folders matching literal `WHERE` predicates (`WHERE dt = "2025-12-01"`).',
-      'Parquet Filter Pushdown reads only row-group min/max footer stats and skips entire multi-MB blocks.',
-      'Dynamic Partition Pruning (`DPP`) bridges joins — forwarding runtime filtered Dimension keys directly into the Fact table scan!',
-      'CRITICAL: Wrapping partition keys in `F.date_format()` or Python UDFs breaks ALL pruning instantly!',
+      'Static Partition Pruning skips folders directly when `WHERE` filters target bare partition columns (`dt >= "2025-10-01"`).',
+      'Parquet Filter Pushdown inspects row-group `min`/`max` footers first and skips whole multi-MB blocks without decompressing them.',
+      'Dynamic Partition Pruning (`DPP`) executes a small filtered Dimension branch first and injects matching keys into the Fact table scan.',
+      'Wrapping partition columns in `F.date_format()`, `F.substring()`, or Python UDFs kills both pruning mechanisms on the spot.',
     ],
     storyHook:
-      'A BI dashboard joins a 14 TB `sales_fact` table (partitioned daily across 5 years = 1,825 S3 folders) against `dim_date WHERE fiscal_quarter = "Q4_2025"`. Even though only 92 folders belong to Q4, legacy Spark couldn’t know WHICH dates match `Q4_2025` at parse time — so it brute-force scanned all 14 terabytes!',
+      'A BI query joins a 14 TB `sales_fact` table — split across 5 years into 1,825 daily S3 folders — against `dim_date WHERE fiscal_quarter = "Q4_2025"`. Only 92 folders belong to Q4.\n\nYet Spark cannot see which dates match `Q4_2025` at SQL parse time, because that filter lives on the dimension table. Think of hunting for October receipts by opening every binder in a 5-year filing cabinet instead of reading the year tabs first.',
     howInternallyWorks: {
-      heading: 'How Parquet Row-Group Footers & DPP Join Injection Skip 95% I/O',
+      heading: 'How Parquet Row-Group Footers and DPP Join Injection Skip 95% I/O',
       paragraphs: [
-        'Inside `.parquet` files, data lives in Columnar Row Groups (~128 MB chunks) accompanied by footer metadata recording exact `min` and `max` values for each column. When `spark.sql.parquet.filterPushdown=true` + `enableVectorizedReader=true` are active, Executors check the footer first: if `WHERE amount > 5000` hits a Row Group with `max(amount) = 240`, Spark skips the entire block seamlessly!',
-        'Meanwhile, for Star Schema joins (`fact.join(dim_filtered, "date_key")`), **Dynamic Partition Pruning (DPP)** runs the small `dim_date` broadcast branch FIRST, gathers the matching `date_key` values (`[2025-10-01 .. 2025-12-31]`), and injects a live `DynamicPruningExpression` right inside `fact`’s FileScan before a single Fact partition folder is even listed!',
+        'Inside `.parquet` files, rows sit in Columnar Row Groups (~128 MB chunks) indexed by a trailing footer holding exact `min` and `max` values for every column. With `filterPushdown=true` and `enableVectorizedReader=true`, executors read only that small footer first: if `WHERE amount > 5000` hits a Row Group with `max(amount) = 240`, Spark skips the entire block untouched.',
+        'For Star Schema joins (`fact.join(dim_filtered, "dt")`), **Dynamic Partition Pruning (DPP)** bridges the gap between tables. Spark executes the small `dim_date` broadcast branch first, gathers the matching `dt` keys (`[2025-10-01 .. 2025-12-31]`), and injects a live `DynamicPruningExpression` right inside `fact`\'s `Scan parquet` node.\n\nThe unrelated 1,733 S3 folders never even get opened. In Spark UI SQL tab, check the `Scan parquet` metrics for `number of partitions read` and `dynamicpruningexpression`.',
       ],
       bulletSteps: [
         {
-          title: 'What Must Stay Clean for DPP to Fire',
-          detail: 'Fact table MUST be partitioned by join key, join must be Inner/Left-Semi on Dim broadcast side, and DPP=true.',
+          title: 'Conditions Required for DPP to Fire',
+          detail: 'The Fact table must be partitioned on the join column, the join must be Inner or Left-Semi on the broadcast side, and DPP must be `true`.',
         },
         {
-          title: 'How Engineers Accidentally Break It',
-          detail: '`df.filter(F.year("dt") == 2025)` hides `dt` inside a black-box expression — write `F.col("dt").between("2025-01-01", "2025-12-31")` instead!',
+          title: 'How Engineers Accidentally Break Pruning',
+          detail: 'Writing `F.year("dt") == 2025` hides `dt` inside an expression — write `F.col("dt").between("2025-01-01", "2025-12-31")` instead.',
         },
       ],
     },
@@ -290,32 +290,32 @@ df = spark.read.parquet("s3a://bronze/iot_tiny_files/")`,
       title: 'Pruning Killed by Expression Wrapping / DPP Off',
       code: `# Wrapping partition col in substr/udf OR disabling DPP forces full 14 TB scan!
 sales_fact.filter(F.substring("dt", 1, 7) == "2025-10")`,
-      issue: 'Catalyst cannot push substring() down to S3 partition folders -> scans all 1,825 daily directories (22 min).',
+      issue: 'Catalyst cannot map `substring()` back to S3 folder names, forcing a brute-force scan across all 1,825 daily folders (22 min).',
     },
     afterCode: {
-      title: 'Clean SARGable Filter + Dynamic Partition Pruning Enabled',
+      title: 'Bare SARGable Filter + Dynamic Partition Pruning Enabled',
       code: `spark.conf.set("spark.sql.parquet.filterPushdown", "true")
 spark.conf.set("spark.sql.optimizer.dynamicPartitionPruning.enabled", "true")
 sales_fact.join(dim_date.filter("quarter = 'Q4_2025'"), "dt")  # Skips 95% S3 paths!`,
-      benefit: 'Scans ONLY 92 matching folders -> 95% cloud I/O cut, finishes in 1.8 min!',
+      benefit: 'Injects Q4 date keys before Fact scan -> reads only 92 folders (95% less I/O) and finishes in 1.8 min.',
     },
     incidentTimeline: [
-      'Retail BI reporting joined 14 TB 5-year sales fact table with filtered fiscal quarter dimension.',
-      'Spark UI SQL tab revealed Scan parquet reading 1,825 partitions instead of 92.',
-      'Removed `date_format` expression cast + enabled DPP -> read only 92 partitions -> 22 min dropped cleanly to 1.8 min.',
+      'Retail BI job joined a 14 TB 5-year sales fact table with a filtered fiscal quarter dimension.',
+      'Spark UI SQL tab showed `Scan parquet` reading all 1,825 partitions instead of 92.',
+      'Replaced `date_format` wrapping with bare equality keys and enabled DPP; scanned 92 partitions and dropped runtime from 22 min to 1.8 min.',
     ],
-    formulaOrRule: 'Always write SARGable predicates (`col >= lit AND col < lit`) directly on bare partition & Z-Order columns.',
+    formulaOrRule: 'Write SARGable range predicates (`col >= lit AND col < lit`) directly on bare partition and Z-Order columns.',
     commonMistakes: [
-      'Wrapping date columns in `F.to_date()` or `F.substring()` inside `.filter()`.',
-      'Enabling `spark.sql.parquet.mergeSchema=true` globally when schemas match — forces Driver to read footers of EVERY file!',
+      'Wrapping partition columns in `F.to_date()`, `F.year()`, or `F.substring()` inside `.filter()`.',
+      'Enabling `spark.sql.parquet.mergeSchema=true` globally when schemas match — forces the Driver to read footers of every single file at plan time.',
     ],
   },
 
   'conf-delta-optimize-write': {
     confId: 'conf-delta-optimize-write',
-    headline: 'Stopping Small-File Pollution at Write Time: Delta optimizeWrite & maxRecordsPerFile',
+    headline: 'Stopping Small-File Sprawl at Write Time: Delta optimizeWrite and maxRecordsPerFile',
     subheadline:
-      'How an innocuous daily append with 500 shuffle partitions creates 25,000 tiny 200 KB files every single night — and how to prevent it.',
+      'Why a daily append with 500 shuffle tasks drops 25,000 tiny 200 KB files on S3 every night — and how pre-write bin-packing stops it.',
     readTimeMin: 5,
     simMode: 'io-pruning-files',
     simInitial: {
@@ -337,27 +337,27 @@ sales_fact.join(dim_date.filter("quarter = 'Q4_2025'"), "dt")  # Skips 95% S3 pa
       defaultToggle: true,
     },
     tldr: [
-      'Writing `P` Spark partitions into `K` `partitionBy` output folders multiplies file output up to `P × K` tiny files!',
-      'Enabling `optimizeWrite` (Databricks Delta) performs a quick adaptive bin-pack before committing cloud files, outputting clean `128–512 MB` files.',
-      'On open-source Apache Spark / Iceberg / Parquet, combine `.repartition(K, "part_col")` or `maxRecordsPerFile` + scheduled compaction.',
+      'Writing `P` Spark shuffle tasks into `K` `partitionBy` output folders multiplies file output up to `P × K` tiny shards.',
+      '`optimizeWrite` (Databricks Delta) inserts an adaptive shuffle right before object storage writes, producing dense `128–512 MB` files.',
+      'On open-source Spark, Iceberg, or plain Parquet, pair `.repartition(N, "part_col")` with `maxRecordsPerFile` and scheduled compaction.',
     ],
     storyHook:
-      'Why do analytics teams end up running expensive weekend compaction jobs just to survive Monday dashboards? Because of silent **file multiplication**: if 500 active reducer tasks each contain rows across 50 country folders when `.partitionBy("country")` fires, EVERY reducer writes 50 tiny 200 KB files = **25,000 files per run**!',
+      'Why do analytics teams burn weekend clusters running compaction jobs just so Monday dashboards stay alive? Blame the **`P × K` file multiplier**.\n\nWhen 500 active reducer tasks each hold rows across 50 countries and `.partitionBy("country")` fires, every reducer acts like a mail sorter opening 50 bags at once. Each worker drops a 200 KB file into every folder — creating **25,000 tiny files in one run**.',
     howInternallyWorks: {
-      heading: 'How Pre-Commit Bin-Packing Tames the `P × K` Explosion',
+      heading: 'How Pre-Commit Bin-Packing Stops the P × K File Explosion',
       paragraphs: [
-        'Without coordination, a Spark `DataFrameWriter.partitionBy("country")` task opens up to `K` parallel output streams — one per unique partition key appearing in that task’s memory slice!',
-        'On Databricks Delta Lake, setting `spark.databricks.delta.optimizeWrite.enabled=true` injects a lightweight adaptive shuffle step RIGHT BEFORE writing object storage (`OptimizeWriteExchange`) — routing identical folder keys together so each partition folder receives **1–2 consolidated ~128 MB–1 GB files** instead of 500 tiny shards!',
-        'In open-source Spark Parquet/Iceberg environments, setting `spark.sql.files.maxRecordsPerFile` guards individual massive files from bloating past memory, while `.repartition("country")` (or AQE rebalance) aligns tasks cleanly to output folders.',
+        'Without coordination, a `DataFrameWriter.partitionBy("country")` task opens up to `K` parallel output writers — one for every distinct partition key inside that task\'s slice of rows.',
+        'On Databricks Delta Lake, `spark.databricks.delta.optimizeWrite.enabled=true` injects a lightweight adaptive shuffle (`OptimizeWriteExchange`) right before committing files to object storage. Identical folder keys route together, so each country folder receives **1–2 dense 128 MB–512 MB files** instead of 500 tiny shards.\n\nNotice the trade-off: you pay a few seconds of network shuffle at write time to avoid 8 minutes of S3 file listing on every downstream read.',
+        'In open-source Apache Spark with Parquet or Iceberg, Delta AutoOptimize flags have no effect. Use `.repartition(N, "country")` (or AQE rebalance) to align writers with folders, and cap `spark.sql.files.maxRecordsPerFile` so one skewed country cannot write a 20 GB monster file.',
       ],
       bulletSteps: [
         {
-          title: 'Worst-Case File Formula',
-          detail: 'Unaligned Partitioned Write = `ActiveTasks × UniquePartitionFolderKeys` tiny files!',
+          title: 'Worst-Case Output Formula',
+          detail: 'Unaligned Partitioned Write = `ActiveTasks × UniquePartitionFolderKeys` tiny cloud files.',
         },
         {
-          title: 'Delta `optimizeWrite` Advantage',
-          detail: 'Zero manual `.repartition()` guesswork — writes 128 MB+ clean target files on the fly.',
+          title: 'When OSS Replaces `optimizeWrite`',
+          detail: 'On open-source Spark, `.repartition("country")` aligns partitions to folders before write while `maxRecordsPerFile` caps hot keys.',
         },
       ],
     },
@@ -365,7 +365,7 @@ sales_fact.join(dim_date.filter("quarter = 'Q4_2025'"), "dt")  # Skips 95% S3 pa
       title: '500 Reducers × 50 Folders = 25,000 Tiny Files/Run',
       code: `# Each of 500 reducers splits output into 50 country folders!
 events.write.partitionBy("country").format("delta").mode("append").save("s3://lake/iot/")`,
-      issue: 'Generates 192,000 fragmented tiny files/day -> BI dashboard queries timeout scanning storage metadata.',
+      issue: 'Writes 192,000 fragmented tiny files per day; downstream BI dashboards time out listing cloud metadata.',
     },
     afterCode: {
       title: 'Delta optimizeWrite + autoCompact (or Open Repartition)',
@@ -373,24 +373,24 @@ events.write.partitionBy("country").format("delta").mode("append").save("s3://la
 spark.conf.set("spark.databricks.delta.autoCompact.enabled", "true")
 spark.conf.set("spark.sql.files.maxRecordsPerFile", "5000000")
 events.write.partitionBy("country").format("delta").mode("append").save("s3://lake/iot/")`,
-      benefit: 'Bin-packs rows intelligently into ~380 clean 128 MB–512 MB files/day -> 10x faster BI query reads.',
+      benefit: 'Bin-packs rows into ~380 dense 128 MB–512 MB files per day and speeds downstream BI queries 10x.',
     },
     incidentTimeline: [
-      'Global IoT ingestion appended hourly across 50 country folders producing 192,000 tiny files every 24h.',
-      'Downstream Tableau & Spark SQL metadata listing took 8 minutes before reading 1 byte.',
-      'Enabled Delta `optimizeWrite` + `autoCompact` -> consolidated cleanly into ~380 files/day, speeding dashboards 10x.',
+      'Hourly global IoT ingestion across 50 country folders created 192,000 tiny files every 24 hours.',
+      'Downstream Tableau and Spark SQL reads spent 8 minutes in S3 metadata listing before reading 1 byte.',
+      'Enabled Delta `optimizeWrite` + `autoCompact`; daily file count dropped to ~380 and dashboards ran 10x faster.',
     ],
-    formulaOrRule: 'Keep cloud table files roughly 128 MB – 1 GB each; never create `>1,000` sub-10 MB files in an active folder.',
+    formulaOrRule: 'Target 128 MB – 1 GB per Parquet file; never leave `>1,000` sub-10 MB files accumulating in an active partition.',
     commonMistakes: [
-      'Calling `.coalesce(1)` before `.partitionBy()` expecting clean files — it bottlenecks ALL data through 1 CPU core!',
+      'Calling `.coalesce(1)` before `.partitionBy()` to avoid small files — bottlenecks the entire dataset through 1 single CPU core.',
     ],
   },
 
   'conf-dynamic-allocation': {
     confId: 'conf-dynamic-allocation',
-    headline: 'Cloud Autoscaling Without Crashing Shuffles: dynamicAllocation + shuffleTracking on Kubernetes',
+    headline: 'Autoscaling Without Broken Shuffles: dynamicAllocation and shuffleTracking on Kubernetes',
     subheadline:
-      'Cut cloud cluster bills by 58% automatically — without letting Kubernetes delete Executors that still hold active shuffle blocks.',
+      'Cut cloud notebook and batch bills by 58% — without letting Kubernetes terminate pods that still hold live shuffle blocks.',
     readTimeMin: 6,
     simMode: 'elasticity-ipc-speculation',
     simInitial: {
@@ -412,27 +412,27 @@ events.write.partitionBy("country").format("delta").mode("append").save("s3://la
       defaultToggle: true,
     },
     tldr: [
-      '`dynamicAllocation.enabled=true` scales executors UP when tasks queue in `pending`, and DOWN during idle/notebook thinking gaps.',
-      'Traditional YARN relied on an External Shuffle Service daemon running on NodeManagers.',
-      'On Kubernetes (EKS/GKE/AKS), there is NO External Shuffle Service! You MUST set `spark.dynamicAllocation.shuffleTracking.enabled=true` — otherwise Spark drops shuffle files or refuses to scale!',
+      '`dynamicAllocation.enabled=true` adds executors when tasks sit pending and removes idle workers during lightweight stages or notebook pauses.',
+      'Traditional YARN uses an External Shuffle Service daemon on each NodeManager so local shuffle files outlive the JVM.',
+      'Kubernetes has no External Shuffle Service — you must set `spark.dynamicAllocation.shuffleTracking.enabled=true`, or pods vanish with live shuffle files and break joins.',
     ],
     storyHook:
-      'Your Platform team moves Spark onto Kubernetes (`EKS`) and enables `spark.dynamicAllocation.enabled=true` to save money on interactive notebooks. Suddenly, two bad things happen: either idle clusters refuse to scale down at all (costing $40k+/month), OR forced pod evictions kill Executors holding live Stage 1 shuffle files and crash downstream joins!',
+      'Your platform team moves Spark onto Kubernetes (`EKS`) and flips on `spark.dynamicAllocation.enabled=true` to stop paying $42k/month for idle interactive notebooks. Immediately, one of two failures hits.\n\nEither clusters refuse to scale down at all, or Kubernetes evicts an idle executor pod whose local disk still holds Stage 1 shuffle files — crashing Stage 2 with `FetchFailedException`. Unlike YARN, Kubernetes has no night watchman guarding shuffle files after a worker pod exits.',
     howInternallyWorks: {
-      heading: 'External Shuffle Service (YARN) vs Shuffle Tracking (Kubernetes)',
+      heading: 'External Shuffle Service (YARN) vs Driver Shuffle Tracking (Kubernetes)',
       paragraphs: [
-        'In Spark, intermediate shuffle `.data` files live on the local disk of whichever Executor ran Stage 0 Map tasks. If YARN/K8s terminates that Executor BEFORE Stage 1 Reducers finish reading its files, Stage 1 fails with `FetchFailedException`!',
-        'On **Hadoop YARN**, an external background daemon (`spark.shuffle.service.enabled=true`) manages local disks separately, letting Spark safely destroy idle Executor JVMs immediately.',
-        'On **Kubernetes**, Pods own ephemeral disks — when a Pod terminates, its local disk vanishes instantly! Enabling `spark.dynamicAllocation.shuffleTracking.enabled=true` (introduced in Spark 3.0+) lets the Driver maintain a live registry tracking exactly which Executors still store unconsumed shuffle blocks (`pinned`), scaling down ONLY idle Executors with zero active shuffle state!',
+        'In Spark, Stage 0 map tasks write intermediate `.data` and `.index` shuffle files onto the local scratch volume of each executor. If the cluster manager kills that executor before Stage 1 reducers finish pulling those bytes, Stage 1 fails with `FetchFailedException`.',
+        'On **Hadoop YARN**, a separate host daemon (`spark.shuffle.service.enabled=true`) stays alive outside the Executor JVM and keeps serving shuffle files even after idle workers shut down.',
+        'On **Kubernetes**, pods own ephemeral volumes — delete the pod and its disk vanishes on the spot. Setting `spark.dynamicAllocation.shuffleTracking.enabled=true` instructs the Driver to keep a live sticky-note registry of every executor holding unconsumed shuffle blocks (`pinned`).\n\nTruly idle executors shut down after `executorIdleTimeout`, while shuffle holders stay protected until downstream stages finish reading them. Watch out for `.cache()`: cached blocks pin executors too until you call `.unpersist()` or `cachedExecutorIdleTimeout` expires.',
       ],
       bulletSteps: [
         {
           title: 'Scale-Up Trigger (`schedulerBacklogTimeout`)',
-          detail: 'Default 1s: if tasks wait pending >1s, Cluster Manager requests `1 -> 2 -> 4 -> 8...` new Executors exponentially.',
+          detail: 'Default 1s: once tasks queue past 1 second, Spark requests new executors exponentially (`1 -> 2 -> 4 -> 8...`) up to `maxExecutors`.',
         },
         {
-          title: 'Scale-Down Protection (`shuffleTracking`)',
-          detail: 'Keeps executors holding live Stage N shuffle outputs alive until Stage N+1 consumes them, then tears them down cleanly.',
+          title: 'Scale-Down Pinning (`shuffleTracking`)',
+          detail: 'Protects pods storing active Stage N shuffle files until Stage N+1 consumes them, then releases the pods back to the node pool.',
         },
       ],
     },
@@ -442,7 +442,7 @@ events.write.partitionBy("country").format("delta").mode("append").save("s3://la
   --master k8s://https://eks-cluster \\
   --num-executors 60 \\
   # Either wastes $42k/mo idle OR fails K8s shuffle without shuffleTracking!`,
-      issue: 'Pays peak 60-executor cluster bill continuously even while waiting on notebook interaction or small write steps.',
+      issue: 'Pays the peak 60-executor bill non-stop while users read notebook charts or run light final writes.',
     },
     afterCode: {
       title: 'Kubernetes-Safe Dynamic Autoscaling + Shuffle Tracking',
@@ -452,25 +452,25 @@ events.write.partitionBy("country").format("delta").mode("append").save("s3://la
   --conf spark.dynamicAllocation.minExecutors=2 \\
   --conf spark.dynamicAllocation.maxExecutors=80 \\
   --conf spark.dynamicAllocation.executorIdleTimeout=60s`,
-      benefit: 'Bursts to 80 executors for heavy shuffles, shrinks cleanly back to 2 executors between cells -> 58% cost drop.',
+      benefit: 'Bursts to 80 executors for heavy shuffles, shrinks back to 2 pods between cells, and drops compute spend 58%.',
     },
     incidentTimeline: [
-      'Shared Data Science platform on AWS EKS kept 60 executors running per notebook idle 92% of the day ($42k/mo).',
-      'Enabled `dynamicAllocation.enabled=true` paired cleanly with `shuffleTracking.enabled=true` (min=2, max=80).',
-      'Compute spend dropped 58% ($17.6k/mo) with zero lost shuffle blocks across interactive notebooks.',
+      'Shared Data Science notebooks on AWS EKS kept 60 executors pinned per session while idle 92% of the day ($42k/mo).',
+      'Enabled `dynamicAllocation.enabled=true` paired with `shuffleTracking.enabled=true` (`min=2`, `max=80`, `idle=60s`).',
+      'Monthly compute spend fell 58% ($17.6k/mo) with zero lost shuffle blocks across interactive notebooks.',
     ],
     formulaOrRule: 'YARN: dynamicAllocation + shuffle.service.enabled=true. Kubernetes: dynamicAllocation + shuffleTracking.enabled=true.',
     commonMistakes: [
-      'Setting `minExecutors=0` on scheduled batch jobs — forces cold-start pod provisioning penalties before even tiny queries start!',
-      'Using `.cache()` and expecting dynamicAllocation to scale down immediately — cached blocks pin executors until unpersisted or `cachedExecutorIdleTimeout` expires.',
+      'Setting `minExecutors=0` on scheduled batch jobs — forces 30–60s cold-start pod provisioning penalties before even small queries begin.',
+      'Caching intermediate tables with `.cache()` and expecting pods to scale down — cached blocks keep executors pinned until unpersisted.',
     ],
   },
 
   'conf-kryo-serializer': {
     confId: 'conf-kryo-serializer',
-    headline: '5x–10x Faster Network & Cache Transfers: When KryoSerializer Matters (and When Tungsten Ignores It)',
+    headline: 'Cutting Cache RAM 4x: When KryoSerializer Matters (and When Tungsten Skips It)',
     subheadline:
-      'Cut GraphX, MLlib, and RDD cache footprints from 310 GB down to 78 GB — plus why DataFrame SQL uses Tungsten encoders instead.',
+      'Drop GraphX, MLlib, and RDD cache footprints from 310 GB to 78 GB — and see why pure SQL DataFrames bypass Kryo entirely.',
     readTimeMin: 5,
     simMode: 'elasticity-ipc-speculation',
     simInitial: {
@@ -492,27 +492,27 @@ events.write.partitionBy("country").format("delta").mode("append").save("s3://la
       defaultToggle: true,
     },
     tldr: [
-      'Default `JavaSerializer` embeds verbose full class metadata into every serialized object (slow + huge RAM).',
-      '`KryoSerializer` is 5x–10x faster and far smaller for custom Scala/Java RDDs, GraphX/GraphFrames, MLlib vectors, and large Broadcast variables.',
-      'Crucial insight: DataFrame SQL queries already use Spark’s internal binary **Tungsten `UnsafeRow`** format and bypass Java/Kryo completely!',
+      'Default `JavaSerializer` embeds full class names and reflection headers into every serialized object, inflating shuffle and cache RAM.',
+      '`KryoSerializer` runs 5x–10x faster and shrinks custom Scala/Java RDDs, GraphX edges, MLlib vectors, and large Broadcast variables.',
+      'Pure DataFrame and Spark SQL queries already serialize via **Tungsten `UnsafeRow`** binary buffers and bypass both Java and Kryo completely.',
     ],
     storyHook:
-      'A senior engineer tries to run PageRank across 200 million social graph edges using GraphX/RDDs, caches the edge triplets, and watches cache footprint mushroom to **310 GB RAM** while burning 60% CPU inside Java serialization! Flipping one single line (`KryoSerializer`) collapses RAM consumption cleanly by 4x down to **78 GB**.',
+      'An engineer runs PageRank across 200 million social graph edges in GraphX, caches the edge triplets, and watches cluster RAM balloon to **310 GB** while 60% of CPU melts inside Java serialization.\n\nDefault `JavaSerializer` ships every single object like packing each nut and bolt in a separate box stamped with a full engineering blueprint. Switching one cluster flag (`KryoSerializer`) drops RAM usage 4x down to **78 GB**.',
     howInternallyWorks: {
       heading: 'ObjectOutputStream Bloat vs Kryo Byte Encoding vs Tungsten SQL',
       paragraphs: [
-        'Java’s built-in `ObjectOutputStream` is meant for backward-compatible RPC flexibility, so it repeatedly writes class names, inheritance metadata, and reflection tags across network streams and `.persist(MEMORY_ONLY_SER)` blocks.',
-        '`org.apache.spark.serializer.KryoSerializer` replaces that with compact variable-length numeric field IDs (`kryo.classesToRegister` skips even the class header string!), cutting serialized shuffle bytes on custom classes dramatically.',
-        'At the same time, knowing **when Kryo does NOT run** proves true Spark mastery: pure DataFrame/SQL pipelines convert rows into fixed-offset `UnsafeRow` arrays via Catalyst CodeGen directly off-heap, never touching `JavaSerializer` or `KryoSerializer` at all except when shipping Driver closures or ML models.',
+        'Java\'s built-in `ObjectOutputStream` is built for backward-compatible RPC across mismatched class versions. Because of that, it writes full class names, inheritance chains, and field descriptors repeatedly into shuffle streams and `MEMORY_ONLY_SER` cache blocks.',
+        '`org.apache.spark.serializer.KryoSerializer` swaps those verbose headers for compact variable-length numeric field IDs (registering custom classes via `spark.kryo.classesToRegister` removes even the class string). On RDDs and GraphX triplets, serialized byte sizes fall sharply.',
+        'Most teams trip over the exact opposite case: enabling Kryo on a pure PySpark SQL DataFrame pipeline expecting a 10x speedup. Catalyst compiles DataFrames straight into Spark\'s own fixed-offset **Tungsten `UnsafeRow`** format.\n\nSQL skips both Java and Kryo completely, except when sending Driver task closures or custom ML models.',
       ],
       bulletSteps: [
         {
-          title: 'Where Kryo Shines',
-          detail: 'GraphX/Pregel graphs, custom RDD objects, MLlib SparseVectors, huge custom Broadcast structures.',
+          title: 'Where Kryo Pays Off',
+          detail: 'GraphX/Pregel graphs, custom Scala/Java RDD types, MLlib `SparseVector` pipelines, and large custom Broadcast objects.',
         },
         {
-          title: 'Buffer Ceiling Fix',
-          detail: 'Always pair Kryo with `spark.kryoserializer.buffer.max=512m` so massive ML objects don’t hit the default 64 MB buffer crash!',
+          title: 'Raise `buffer.max` Together',
+          detail: 'Always pair Kryo with `spark.kryoserializer.buffer.max=512m` so large ML matrices do not crash past the 64 MB default limit.',
         },
       ],
     },
@@ -520,7 +520,7 @@ events.write.partitionBy("country").format("delta").mode("append").save("s3://la
       title: 'Default Slow JavaSerializer Bloating RDD/Graph Memory',
       code: `# Uses heavy Java ObjectOutputStream + default 64m Kryo buffer
 spark-submit graph_affinity_job.py`,
-      issue: 'Edge/Vector serialization balloons to 310 GB RAM -> spills aggressively and finishes in 45 min.',
+      issue: 'Edge and vector serialization swells to 310 GB RAM, forces heavy disk spill, and runs 45 min.',
     },
     afterCode: {
       title: 'KryoSerializer + 512m Max Buffer Headroom',
@@ -528,25 +528,25 @@ spark-submit graph_affinity_job.py`,
   --conf spark.serializer=org.apache.spark.serializer.KryoSerializer \\
   --conf spark.kryoserializer.buffer.max=512m \\
   graph_affinity_job.py`,
-      benefit: 'Drops graph/model cache footprint 4x (310 GB -> 78 GB) and finishes 3.2x faster cleanly.',
+      benefit: 'Cuts graph and model cache footprint 4x (310 GB to 78 GB) and completes 3.2x faster (14 min).',
     },
     incidentTimeline: [
-      'Graph recommendation pipeline caching 200M edges bloated to 310 GB RAM and spilled continually on GraphX iterations.',
-      'Switched cluster serializer to Kryo + 512m max buffer limit.',
-      'Memory footprint collapsed to 78 GB RAM and runtime fell from 45 min to 14 min.',
+      'Graph affinity job caching 200M edges swelled to 310 GB RAM and spilled on every Pregel iteration.',
+      'Switched `spark.serializer` to `KryoSerializer` and bumped `buffer.max` to `512m` in submit flags.',
+      'Cache footprint dropped to 78 GB RAM and job runtime fell from 45 min to 14 min.',
     ],
-    formulaOrRule: 'Add Kryo + buffer.max=512m safely in `spark-defaults.conf` for every GraphX/ML/RDD-touching cluster.',
+    formulaOrRule: 'Set `KryoSerializer` + `buffer.max=512m` in `spark-defaults.conf` (static config — ignored in `spark.conf.set()`).',
     commonMistakes: [
-      'Turning on Kryo for a pure PySpark SQL DataFrame pipeline and expecting a 10x speedup (SQL already bypasses Java/Kryo via Tungsten UnsafeRow!).',
-      'Hitting `KryoException: Buffer overflow` by leaving `kryoserializer.buffer.max` at default `64m` when serializing large ML objects.',
+      'Expecting Kryo to accelerate pure DataFrame `groupBy().agg()` pipelines — SQL already uses Tungsten `UnsafeRow` encoders.',
+      'Leaving `kryoserializer.buffer.max` at default `64m` and hitting `KryoException: Buffer overflow` on large ML broadcasts.',
     ],
   },
 
   'conf-arrow-ipc': {
     confId: 'conf-arrow-ipc',
-    headline: '14x Faster PySpark Python Execution: Deep-Diving Apache Arrow IPC (arrow.pyspark.enabled)',
+    headline: '14x Faster PySpark UDFs: Apache Arrow Columnar IPC (arrow.pyspark.enabled)',
     subheadline:
-      'Why Pickle serialization bottlenecks @udf and .toPandas() — and how columnar Arrow memory swaps bridge JVM Spark and NumPy/Pandas effortlessly.',
+      'Why Pickle round-trips choke @udf and .toPandas() — and how columnar Arrow buffers bridge the JVM and Pandas without row-by-row boxing.',
     readTimeMin: 6,
     simMode: 'elasticity-ipc-speculation',
     simInitial: {
@@ -568,27 +568,27 @@ spark-submit graph_affinity_job.py`,
       defaultToggle: true,
     },
     tldr: [
-      'Standard Python `@udf` forces the JVM to convert every single binary row into Pickle bytes, pipe it over stdin/socket to Python, run Python, and Pickle it back!',
-      'Setting `spark.sql.execution.arrow.pyspark.enabled=true` transfers columnar batches cleanly into **Pandas Series / NumPy / PyArrow** vectors (`@pandas_udf`, `.toPandas()`).',
-      'Always keep `maxRecordsPerBatch` sensible (`10,000` default) and bump `memoryOverhead` (25–30%) so Arrow native buffers never hit Exit 137.',
+      'A row-level Python `@udf` forces the JVM to convert every binary `UnsafeRow` into Pickle bytes, pipe it over a socket to Python, and Pickle the result back.',
+      'Setting `spark.sql.execution.arrow.pyspark.enabled=true` hands 10,000-row columnar batches straight into Pandas Series and NumPy arrays (`@pandas_udf`, `.toPandas()`).',
+      'Arrow buffers allocate in native OS RAM — raise `spark.executor.memoryOverhead` (25–30%) and keep `maxRecordsPerBatch` sensible (`10,000`) to avoid Exit 137.',
     ],
     storyHook:
-      'Data Scientists write a tiny 5-line PySpark `@udf` using `nltk` or `scipy` to clean 40 million product reviews, expecting Spark’s cluster to crush it in seconds. Instead, it stalls for **44 minutes** while CPU graphs sit weirdly uneven. Why? Spark wasn’t even crunching reviews — it spent 90% of CPU time encoding and decoding **40 million individual cloudpickle strings** back and forth across the JVM-Python process bridge!',
+      'A data science team writes a 5-line PySpark `@udf` using `nltk` to score 40 million product reviews and waits 44 minutes while executor CPUs swing erratically.\n\nSpark isn\'t spending 44 minutes running NLP. It is packing and unpacking 40 million individual luggage bags one sock at a time across the JVM-Python socket bridge via `cloudpickle`.',
     howInternallyWorks: {
-      heading: 'Row-by-Row Pickle Pipe vs Zero-Copy Columnar Apache Arrow',
+      heading: 'Row-by-Row Pickle Pipe vs Columnar Apache Arrow IPC',
       paragraphs: [
-        'Because Python cannot read Spark’s off-heap `UnsafeRow` memory directly inside the JVM process, PySpark uses a local pipe/socket bridge to forked `pyspark.daemon` processes.',
-        'Without Apache Arrow, every single row must be converted to a Python-readable tuple via Java-Python pickle serialization, parsed row-by-row in Python loops, and re-serialized back into Java objects.',
-        'With **Apache Arrow** (`arrow.pyspark.enabled=true`), Spark packages `10,000` rows at a time (`spark.sql.execution.arrow.maxRecordsPerBatch`) into an aligned **columnar Arrow memory layout**, hands the whole column vector to Python in one IPC shot, lets C-accelerated NumPy/Pandas process all 10,000 rows vectorized simultaneously, and streams Arrow bytes straight back!',
+        'Python processes cannot read Spark\'s JVM `UnsafeRow` buffers directly, so each executor forks sidecar `pyspark.daemon` workers connected over local pipes.',
+        'Without Arrow, legacy `@udf` execution turns every single row into Python `cloudpickle` bytes, crosses the pipe, executes one Python function call, pickles the scalar output, and hands it back to the JVM. Repeating that round-trip 40 million times wastes up to 90% of CPU on serialization.',
+        'With **Apache Arrow** (`arrow.pyspark.enabled=true`), Spark packs `10,000` rows at a time (`maxRecordsPerBatch`) into one aligned columnar memory slab and ships the entire column vector to Python in one shot. C-backed NumPy and Pandas process all 10,000 values vectorized at once.\n\nHere is the catch: those Arrow batches live in native OS RAM outside JVM heap. If you bump `maxRecordsPerBatch` to `1,000,000` on wide text columns without raising `memoryOverhead`, Kubernetes kills the pod with **Exit Code 137**.',
       ],
       bulletSteps: [
         {
-          title: 'First Priority: Pure SQL Built-Ins',
-          detail: 'Always use built-in `F.*` functions first (`F.regexp_replace`, `F.when`, `F.lower`) — ZERO Python IPC at all!',
+          title: 'First Choice: Built-In SQL `F.*`',
+          detail: 'Use `F.regexp_replace`, `F.when`, or Spark SQL expressions whenever possible — zero Python process hops at all.',
         },
         {
-          title: 'Second Priority: `@pandas_udf` + Arrow',
-          detail: 'When Python-only ML/SciPy logic is unavoidable, Arrow cuts IPC cost 10x–100x cleanly.',
+          title: 'Second Choice: `@pandas_udf` + Arrow',
+          detail: 'When SciPy, scikit-learn, or NLP libraries are mandatory, rewriting `@udf` to `@pandas_udf` cuts IPC overhead 10x–100x.',
         },
       ],
     },
@@ -597,7 +597,7 @@ spark-submit graph_affinity_job.py`,
       code: `@F.udf("double")
 def score_text(text):  # Executes 40,000,000 separate Pickle round-trips!
     return run_model(text)`,
-      issue: 'Serializes one row at a time via Python Pickle -> 44 minutes burning pure serialization CPU.',
+      issue: 'Pickles one row at a time across the JVM-Python socket -> 44 minutes burning pure serialization CPU.',
     },
     afterCode: {
       title: 'Arrow IPC + Vectorized @pandas_udf (3.2 Min!)',
@@ -607,25 +607,25 @@ spark.conf.set("spark.sql.execution.arrow.maxRecordsPerBatch", "10000")
 @F.pandas_udf("double")
 def score_text_vec(texts: pd.Series) -> pd.Series:
     return run_vectorized_model(texts)`,
-      benefit: 'Swaps 10k-row columnar NumPy/Arrow vectors per IPC batch -> 13.7x faster execution (3.2 min)!',
+      benefit: 'Ships 10k-row columnar NumPy/Arrow vectors per IPC batch -> 13.7x faster execution (3.2 min).',
     },
     incidentTimeline: [
-      'NLP scoring across 40M product reviews ran 44 minutes using row-level `@udf` on 20 executors.',
-      'Enabled Apache Arrow (`arrow.pyspark.enabled=true`), bumped `memoryOverhead=6g`, and switched to `@pandas_udf`.',
-      'Job completed in 3.2 minutes (13.7x speedup) with zero Python IPC timeouts.',
+      'NLP scoring across 40M product reviews ran 44 minutes using a row-level `@udf` on 20 executors.',
+      'Enabled Apache Arrow (`arrow.pyspark.enabled=true`), bumped `memoryOverhead=6g`, and rewrote the function as `@pandas_udf`.',
+      'Job finished in 3.2 minutes (13.7x faster) with zero Python worker timeouts.',
     ],
-    formulaOrRule: 'Speed Order: Native Spark SQL (`F.*`) > MapInPandas / `@pandas_udf` + Arrow > Legacy Row `@udf` (avoid!).',
+    formulaOrRule: 'Speed Order: Native Spark SQL (`F.*`) > `@pandas_udf` / `mapInPandas()` + Arrow > Legacy Row `@udf` (avoid).',
     commonMistakes: [
-      'Enabling `arrow.pyspark.enabled=true` and expecting old `@udf` decorators to magically vectorize — you MUST rewrite `@udf` to `@pandas_udf` / `mapInPandas()`!',
-      'Setting `maxRecordsPerBatch=1000000` on string/array columns -> causes massive off-heap Arrow allocation -> OOMKill Exit 137.',
+      'Turning on `arrow.pyspark.enabled=true` and expecting old `@udf` functions to speed up — you must rewrite them to `@pandas_udf` or `mapInPandas()`.',
+      'Setting `maxRecordsPerBatch=1000000` on wide strings or arrays — spikes native OS RAM and triggers container Exit Code 137.',
     ],
   },
 
   'conf-speculation': {
     confId: 'conf-speculation',
-    headline: 'Bypassing Sick Cloud Nodes Automatically: When spark.speculation Rescues Jobs (and When It Corrupts Data)',
+    headline: 'Bypassing Sick Cloud Nodes: When spark.speculation Rescues Jobs (and When It Corrupts Data)',
     subheadline:
-      'Understand hardware stragglers vs data skew — and why speculative execution is dangerous on non-idempotent external databases.',
+      'Separate slow hardware stragglers from data skew — and know why speculative duplicates break non-idempotent database sinks.',
     readTimeMin: 5,
     simMode: 'elasticity-ipc-speculation',
     simInitial: {
@@ -647,28 +647,28 @@ def score_text_vec(texts: pd.Series) -> pd.Series:
       defaultToggle: true,
     },
     tldr: [
-      '`spark.speculation=true` monitors running tasks; once `quantile` (e.g. 90%) finish and one remaining task runs > `multiplier` (e.g. 1.5x median) longer, Spark launches a race duplicate on ANOTHER executor!',
-      'Whichever copy finishes first wins; Spark sends `TaskKilled` to the slow twin!',
-      'CRITICAL DISTINCTION: Speculation cures **slow hardware/noisy VMs** — NOT **data skew** (a skewed partition runs slowly on BOTH hosts!).',
-      'NEVER enable speculation on non-idempotent sinks like raw `append` JDBC inserts or external REST API calls.',
+      '`spark.speculation=true` watches running tasks; once `quantile` (e.g. 90%) finish and a straggler exceeds `multiplier` (e.g. 1.5x median), Spark launches a race duplicate on another host.',
+      'Whichever copy commits first wins, and Spark sends `TaskKilled` to cancel the slow twin.',
+      'Speculation fixes **slow disks and noisy VMs** — never **data skew** (a 50 GB skewed partition crawls on both nodes).',
+      'Keep `speculation=false` when writing direct `append` JDBC inserts, Kafka pushes, or REST webhooks without Spark\'s staging committer.',
     ],
     storyHook:
-      'Every large cluster occasionally hits a bad physical disk, noisy hypervisor neighbor, or degraded rack switch. Three hundred ninety-nine tasks finish cleanly in 20 seconds... while Task #88 crawls on a dying NVMe drive for 40 minutes — blocking all 400 cores from proceeding to Stage 2. Speculation treats that dying VM exactly like a race: it quietly clones Task #88 onto a healthy host and takes whichever finishes first.',
+      'On any big cluster, one node eventually develops a dying NVMe drive, congested rack switch, or noisy hypervisor neighbor. Three hundred ninety-nine tasks wrap up in 20 seconds, while Task #88 stalls for 40 minutes.\n\nEvery other core sits idle at the stage barrier waiting on that one machine. `spark.speculation=true` breaks the deadlock like a two-runner race: Spark leaves Task #88 running, launches a clone on a healthy node, and takes whichever finishes first.',
     howInternallyWorks: {
       heading: 'How Spark Speculation Races Tasks Safely Inside Staging Commits',
       paragraphs: [
-        'Every `spark.speculation.interval` (default 100 ms), Spark’s `TaskSchedulerImpl` inspects active TaskSets. Once `speculation.quantile` (default `0.75`, safer `0.90`) of tasks complete cleanly, Spark computes the median duration `M`.',
-        'If Task #88 has been running longer than `max(speculation.minTaskRuntime, M × speculation.multiplier)` (default multiplier `1.5`), Spark schedules a **speculative copy** on a completely different Executor host.',
-        'Because Parquet, ORC, and Delta outputs use Spark’s `OutputCommitter` staging protocol (`_temporary` attempt folders promoted atomically ONLY for the winning `attemptId`), the losing task’s temp writes get discarded cleanly with zero duplicate rows! HOWEVER, custom `foreachPartition` JDBC/API code has no Spark commit coordinator — both attempts could write duplicate records!',
+        'Every `spark.speculation.interval` (default 100 ms), `TaskSchedulerImpl` scans active TaskSets. Once `speculation.quantile` (default `0.75`, safer at `0.90` in production) of tasks finish, Spark computes the median duration `M`.',
+        'If Task #88 runs past `max(speculation.minTaskRuntime, M × speculation.multiplier)` (default multiplier `1.5`), Spark launches a **speculative copy** on a completely different host. For Parquet, ORC, and Delta writes, Spark\'s `OutputCommitter` isolates writes inside `_temporary` attempt directories and promotes only the winning `attemptId`.\n\nThe losing attempt\'s scratch files get wiped with zero duplicate rows. Two workers running custom `foreachPartition` JDBC or REST writes have no staging coordinator — both attempts hit your external database and write duplicate rows.',
+        'Check Spark UI Task Metrics before flipping this flag on. If Task #88 reads the same 128 MB as every other task yet runs 20x slower, you have a sick host and speculation shines.\n\nIf Task #88 reads **50 GB** while median tasks read 128 MB, you have data skew — the duplicate copy gets 50 GB too and burns twice the cluster CPU.',
       ],
       bulletSteps: [
         {
-          title: 'Fixes Hardware Stragglers ONLY',
-          detail: 'Look at Spark UI Task Input Size: if Task #88 has normal bytes (128 MB) yet 20x slower time -> bad VM -> speculation shines!',
+          title: 'Works Only on Hardware Stragglers',
+          detail: 'Flat Task Input Bytes across all tasks + one long duration bar in Spark UI = sick node; speculation recovers inside seconds.',
         },
         {
-          title: 'Useless on Data Skew',
-          detail: 'If Task #88 has 50 GB while median has 128 MB, a clone on another node ALSO gets 50 GB and stays slow — wasting double CPU!',
+          title: 'Wastes Compute on Data Skew',
+          detail: 'Skewed partition byte counts run equally slow on the duplicate node — fix skew with AQE `skewJoin` or salting instead.',
         },
       ],
     },
@@ -676,7 +676,7 @@ def score_text_vec(texts: pd.Series) -> pd.Series:
       title: 'Default speculation=false Held Hostage by 1 Bad Host',
       code: `# Task #88 reads normal 128 MB on degraded NVMe disk -> hangs 40 minutes!
 spark-submit --master yarn nightly_compaction.py`,
-      issue: 'One unhealthy host stalls 400 cluster cores waiting at stage barrier -> misses 6 AM SLA weekly.',
+      issue: 'One unhealthy worker freezes 400 cores at the stage barrier and causes weekly 6 AM SLA misses.',
     },
     afterCode: {
       title: 'Speculation Tuned Safely for Parquet/Delta Lakehouse Jobs',
@@ -685,16 +685,16 @@ spark-submit --master yarn nightly_compaction.py`,
   --conf spark.speculation.multiplier=1.5 \\
   --conf spark.speculation.quantile=0.9 \\
   nightly_compaction.py`,
-      benefit: 'Races lagging tasks cleanly onto healthy nodes inside <30s; OutputCommitter ensures zero duplicate files.',
+      benefit: 'Races lagging tasks onto healthy hosts within <30s; OutputCommitter discards the losing temp files.',
     },
     incidentTimeline: [
-      '120-node bare-metal lakehouse compaction randomly missed morning SLAs by 40 min due to aging disk I/O stalls.',
-      'Verified Spark UI Task Input distribution was flat (no data skew!), proving pure node degradation.',
-      'Enabled `speculation=true` (`multiplier=1.5`, `quantile=0.9`) -> slow tasks healed automatically in <30 seconds.',
+      '120-node bare-metal lakehouse compaction missed morning SLAs by 40 minutes whenever aging disks stalled.',
+      'Checked Spark UI Task Input Sizes: distribution was flat (no skew), isolating degraded hardware.',
+      'Enabled `speculation=true` (`multiplier=1.5`, `quantile=0.9`); lagging tasks finished on healthy nodes in <30 seconds.',
     ],
-    formulaOrRule: 'Turn ON for Spot/Cloud Parquet/Delta batch read-transform stages; Keep OFF for JDBC/REST non-idempotent sinks & skewed stages.',
+    formulaOrRule: 'Enable on Spot/cloud Parquet or Delta read-transform stages; disable for non-idempotent JDBC/REST sinks and skewed jobs.',
     commonMistakes: [
-      'Enabling speculation with `speculation.quantile=0.5` on skewed workloads — spawns redundant duplicate copies of half the stage wasting massive cluster RAM!',
+      'Setting `speculation.quantile=0.5` on skewed stages — spawns duplicate copies of the slow half of the stage and doubles memory pressure.',
     ],
   },
 };

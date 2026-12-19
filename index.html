@@ -3,20 +3,121 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AnimatedPySpark — Interactive Apache Spark & PySpark Visual Course</title>
+    <title>AnimatedPySpark — Interactive Apache Spark &amp; PySpark Visual Course</title>
     <meta
       name="description"
-      content="Learn Apache Spark and PySpark visually from first principles to 40-year engine internals: interactive row animations, Catalyst, Tungsten, Shuffles, AQE, Delta Lake, and Spark UI."
+      content="Master Apache Spark and PySpark visually from zero to principal engineer depth: 29 interactive engine simulators, 18 Spark Conf deep-dive blogs, 1 TB Cluster & Shuffle Calculator, 36 SQL Functions (288 problems), Catalyst, Tungsten, AQE, Delta Lake, and Spark UI forensics."
     />
+    <meta
+      name="keywords"
+      content="Apache Spark, PySpark, Spark Internals, Spark Configurations, Spark Cluster Calculator, spark.sql.shuffle.partitions, spark.executor.memoryOverhead, Adaptive Query Execution AQE, Catalyst Optimizer, Tungsten UnsafeRow, Spark UI Forensics, Delta Lake, PySpark SQL Functions, Data Engineering Interview"
+    />
+    <meta name="author" content="AnimatedPySpark" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="theme-color" content="#10b981" />
+
+    <link rel="canonical" href="https://animatedpyspark.github.io/" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./site.webmanifest" />
+
+    <!-- Open Graph / Social Sharing -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:site_name" content="AnimatedPySpark" />
+    <meta property="og:url" content="https://animatedpyspark.github.io/" />
+    <meta
+      property="og:title"
+      content="AnimatedPySpark — Visual Apache Spark, PySpark SQL &amp; Tuning Atlas"
+    />
+    <meta
+      property="og:description"
+      content="29 animated Spark internals lessons, interactive Cluster & Shuffle Sizing Calculator, 18 Spark Conf (spark.*) deep-dive blogs with live simulators, and 288 SQL practice problems."
+    />
+    <meta property="og:image" content="https://animatedpyspark.github.io/og-cover.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="AnimatedPySpark interactive course overview showing 29 engine lessons, 36 SQL functions, 18 Spark Conf simulators, and 1 TB+ sizing calculator."
+    />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="AnimatedPySpark — Interactive Apache Spark &amp; PySpark Visual Course"
+    />
+    <meta
+      name="twitter:description"
+      content="Master Apache Spark internals, PySpark SQL, 1 TB cluster sizing, and spark.* configurations visually with interactive step-by-step simulators."
+    />
+    <meta name="twitter:image" content="https://animatedpyspark.github.io/og-cover.png" />
+
+    <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
+
+    <!-- Structured Data (Schema.org) -->
+    <script id="base-ld-json" type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://animatedpyspark.github.io/#website",
+            "url": "https://animatedpyspark.github.io/",
+            "name": "AnimatedPySpark",
+            "description": "Interactive Apache Spark & PySpark Internals Course, Cluster & Shuffle Calculator, and Spark Configuration Playbook.",
+            "inLanguage": "en-US"
+          },
+          {
+            "@type": "Course",
+            "@id": "https://animatedpyspark.github.io/#course",
+            "name": "AnimatedPySpark — Interactive Apache Spark & PySpark Visual Course",
+            "description": "Visual curriculum covering Apache Spark architecture, Catalyst optimizer, Tungsten codegen, shuffle mechanics, AQE, Delta Lake ACID, Structured Streaming, Spark UI forensics, 36 PySpark SQL functions (288 problems), Cluster & Shuffle Calculator, and 18 Spark Configuration engineering blogs with live simulators.",
+            "provider": {
+              "@type": "Organization",
+              "name": "AnimatedPySpark",
+              "url": "https://animatedpyspark.github.io/"
+            },
+            "isAccessibleForFree": true,
+            "educationalLevel": "Beginner to Principal Systems Engineer",
+            "teaches": [
+              "Apache Spark Architecture & DAG Execution",
+              "PySpark DataFrames & SQL Functions",
+              "Catalyst Optimizer & Tungsten Execution Engine",
+              "Spark Configurations (spark.*) Tuning & OOM Prevention",
+              "Spark Cluster & Shuffle Partition Sizing",
+              "Delta Lake MVCC & Structured Streaming"
+            ]
+          }
+        ]
+      }
+    </script>
+    <script id="dynamic-ld-json" type="application/ld+json">{}</script>
   </head>
   <body class="antialiased selection:bg-indigo-500/20 selection:text-indigo-700 dark:selection:text-indigo-200">
     <div id="root"></div>
+    <noscript>
+      <main style="max-width: 820px; margin: 2rem auto; padding: 1.5rem; font-family: system-ui, sans-serif; line-height: 1.6;">
+        <h1>AnimatedPySpark — Interactive Apache Spark &amp; PySpark Visual Course</h1>
+        <p>
+          Explore 29 visual Apache Spark engine lessons from zero experience to Principal Systems Engineer depth, plus interactive tools for production data engineering:
+        </p>
+        <ul>
+          <li><strong>Spark History &amp; Core Architecture</strong>: MapReduce disk bottlenecks, PySpark Py4J/Connect, Catalyst Optimizer, Tungsten UnsafeRow, Shuffles, Joins, and AQE.</li>
+          <li><strong>Spark Cluster &amp; Shuffle Calculator</strong>: Exact executor counts, JVM heap Compressed Oops safety (&lt;32 GB), container overhead, execution waves, and AQE-safe <code>spark.sql.shuffle.partitions</code>.</li>
+          <li><strong>18 Spark Configuration (spark.*) Engineering Blogs</strong>: Live simulators for <code>spark.executor.cores</code>, <code>spark.executor.memoryOverhead</code> (Exit 137), <code>spark.sql.shuffle.partitions</code>, <code>spark.sql.adaptive.skewJoin.enabled</code>, and more.</li>
+          <li><strong>36 PySpark SQL Functions Arena (288 Animated Problems)</strong> &amp; <strong>Spark UI Forensics</strong>.</li>
+        </ul>
+        <p>Enable JavaScript to run the interactive Spark simulators and calculators.</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

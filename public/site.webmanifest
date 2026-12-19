@@ -1,0 +1,21 @@
+{
+  "name": "AnimatedPySpark — Apache Spark & PySpark Visual Course",
+  "short_name": "AnimatedPySpark",
+  "description": "Interactive visual guide to Apache Spark, PySpark SQL, Cluster & Shuffle Sizing Calculator, Spark Configurations, and Spark UI Forensics.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#070b12",
+  "theme_color": "#10b981",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}

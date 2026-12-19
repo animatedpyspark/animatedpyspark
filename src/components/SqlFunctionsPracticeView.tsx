@@ -9,21 +9,24 @@ import {
   ChevronDown,
   ChevronUp,
   Circle,
+  Clock,
   Code2,
   Copy,
+  Cpu,
   Database,
   Eye,
   EyeOff,
   Filter,
+  Flame,
   GitBranch,
   Layers,
-  Lightbulb,
   Monitor,
   Network,
   Pause,
   Play,
   RotateCcw,
   Search,
+  Server,
   SkipForward,
   Sparkles,
   Table2,
@@ -35,6 +38,7 @@ import { SQL_BANK_PART_3 } from '../data/sqlBankPart3';
 import { SQL_BANK_PART_4 } from '../data/sqlBankPart4';
 import { SQL_BANK_PART_5 } from '../data/sqlBankPart5';
 import { SQL_FUNCTION_GUIDES } from '../data/sqlFunctionGuides';
+import { SQL_FUNCTION_BLOGS } from '../data/sqlFunctionsBlogMeta';
 import {
   RealSparkUiFunctionEmulator,
   SparkSessionCallScopeVisualizer,
@@ -48,7 +52,7 @@ import type {
   SqlFunctionModule,
   SqlTableData,
 } from '../types/sqlBank';
-import { RichInlineText } from './RichInlineText';
+import { RichInlineText, RichProseBlocks } from './RichInlineText';
 
 const SOLVED_STORAGE_KEY = 'sparkforge_sql224_solved';
 
@@ -276,8 +280,10 @@ function DataTableCard({
 
 export function SqlFunctionsPracticeView({
   initialTarget,
+  onSelectFunctionUrl,
 }: {
   initialTarget?: string | null;
+  onSelectFunctionUrl?: (fnId: string) => void;
 } = {}) {
   const decodedTarget = initialTarget ? decodeURIComponent(initialTarget) : null;
   const matchedCat = decodedTarget?.startsWith('cat:')
@@ -309,7 +315,7 @@ export function SqlFunctionsPracticeView({
     'animation' | 'spark-ui' | 'scope-memory'
   >('animation');
   const [showSolution, setShowSolution] = useState(false);
-  const [copiedKey, setCopiedKey] = useState<'input' | 'solution' | null>(null);
+  const [copiedKey, setCopiedKey] = useState<'input' | 'solution' | 'sig' | 'after' | null>(null);
 
   // Animation state
   const [animStep, setAnimStep] = useState(0);
@@ -439,6 +445,7 @@ export function SqlFunctionsPracticeView({
 
   const dagMeta = DAG_META[activeFn.dagPattern];
   const fnGuide = SQL_FUNCTION_GUIDES[activeFn.id];
+  const blogSpec = SQL_FUNCTION_BLOGS[activeFn.id];
 
   const sqlStageTag: LineStageTag =
     activeFn.dagPattern === 'narrow' || activeFn.dagPattern === 'explode'
@@ -513,6 +520,7 @@ export function SqlFunctionsPracticeView({
         ? fn.questions
         : fn.questions.filter((q) => q.difficulty === selectedDifficulty);
     setActiveQuestionId((matching[0] ?? fn.questions[0]).id);
+    onSelectFunctionUrl?.(fn.id);
   };
 
   const toggleSolved = (qId: string) => {
@@ -525,7 +533,7 @@ export function SqlFunctionsPracticeView({
     });
   };
 
-  const handleCopy = (kind: 'input' | 'solution', text: string) => {
+  const handleCopy = (kind: 'input' | 'solution' | 'sig' | 'after', text: string) => {
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(text).catch(() => {});
     }
@@ -797,163 +805,291 @@ export function SqlFunctionsPracticeView({
         )}
       </section>
 
-      {/* Active Function Header + Concept Clarity Guide */}
-      <section className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-5 sm:p-6 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
-          <div className="space-y-2.5 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-2xl font-extrabold text-[var(--text-primary)]">
-                {activeFn.name}()
-              </span>
-              <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-secondary)]">
-                {activeFn.category}
-              </span>
-              <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${dagMeta.badgeClass}`}>
-                {dagMeta.label}
-              </span>
-              <span className="rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
-                {activeFn.internalsTag}
-              </span>
+      {/* Active Function Medium-Style Engineering Blog + Question Tabs */}
+      <section className="elevated-card rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-6 sm:px-9 sm:py-8 space-y-8">
+        <article className="space-y-8">
+          {/* 1. Editorial Headline & API Spec Header */}
+          <header className="space-y-4 border-b border-[var(--border-subtle)] pb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                <span className="rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1 font-bold uppercase text-emerald-700 dark:text-emerald-300">
+                  PySpark SQL Engineering Blog
+                </span>
+                <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-2.5 py-1 font-semibold text-[var(--text-secondary)]">
+                  {activeFn.category}
+                </span>
+                {blogSpec && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/12 px-2.5 py-1 font-bold text-indigo-700 dark:text-indigo-300">
+                    <Clock className="h-3 w-3" />
+                    {blogSpec.readTimeMin} min read
+                  </span>
+                )}
+                <span className={`rounded-lg border px-2.5 py-1 font-semibold ${dagMeta.badgeClass}`}>
+                  {dagMeta.label}
+                </span>
+                <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-2.5 py-1 text-[var(--text-muted)]">
+                  {activeFn.internalsTag}
+                </span>
+              </div>
+
+              {fnGuide && (
+                <button
+                  type="button"
+                  onClick={() => setShowConceptGuide((v) => !v)}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-500/18 dark:text-indigo-300"
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  {showConceptGuide ? 'Collapse Article' : 'Read Full Article'}
+                  {showConceptGuide ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              )}
             </div>
 
-            <div className="inline-block rounded-lg border border-slate-700/50 bg-[var(--bg-code)] px-3 py-1.5 font-mono text-xs text-cyan-200">
-              {activeFn.signature}
+            <div className="space-y-2.5 max-w-4xl">
+              <h2 className="text-2xl font-extrabold leading-[1.2] tracking-tight text-[var(--text-primary)] sm:text-[32px]">
+                {blogSpec?.headline ?? `${activeFn.name}(): PySpark SQL Deep Dive & Patterns`}
+              </h2>
+              {blogSpec?.subtitle && (
+                <p className="text-base leading-relaxed text-[var(--text-secondary)] sm:text-[17px]">
+                  {blogSpec.subtitle}
+                </p>
+              )}
             </div>
 
-            <p className="text-[14px] leading-relaxed text-[var(--text-secondary)] max-w-4xl">
+            {/* Copyable Signature Strip */}
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-[var(--bg-code)] px-4 py-2.5 font-mono text-xs text-cyan-200">
+              <code className="min-w-0 overflow-x-auto whitespace-nowrap">{activeFn.signature}</code>
+              <button
+                type="button"
+                onClick={() => handleCopy('sig', activeFn.signature)}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-slate-300 transition hover:bg-white/10"
+                title="Copy signature"
+              >
+                {copiedKey === 'sig' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    <span className="text-emerald-300">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <p className="border-l-2 border-indigo-500/50 pl-3.5 text-[14.5px] leading-relaxed text-[var(--text-secondary)] max-w-4xl">
               <RichInlineText text={activeFn.sparkNote} />
             </p>
-          </div>
+          </header>
 
-          {fnGuide && (
-            <button
-              type="button"
-              onClick={() => setShowConceptGuide((v) => !v)}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 self-start rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3.5 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-500/18 dark:text-indigo-300"
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              {showConceptGuide ? 'Hide Concept Guide' : 'Show Concept Guide'}
-              {showConceptGuide ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
-              )}
-            </button>
-          )}
-        </div>
-
-        {/* Dedicated Concept Blueprint + Problem Statement + Why + ALL Corner Cases Encyclopedia */}
-        {fnGuide && showConceptGuide && (
-          <div className="space-y-4 rounded-xl border border-indigo-500/25 bg-[var(--bg-stage)] p-4 sm:p-5">
-            {/* Problem Statement & Why Should We Use This */}
-            {(fnGuide.problemStatement || fnGuide.whyUseIt) && (
-              <div className="grid gap-3.5 lg:grid-cols-2">
-                {fnGuide.problemStatement && (
-                  <div className="rounded-xl border border-rose-500/25 bg-rose-500/[0.04] p-3.5 space-y-1.5">
-                    <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
-                      <AlertTriangle className="h-3.5 w-3.5" />
-                      Problem Statement (Why This Exists)
-                    </div>
-                    <p className="text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
-                      <RichInlineText text={fnGuide.problemStatement} />
-                    </p>
-                  </div>
-                )}
-
-                {fnGuide.whyUseIt && (
-                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.05] p-3.5 space-y-1.5">
-                    <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Why Use {activeFn.name}() (vs Alternatives)
-                    </div>
-                    <p className="text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
-                      <RichInlineText text={fnGuide.whyUseIt} />
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="grid gap-3.5 lg:grid-cols-3">
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
-                  <Lightbulb className="h-3.5 w-3.5" />
-                  1. Plain-English Definition
+          {/* Medium Article Body */}
+          {fnGuide && showConceptGuide && (
+            <div className="space-y-8">
+              {/* Executive Summary (TL;DR) + Inline Micro-Trace */}
+              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-5 space-y-4">
+                <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                  <Sparkles className="h-4 w-4" />
+                  Executive Summary (TL;DR)
                 </div>
-                <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                  <RichInlineText text={fnGuide.plainEnglish} />
-                </p>
-              </div>
 
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-300">
-                  <Zap className="h-3.5 w-3.5" />
-                  2. How Spark Evaluates It
-                </div>
-                <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                  <RichInlineText text={fnGuide.howItTransforms} />
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-3.5 space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                  3. Key Null / Edge Warning
-                </div>
-                <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                  <RichInlineText text={fnGuide.nullAndEdgeRule} />
-                </p>
-              </div>
-            </div>
-
-            {/* Visual Micro-Example Trace Strip */}
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 font-mono text-xs">
-              <span className="font-bold uppercase tracking-wider text-[10px] text-[var(--text-muted)]">
-                Quick Visual:
-              </span>
-              <span className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-sky-700 dark:text-sky-300">
-                {fnGuide.sampleTrace.input}
-              </span>
-              <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
-              <span className="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 font-semibold text-indigo-700 dark:text-indigo-300">
-                {fnGuide.sampleTrace.operation}
-              </span>
-              <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
-              <span className="rounded-md border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 font-bold text-emerald-700 dark:text-emerald-300">
-                {fnGuide.sampleTrace.output}
-              </span>
-            </div>
-
-            {/* Exhaustive Corner Cases Matrix */}
-            {fnGuide.cornerCases && fnGuide.cornerCases.length > 0 && (
-              <div className="space-y-2.5 pt-1">
-                <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                  All Corner Cases &amp; Gotchas for {activeFn.name}() ({fnGuide.cornerCases.length})
-                </div>
-                <div className="grid gap-2.5 md:grid-cols-2">
-                  {fnGuide.cornerCases.map((cc, idx) => (
-                    <div
-                      key={cc.caseName}
-                      className="flex items-start gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-3"
-                    >
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-amber-500/15 font-mono text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                        {String(idx + 1).padStart(2, '0')}
+                <ul className="space-y-2.5 text-[14.5px] leading-relaxed text-[var(--text-secondary)]">
+                  <li className="flex items-start gap-2.5">
+                    <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-emerald-500" />
+                    <span>
+                      <strong className="text-[var(--text-primary)]">What it does: </strong>
+                      <RichInlineText text={fnGuide.plainEnglish} />
+                    </span>
+                  </li>
+                  {fnGuide.whyUseIt && (
+                    <li className="flex items-start gap-2.5">
+                      <CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-emerald-500" />
+                      <span>
+                        <strong className="text-[var(--text-primary)]">Why engineers use it: </strong>
+                        <RichInlineText text={fnGuide.whyUseIt} />
                       </span>
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <div className="text-xs font-bold text-[var(--text-primary)] leading-snug">
-                          <RichInlineText text={cc.caseName} />
+                    </li>
+                  )}
+                </ul>
+
+                <div className="flex flex-wrap items-center gap-2 border-t border-emerald-500/20 pt-3 font-mono text-xs">
+                  <span className="font-bold uppercase tracking-wider text-[10px] text-[var(--text-muted)]">
+                    Quick Trace:
+                  </span>
+                  <span className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-sky-700 dark:text-sky-300">
+                    {fnGuide.sampleTrace.input}
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+                  <span className="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-0.5 font-semibold text-indigo-700 dark:text-indigo-300">
+                    {fnGuide.sampleTrace.operation}
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+                  <span className="rounded-md border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-0.5 font-bold text-emerald-700 dark:text-emerald-300">
+                    {fnGuide.sampleTrace.output}
+                  </span>
+                </div>
+              </div>
+
+              {/* Section 1: Problem Statement + Before vs After Code */}
+              {(fnGuide.problemStatement || blogSpec) && (
+                <section className="space-y-4">
+                  <h3 className="flex items-center gap-2 text-xl font-extrabold tracking-tight text-[var(--text-primary)]">
+                    <Flame className="h-5 w-5 text-rose-500 shrink-0" />
+                    <span>1. The Problem Statement: Why {activeFn.name}() Exists</span>
+                  </h3>
+
+                  {fnGuide.problemStatement && (
+                    <RichProseBlocks
+                      text={fnGuide.problemStatement}
+                      className="space-y-3.5 text-[15.5px] leading-[1.78] text-[var(--text-secondary)] max-w-4xl"
+                    />
+                  )}
+
+                  {blogSpec && (
+                    <div className="grid gap-4 md:grid-cols-2 pt-1">
+                      {/* Anti-Pattern / Problem Code */}
+                      <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-rose-500/35 bg-rose-500/[0.05] p-4 space-y-3">
+                        <div className="min-w-0 space-y-2">
+                          <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase text-rose-700 dark:text-rose-300">
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                            <span>Problem Pattern (Before)</span>
+                          </div>
+                          <pre className="overflow-x-auto rounded-xl bg-[#090d16] p-3.5 font-mono text-[11.5px] leading-relaxed text-rose-200">
+                            <code>{blogSpec.beforeCode}</code>
+                          </pre>
                         </div>
-                        <div className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
-                          <RichInlineText text={cc.behavior} />
+                        <p className="text-[12.5px] leading-relaxed text-rose-800 dark:text-rose-200">
+                          <strong>Why it breaks: </strong>
+                          <RichInlineText text={blogSpec.beforeIssue} />
+                        </p>
+                      </div>
+
+                      {/* Production Solution / After Code */}
+                      <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-emerald-500/40 bg-emerald-500/[0.06] p-4 space-y-3">
+                        <div className="min-w-0 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                              <span>Production Solution ({activeFn.name})</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy('after', blogSpec.afterCode)}
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-emerald-500/40 bg-[var(--bg-surface)] px-2 py-1 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300"
+                            >
+                              {copiedKey === 'after' ? (
+                                <Check className="h-3 w-3" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                              {copiedKey === 'after' ? 'Copied' : 'Copy'}
+                            </button>
+                          </div>
+                          <pre className="overflow-x-auto rounded-xl bg-[#090d16] p-3.5 font-mono text-[11.5px] leading-relaxed text-emerald-300">
+                            <code>{blogSpec.afterCode}</code>
+                          </pre>
                         </div>
+                        <p className="text-[12.5px] leading-relaxed text-emerald-800 dark:text-emerald-200">
+                          <strong>Why it wins: </strong>
+                          <RichInlineText text={blogSpec.afterBenefit} />
+                        </p>
                       </div>
                     </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+                  )}
+                </section>
+              )}
+
+              {/* Section 2: How It Evaluates + Backend Driver vs Executor Memory */}
+              <section className="space-y-4 border-t border-[var(--border-subtle)] pt-7">
+                <h3 className="flex items-center gap-2 text-xl font-extrabold tracking-tight text-[var(--text-primary)]">
+                  <Zap className="h-5 w-5 text-indigo-500 shrink-0" />
+                  <span>
+                    2. How <code className="font-mono text-indigo-600 dark:text-indigo-300">{activeFn.name}()</code>{' '}
+                    Executes Under the Hood
+                  </span>
+                </h3>
+
+                <RichProseBlocks
+                  text={fnGuide.howItTransforms}
+                  className="space-y-3.5 text-[15.5px] leading-[1.78] text-[var(--text-secondary)] max-w-4xl"
+                />
+
+                {blogSpec && (
+                  <div className="grid gap-4 md:grid-cols-2 pt-1">
+                    <div className="min-w-0 rounded-2xl border border-amber-500/35 bg-amber-500/[0.05] p-5 space-y-2">
+                      <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                        <Server className="h-4 w-4 shrink-0" />
+                        <span>On the Driver Host (Catalyst &amp; JVM Heap)</span>
+                      </div>
+                      <p className="text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
+                        <RichInlineText text={blogSpec.driverBackend} />
+                      </p>
+                    </div>
+
+                    <div className="min-w-0 rounded-2xl border border-indigo-500/35 bg-indigo-500/[0.05] p-5 space-y-2">
+                      <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                        <Cpu className="h-4 w-4 shrink-0" />
+                        <span>Inside Cluster Executors (Tasks &amp; Off-Heap)</span>
+                      </div>
+                      <p className="text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
+                        <RichInlineText text={blogSpec.executorBackend} />
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              {/* Section 3: Key Null Warning + Production Corner Cases */}
+              <section className="space-y-5 border-t border-[var(--border-subtle)] pt-7">
+                <h3 className="flex items-center gap-2 text-xl font-extrabold tracking-tight text-[var(--text-primary)]">
+                  <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0" />
+                  <span>
+                    3. Critical Null Rules &amp; Corner Cases for {activeFn.name}()
+                  </span>
+                </h3>
+
+                {/* Editorial Callout for Key Null / Edge Rule */}
+                <blockquote className="rounded-r-2xl border-l-4 border-amber-500 bg-amber-500/[0.07] px-5 py-4 space-y-1">
+                  <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                    Key Null &amp; Edge Rule to Remember
+                  </div>
+                  <p className="text-[14.5px] leading-relaxed text-[var(--text-primary)]">
+                    <RichInlineText text={fnGuide.nullAndEdgeRule} />
+                  </p>
+                </blockquote>
+
+                {/* Calm Vertical Editorial List of Corner Cases */}
+                {fnGuide.cornerCases && fnGuide.cornerCases.length > 0 && (
+                  <div className="divide-y divide-[var(--border-subtle)] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-stage)]/60">
+                    {fnGuide.cornerCases.map((cc, idx) => (
+                      <div
+                        key={cc.caseName}
+                        className="flex items-start gap-3.5 px-4 py-4 sm:px-5"
+                      >
+                        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 font-mono text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="text-[14.5px] font-bold text-[var(--text-primary)] leading-snug">
+                            <RichInlineText text={cc.caseName} />
+                          </div>
+                          <p className="text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
+                            <RichInlineText text={cc.behavior} />
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+        </article>
 
         {/* Question Selector Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
@@ -1026,7 +1162,7 @@ export function SqlFunctionsPracticeView({
       {/* Main Question & Interactive Transformation Workspace */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Left: Prompt, Runnable Setup Code & Input Tables */}
-        <div className="xl:col-span-5 space-y-5">
+        <div className="min-w-0 xl:col-span-5 space-y-5">
           <div className="elevated-card rounded-2xl border border-[var(--border-subtle)] p-5 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1.5">
@@ -1119,7 +1255,7 @@ export function SqlFunctionsPracticeView({
         </div>
 
         {/* Right: Code Opposite 3-Mode Studio (Row Animation | Real Spark UI Emulator | Call Scope & Memory Depth) */}
-        <div className="xl:col-span-7 space-y-5">
+        <div className="min-w-0 xl:col-span-7 space-y-5">
           {/* Mode Switcher Bar Opposite Code Side */}
           <div className="elevated-card flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] p-2">
             <div className="flex flex-wrap gap-1.5">

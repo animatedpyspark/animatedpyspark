@@ -71,3 +71,35 @@ export const RichInlineText: React.FC<RichInlineTextProps> = ({
     </span>
   );
 };
+
+interface RichProseBlocksProps {
+  text: string;
+  tone?: 'default' | 'blueprint' | 'darkSurface';
+  className?: string;
+}
+
+/**
+ * Splits multi-paragraph article prose on blank lines (`\n\n`) into tight, readable paragraphs
+ * while keeping inline `code` and **bold** formatting intact.
+ */
+export const RichProseBlocks: React.FC<RichProseBlocksProps> = ({
+  text,
+  tone = 'default',
+  className = 'space-y-3.5 text-[15.5px] leading-[1.78] text-[var(--text-secondary)]',
+}) => {
+  if (!text) return null;
+  const paragraphs = text
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  return (
+    <div className={className}>
+      {paragraphs.map((paragraph, i) => (
+        <p key={i}>
+          <RichInlineText text={paragraph} tone={tone} />
+        </p>
+      ))}
+    </div>
+  );
+};
