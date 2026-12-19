@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   BookOpen,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   Cpu,
   Flame,
@@ -26,6 +27,18 @@ import {
   SparkConfEntry,
 } from '../data/sparkConfData';
 import { SparkConfBlogReader } from './SparkConfBlogReader';
+
+const LazyOfficialDirectory = lazy(() =>
+  import('./SparkConfOfficialDirectory').then((m) => ({
+    default: m.SparkConfOfficialDirectory,
+  }))
+);
+
+const LazyOfficialConfBlogPage = lazy(() =>
+  import('./OfficialConfBlogPage').then((m) => ({
+    default: m.OfficialConfBlogPage,
+  }))
+);
 
 interface SparkConfViewProps {
   embedded?: boolean;
@@ -60,6 +73,7 @@ export const SparkConfView: React.FC<SparkConfViewProps> = ({
   const [search, setSearch] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showAllEmbedded, setShowAllEmbedded] = useState(false);
+  const [viewTab, setViewTab] = useState<'deep-dives' | 'official-ref'>('deep-dives');
 
   const activeConfEntry =
     !embedded && initialConfId
@@ -105,6 +119,26 @@ export const SparkConfView: React.FC<SparkConfViewProps> = ({
     );
   }
 
+  if (!embedded && initialConfId) {
+    return (
+      <Suspense
+        fallback={
+          <div className="flex h-48 items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-mono text-xs text-sky-600 dark:text-sky-400">
+            Loading Spark Configuration Deep-Dive Blog...
+          </div>
+        }
+      >
+        <LazyOfficialConfBlogPage
+          propSubId={initialConfId}
+          onBack={() => (onSelectConf ? onSelectConf(undefined) : onOpenFullGuide?.())}
+          onSelectConf={(id) => (onSelectConf ? onSelectConf(id) : onOpenFullGuide?.(id))}
+          onSelectTopic={onSelectTopic}
+          onOpenCalculator={onOpenCalculator}
+        />
+      </Suspense>
+    );
+  }
+
   const handleOpenBlog = (confId: string) => {
     if (onSelectConf) onSelectConf(confId);
     else if (onOpenFullGuide) onOpenFullGuide(confId);
@@ -143,16 +177,45 @@ export const SparkConfView: React.FC<SparkConfViewProps> = ({
             Spark Configurations (<code className="text-sky-600 dark:text-sky-400">spark.*</code>) Explained
           </h1>
           <p className="max-w-3xl text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
-            Every high-impact Apache Spark &amp; PySpark configuration organized by <strong>Type</strong>,{' '}
-            <strong>Why It Matters</strong>, <strong>Use Case</strong>,{' '}
-            <strong>Problem → Solution</strong>, and <strong>Real-World Production Case Studies</strong>.
+            Every high-impact Apache Spark 4.x &amp; PySpark configuration organized by{' '}
+            <strong>Precedence</strong>, <strong>Runtime vs Static Scope</strong>,{' '}
+            <strong>Problem → Solution</strong>, <strong>Live Simulators</strong>, plus a full{' '}
+            <strong>Searchable Official Property Directory</strong>.
           </p>
+
+          {/* Top Mode Switcher: Practitioner Deep-Dives vs Complete Official Reference */}
+          <div className="flex flex-wrap items-center gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setViewTab('deep-dives')}
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition ${
+                viewTab === 'deep-dives'
+                  ? 'border-sky-600 bg-sky-600 text-white shadow-sm'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-secondary)] hover:border-sky-500/45'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {SPARK_CONF_ENTRIES.length} Deep-Dive Blogs + Simulators
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewTab('official-ref')}
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition ${
+                viewTab === 'official-ref'
+                  ? 'border-sky-600 bg-sky-600 text-white shadow-sm'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-secondary)] hover:border-sky-500/45'
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              Complete Official Reference (All 22 Sections · 700 Keys)
+            </button>
+          </div>
         </header>
       )}
 
       {/* 1. Precedence & Static vs Runtime Architecture Fundamentals */}
       <section className="grid gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-8 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-3.5">
+        <div className="min-w-0 lg:col-span-8 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
               <Layers className="h-4 w-4 text-sky-500" />
@@ -192,34 +255,56 @@ export const SparkConfView: React.FC<SparkConfViewProps> = ({
         </div>
 
         {/* Critical Static vs Runtime Distinction */}
-        <div className="lg:col-span-4 rounded-2xl border border-amber-500/35 bg-amber-500/8 p-5 flex flex-col justify-between space-y-3">
+        <div className="min-w-0 lg:col-span-4 rounded-2xl border border-amber-500/35 bg-amber-500/8 p-5 flex flex-col justify-between space-y-3">
           <div className="space-y-2">
             <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
               <Lock className="h-4 w-4" />
-              Critical Gotcha: Static vs Runtime
+              Static vs Runtime &amp; Unit Syntax
             </div>
             <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-              Not every config works with <code className="font-mono font-semibold text-amber-700 dark:text-amber-300">spark.conf.set()</code> inside a running notebook!
+              Not every key works with <code className="font-mono font-semibold text-amber-700 dark:text-amber-300">spark.conf.set()</code> once JVMs start (and Static SQL keys cannot mutate mid-app).
             </p>
             <div className="space-y-1.5 text-[11px]">
               <div className="rounded-lg border border-amber-500/30 bg-[var(--bg-surface)] px-2.5 py-2">
-                <strong className="text-rose-600 dark:text-rose-300">Static (Before Boot Only):</strong>{' '}
+                <strong className="text-rose-600 dark:text-rose-300">JVM / Static (Boot Only):</strong>{' '}
                 <span className="text-[var(--text-secondary)]">
-                  <code>executor.cores</code>, <code>executor.memory</code>, <code>memoryOverhead</code>, <code>serializer</code>, <code>dynamicAllocation</code>
+                  <code>executor.cores</code>, <code>executor.memory</code>, <code>memoryOverhead</code>, <code>serializer</code>, <code>sql.extensions</code>
                 </span>
               </div>
               <div className="rounded-lg border border-emerald-500/30 bg-[var(--bg-surface)] px-2.5 py-2">
-                <strong className="text-emerald-600 dark:text-emerald-300">Runtime Mutable:</strong>{' '}
+                <strong className="text-emerald-600 dark:text-emerald-300">Runtime SQL Mutable:</strong>{' '}
                 <span className="text-[var(--text-secondary)]">
                   <code>shuffle.partitions</code>, <code>adaptive.*</code>, <code>autoBroadcastJoinThreshold</code>, <code>files.maxPartitionBytes</code>
                 </span>
+              </div>
+              <div className="rounded-lg border border-sky-500/30 bg-[var(--bg-surface)] px-2.5 py-2 space-y-1">
+                <div className="flex items-center gap-1 font-mono font-bold text-sky-700 dark:text-sky-300">
+                  <Clock className="h-3 w-3" />
+                  Official Time &amp; Byte Units (Always Specify!)
+                </div>
+                <div className="text-[var(--text-secondary)] font-mono text-[10.5px]">
+                  Time: <code>25ms, 5s, 10m, 3h, 5d, 1y</code> · Bytes (base-1024):{' '}
+                  <code>b, k/kb, m/mb, g/gb, t/tb, p/pb</code>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 2. Category ("Type of Conf") Filter Strip + Live Search */}
+      {!embedded && viewTab === 'official-ref' ? (
+        <Suspense
+          fallback={
+            <div className="flex h-48 items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-mono text-xs text-sky-600 dark:text-sky-400">
+              Loading Complete Official Apache Spark Property Reference...
+            </div>
+          }
+        >
+          <LazyOfficialDirectory onOpenBlog={handleOpenBlog} />
+        </Suspense>
+      ) : (
+        <>
+          {/* 2. Category ("Type of Conf") Filter Strip + Live Search */}
       <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -395,6 +480,8 @@ export const SparkConfView: React.FC<SparkConfViewProps> = ({
           </div>
         </section>
       )}
+        </>
+      )}
     </div>
   );
 };
@@ -563,7 +650,7 @@ const SparkConfCard: React.FC<SparkConfCardProps> = ({
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 font-semibold text-white shadow-xs transition hover:bg-sky-500"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              Read Deep-Dive Blog + Live Simulator
+              Read Deep Dive Blog
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
             <button

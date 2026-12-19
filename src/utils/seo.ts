@@ -32,7 +32,7 @@ function setJsonLd(payload: Record<string, unknown>) {
 export function applyRouteSeo(route: RouteState) {
   let title = `${SITE_NAME} — Interactive Apache Spark & PySpark Visual Course`;
   let description =
-    'Master Apache Spark and PySpark visually: 29 interactive engine simulators, 18 Spark Conf deep-dive blogs, 1 TB Cluster & Shuffle Calculator, 36 SQL Functions (288 problems), Catalyst, Tungsten, AQE, Delta Lake, and Spark UI.';
+    'Master Apache Spark and PySpark visually: 29 interactive engine simulators, 24 Spark Conf deep-dive blogs + 700-key reference, 1 TB Cluster & Shuffle Calculator, 36 SQL Functions (288 problems), Catalyst, Tungsten, AQE, Delta Lake, and Spark UI.';
   let shareUrl = `${SITE_ORIGIN}/`;
   let ldJson: Record<string, unknown> = {
     '@context': 'https://schema.org',
@@ -73,10 +73,26 @@ export function applyRouteSeo(route: RouteState) {
         about: conf.key,
         proficiencyLevel: 'Beginner to Principal Engineer',
       };
+    } else if (route.subId) {
+      const propKey = decodeURIComponent(
+        route.subId.startsWith('prop/') ? route.subId.slice(5) : route.subId
+      );
+      title = `${propKey} — Spark Configuration Deep Dive Blog & Tuning Guide | ${SITE_NAME}`;
+      description = `Medium-style deep dive for Apache Spark property ${propKey}: official precedence order, mutability scope (Runtime SQL vs Static/Deploy), Driver & Executor internals, and runnable examples.`;
+      shareUrl = `${SITE_ORIGIN}/#/spark-conf/prop/${encodeURIComponent(propKey)}`;
+      ldJson = {
+        '@context': 'https://schema.org',
+        '@type': 'TechArticle',
+        headline: `${propKey} Explained`,
+        description,
+        url: shareUrl,
+        about: propKey,
+        proficiencyLevel: 'Beginner to Principal Engineer',
+      };
     } else {
-      title = `Spark Configurations (spark.*) Playbook & Live Simulators | ${SITE_NAME}`;
+      title = `Spark Configurations (spark.*) Playbook, Official 700-Key Directory & Simulators | ${SITE_NAME}`;
       description =
-        'All 18 essential Apache Spark configurations grouped by type: importance, use cases, problem -> solution, real-world production case studies, and interactive simulators.';
+        '24 Apache Spark configuration deep-dive blogs with live simulators plus a searchable 700-property official Spark 4.x reference directory where every property links to a full engineering blog.';
       shareUrl = `${SITE_ORIGIN}/#/spark-conf`;
       ldJson = {
         '@context': 'https://schema.org',

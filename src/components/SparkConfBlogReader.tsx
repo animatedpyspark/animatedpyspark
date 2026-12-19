@@ -16,12 +16,13 @@ import {
   Wrench,
 } from 'lucide-react';
 import { SparkConfEntry, SPARK_CONF_ENTRIES } from '../data/sparkConfData';
-import { SPARK_CONF_ARTICLE_MAP } from '../data/sparkConfArticles';
+import { SPARK_CONF_ARTICLE_MAP, type SparkConfArticle } from '../data/sparkConfArticles';
 import { RichInlineText, RichProseBlocks } from './RichInlineText';
 import { SparkConfInteractiveSim } from './simulators/SparkConfInteractiveSim';
 
 interface SparkConfBlogReaderProps {
   entry: SparkConfEntry;
+  articleOverride?: SparkConfArticle;
   onBack: () => void;
   onSelectConf: (confId: string) => void;
   onSelectTopic: (topicId: string) => void;
@@ -30,12 +31,13 @@ interface SparkConfBlogReaderProps {
 
 export const SparkConfBlogReader: React.FC<SparkConfBlogReaderProps> = ({
   entry,
+  articleOverride,
   onBack,
   onSelectConf,
   onSelectTopic,
   onOpenCalculator,
 }) => {
-  const article = SPARK_CONF_ARTICLE_MAP[entry.id];
+  const article = articleOverride || SPARK_CONF_ARTICLE_MAP[entry.id];
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const idx = SPARK_CONF_ENTRIES.findIndex((c) => c.id === entry.id);
@@ -62,7 +64,7 @@ export const SparkConfBlogReader: React.FC<SparkConfBlogReaderProps> = ({
           className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-3 py-1.5 text-xs font-bold text-[var(--text-primary)] transition hover:border-sky-500/50 hover:text-sky-600 dark:hover:text-sky-300"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          All {SPARK_CONF_ENTRIES.length} Spark Conf Articles
+          All {SPARK_CONF_ENTRIES.length} Featured + 700 Official Confs
         </button>
 
         <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
@@ -110,7 +112,7 @@ export const SparkConfBlogReader: React.FC<SparkConfBlogReaderProps> = ({
           </h1>
 
           <p className="text-base leading-relaxed text-[var(--text-secondary)] sm:text-lg">
-            {article.subheadline}
+            <RichInlineText text={article.subheadline} />
           </p>
 
           {/* Config Key Spec Bar */}

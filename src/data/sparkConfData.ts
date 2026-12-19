@@ -5,6 +5,7 @@ export type SparkConfCategoryId =
   | 'aqe-skew'
   | 'joins-broadcast'
   | 'files-parquet-delta'
+  | 'networking-scheduling'
   | 'stability-serialization';
 
 export type ConfMutability = 'Static (Set Before JVM Boot)' | 'Runtime (spark.conf.set Allowed)';
@@ -58,24 +59,24 @@ export interface SparkConfBundle {
 export const CONF_PRECEDENCE_RULES: SparkConfPrecedenceRule[] = [
   {
     rank: 1,
-    method: 'spark-submit / CLI Flags & Cluster Policy (Highest Priority)',
-    example: 'spark-submit --executor-cores 5 --conf spark.executor.memory=20g job.py',
-    scope: 'Static + Runtime keys applied BEFORE Driver/Executors start',
-    note: 'Always wins over hardcoded code or defaults. Required for cluster resource configs like executor cores, memory, and dynamicAllocation.',
+    method: 'SparkConf.set() / SparkSession.builder.config() (Highest Priority)',
+    example: 'SparkSession.builder.config("spark.sql.shuffle.partitions", "800").getOrCreate()',
+    scope: 'Code-level SparkConf settings & runtime spark.conf.set() overrides',
+    note: 'Highest precedence in Apache Spark: overrides --conf flags and defaults. Exception: JVM-boot keys like spark.driver.memory in client mode cannot apply here because the Driver JVM already started!',
   },
   {
     rank: 2,
-    method: 'SparkSession.builder.config() or spark.conf.set() in PySpark',
-    example: 'spark.conf.set("spark.sql.shuffle.partitions", "800")',
-    scope: 'Runtime SQL & AQE keys inside active session',
-    note: 'Direct way to tune shuffle partitions, broadcast thresholds, AQE, or Parquet pruning per notebook or job — ONLY works for runtime-mutable keys!',
+    method: 'spark-submit --conf / -c & --properties-file Flags',
+    example: 'spark-submit --executor-cores 5 --conf spark.executor.memory=20g job.py',
+    scope: 'Deploy-time flags & container launch parameters',
+    note: 'Overrides spark-defaults.conf and is required for deploy keys before JVMs launch. Gotcha: passing --properties-file disables conf/spark-defaults.conf unless you also pass --load-spark-defaults.',
   },
   {
     rank: 3,
-    method: 'spark-defaults.conf (Cluster / Workspace Baseline)',
+    method: 'conf/spark-defaults.conf (Cluster Baseline Defaults)',
     example: 'spark.serializer org.apache.spark.serializer.KryoSerializer',
-    scope: 'Lowest priority cluster-wide fallback defaults',
-    note: 'Platform teams put shared cluster defaults (EventLog paths, Unity Catalog, Kryo, S3A timeouts) here so every team inherits safe defaults.',
+    scope: 'Lowest-priority workspace/cluster fallback file',
+    note: 'Platform teams set org-wide baselines here (EventLog paths, Kryo, S3A timeouts). Spark UI Environment tab (:4040) lists only keys set by these 3 layers; omitted keys use Spark defaults.',
   },
 ];
 
@@ -117,9 +118,15 @@ export const CONF_CATEGORIES: SparkConfCategoryMeta[] = [
     accent: 'teal',
   },
   {
+    id: 'networking-scheduling',
+    title: 'Networking, Scheduling & Spark Connect',
+    subtitle: 'Heartbeats, RPC caps, Spot decommissioning, task exclusion, and gRPC Connect tuning',
+    accent: 'sky',
+  },
+  {
     id: 'stability-serialization',
-    title: 'Elasticity, Kryo & Stability',
-    subtitle: 'Kubernetes autoscaling without External Shuffle, Arrow IPC, and speculation',
+    title: 'Python Workers, UI Logs & Serialization',
+    subtitle: 'Autoscaling, Python worker RAM, EventLog History, Kryo, Arrow IPC, and speculation',
     accent: 'rose',
   },
 ];
@@ -655,6 +662,174 @@ spark.conf.set("spark.sql.execution.arrow.maxRecordsPerBatch", "10000")`,
     gotcha:
       'NEVER enable speculation when writing non-idempotent external sinks (like non-transactional JDBC inserts or webhooks)—duplicate tasks may write duplicate rows!',
     linkedTopicId: 'shared-variables-rdd',
+  },
+  {
+    id: 'conf-network-timeout',
+    key: 'spark.network.timeout / spark.rpc.message.maxSize',
+    category: 'networking-scheduling',
+    categoryLabel: 'Networking, Scheduling & Spark Connect',
+    mutability: 'Static (Set Before JVM Boot)',
+    defaultVal: '120s / 128 MiB',
+    recommended: '240s–300s on wide shuffles · rpc.message.maxSize=256–512',
+    whyImportant:
+      'A single timeout governs heartbeats, block transfers, and RPC lookups. Meanwhile, spark.rpc.message.maxSize caps the serialized map-status envelope shipped between Executors and the Driver.',
+    useCase:
+      'Large multi-stage joins with thousands of partitions, heavy GC pauses, or collect/treeAggregate payloads.',
+    problemStatement:
+      'During a dense shuffle, an executor freezes in GC for 130 seconds or sends 20,000 map-status blocks that exceed the 128 MiB RPC ceiling—declaring healthy executors dead or crashing with SparkException.',
+    solution:
+      'Raise spark.network.timeout above peak GC windows (keep heartbeatInterval at ~10s, well below 1/3 of network timeout) and bump spark.rpc.message.maxSize to 512.',
+    realWorldScenario: {
+      title: '18,000-Partition Global Agg + Wide Window Job',
+      beforeMetrics: 'Default rpc.message.maxSize=128 failed Stage 2 right after shuffle map completion',
+      afterMetrics: 'rpc.message.maxSize=512 + network.timeout=300s -> Zero RPC frame crashes',
+      howItHelped:
+        'Stopped the Driver from tearing down slow-but-healthy executors during peak Netty shuffle reads and let map-output arrays fit inside control-plane RPC frames.',
+    },
+    snippet: `--conf spark.network.timeout=300s --conf spark.executor.heartbeatInterval=10s --conf spark.rpc.message.maxSize=512`,
+    gotcha:
+      'Never raise `executor.heartbeatInterval` close to `network.timeout` — a single GC hiccup or packet drop misses the heartbeat window and marks the executor dead.',
+    linkedTopicId: 'cluster-py4j',
+  },
+  {
+    id: 'conf-task-blacklist',
+    key: 'spark.task.maxFailures / spark.excludeOnFailure.enabled',
+    category: 'networking-scheduling',
+    categoryLabel: 'Networking, Scheduling & Spark Connect',
+    mutability: 'Static (Set Before JVM Boot)',
+    defaultVal: 'maxFailures=4 / excludeOnFailure=false',
+    recommended: 'excludeOnFailure=true (stage/task tracking) on large clusters',
+    whyImportant:
+      'Without failure exclusion, Spark can reschedule the same retried task right back onto the exact broken VM or bad disk that killed it three seconds ago, burning all 4 attempts in a row.',
+    useCase:
+      'Large multi-node clusters where intermittent bad disks, missing Python wheels, or flaky network racks poison scheduled tasks.',
+    problemStatement:
+      'Host #42 develops a read-only local disk. Spark retries failed Task #19 four consecutive times, landing twice on Host #42, exhausting maxFailures=4 and aborting a 3-hour job.',
+    solution:
+      'Enable spark.excludeOnFailure.enabled=true so the scheduler tracks failing executor/node pairs and sidelines bad hosts before they consume all retries.',
+    realWorldScenario: {
+      title: 'Nightly Multi-Rack Pipeline Surviving Bad EBS Volumes',
+      beforeMetrics: '1 bad node failed 4 tasks in 90 seconds -> Whole 500-core pipeline aborted',
+      afterMetrics: 'excludeOnFailure.enabled=true quarantined sick host in 15s -> Clean completion',
+      howItHelped:
+        'Forced TaskSchedulerImpl to route retries onto healthy hosts while quarantining the failing worker for 1 hour.',
+    },
+    snippet: `--conf spark.task.maxFailures=4 --conf spark.excludeOnFailure.enabled=true --conf spark.excludeOnFailure.timeout=1h`,
+    gotcha:
+      'If every node runs out of retries because ALL hosts hit a deterministic poison record or OOM, exclusion locks up until `unschedulableTaskSetTimeout` (120s) fails the stage anyway.',
+    linkedTopicId: 'dag-lineage',
+  },
+  {
+    id: 'conf-decommission',
+    key: 'spark.decommission.enabled (+ shuffleBlocks.enabled)',
+    category: 'networking-scheduling',
+    categoryLabel: 'Networking, Scheduling & Spark Connect',
+    mutability: 'Static (Set Before JVM Boot)',
+    defaultVal: 'false',
+    recommended: 'true on Spot/Preemptible cloud VMs alongside storage block migration',
+    whyImportant:
+      'When AWS Spot, GCP Preemptible, or Kubernetes autoscalers give 2 minutes warning before killing a node, graceful decommissioning drains tasks and migrates live shuffle files off the dying host.',
+    useCase:
+      'Cloud cost optimization using Spot/Preemptible nodes on Kubernetes or YARN without an External Shuffle Service.',
+    problemStatement:
+      'Cloud Spot reclaims 15 workers mid-join. Without decommissioning, every Stage 0 shuffle file on those ephemeral disks vanishes, triggering FetchFailedException and replaying hours of work.',
+    solution:
+      'Enable spark.decommission.enabled=true and spark.storage.decommission.shuffleBlocks.enabled=true with a generous forceKillTimeout and optional fallback object storage.',
+    realWorldScenario: {
+      title: 'Spot Kubernetes Cluster Running 6 TB Fact-Fact Joins',
+      beforeMetrics: 'Each Spot eviction triggered FetchFailed stage replays (+50 min average delay)',
+      afterMetrics: 'Decommission migrated 98% of shuffle files in 45s -> Zero full-stage replays',
+      howItHelped:
+        'Copied active shuffle `.data`/`.index` partitions to surviving peers or fallback S3 storage during the cloud termination grace window.',
+    },
+    snippet: `--conf spark.decommission.enabled=true --conf spark.storage.decommission.enabled=true --conf spark.storage.decommission.shuffleBlocks.enabled=true --conf spark.executor.decommission.forceKillTimeout=120s`,
+    gotcha:
+      'Kubernetes `terminationGracePeriodSeconds` on the executor pod must exceed `forceKillTimeout`, otherwise kubelet sends SIGKILL mid-migration!',
+    linkedTopicId: 'shuffle-mechanics',
+  },
+  {
+    id: 'conf-pyspark-worker',
+    key: 'spark.pyspark.python / spark.python.worker.memory (+ reuse)',
+    category: 'stability-serialization',
+    categoryLabel: 'Python Workers, UI Logs & Serialization',
+    mutability: 'Static (Set Before JVM Boot)',
+    defaultVal: 'python3 / 512m / reuse=true',
+    recommended: 'Pin matching conda/venv path · worker.memory=512m–1g · reuse=true',
+    whyImportant:
+      'Controls which Python executable spawns on executors, whether Spark reuses warm worker processes across tasks, and the 512 MB cap before Python RDD aggregations spill to disk.',
+    useCase:
+      'PySpark apps using custom ML libraries, heavy UDFs, or RDD `groupByKey`/aggregations.',
+    problemStatement:
+      'Driver runs Python 3.11 conda env while Executors launch OS Python 3.9, crashing at task runtime with PYTHON_VERSION_MISMATCH — or Python workers spill constantly past 512m.',
+    solution:
+      'Pin identical `spark.pyspark.python` (or `PYSPARK_PYTHON` in spark-env.sh) across Driver & Workers, keep `worker.reuse=true`, and size `worker.memory` inside `executor.memoryOverhead`.',
+    realWorldScenario: {
+      title: 'ML Scoring Pipeline Hitting Constant Worker Fork Latency',
+      beforeMetrics: 'worker.reuse=false forked 1.2 GB PyTorch weights 800 times per stage',
+      afterMetrics: 'worker.reuse=true + 1g worker.memory -> Stage time dropped from 28m to 4m',
+      howItHelped:
+        'Kept warm `python.daemon` processes resident across tasks so broadcast ML models loaded once per executor lifecycle.',
+    },
+    snippet: `--conf spark.pyspark.python=./venv/bin/python --conf spark.python.worker.reuse=true --conf spark.python.worker.memory=1g`,
+    gotcha:
+      'Remember `spark.python.worker.memory` sits inside native non-JVM container memory (`executor.memoryOverhead`), NOT `spark.executor.memory`.',
+    linkedTopicId: 'cluster-py4j',
+  },
+  {
+    id: 'conf-eventlog-ui',
+    key: 'spark.eventLog.enabled / spark.ui.retainedTasks (+ Structured Logs)',
+    category: 'stability-serialization',
+    categoryLabel: 'Python Workers, UI Logs & Serialization',
+    mutability: 'Static (Set Before JVM Boot)',
+    defaultVal: 'eventLog=false / 100k tasks / zstd',
+    recommended: 'eventLog=true + rolling=true (128m) + retainedTasks capped <= 100k',
+    whyImportant:
+      'Without EventLog, the moment a job finishes or crashes, localhost:4040 vanishes forever. Meanwhile in Spark 4.0+, Structured JSON Logs let you query cluster errors using Spark SQL directly!',
+    useCase:
+      'Production observability, post-mortem root-cause forensics in Spark History Server, and preventing Driver UI OOMs.',
+    problemStatement:
+      'An overnight job crashes at 3 AM, port 4040 disappears, and engineers have zero DAG metrics. Raising `ui.retainedTasks` to 2,000,000 hoping for history instead OOMs the Driver JVM.',
+    solution:
+      'Enable rolling `spark.eventLog.enabled=true` to S3/HDFS with `zstd` compression and disk-backed UI (`spark.ui.store.path`), and turn on `spark.log.structuredLogging.enabled=true` for queryable JSON logs.',
+    realWorldScenario: {
+      title: '12,000-Stage Streaming Microbatch Driver OOM Fix',
+      beforeMetrics: 'ui.retainedStages=10000 kept gigabytes of task objects in Driver Heap until Crash',
+      afterMetrics: 'eventLog.rolling=true + ui.store.path + ui.retainedTasks=50000 -> Flat Driver Heap',
+      howItHelped:
+        'Offloaded History Server forensics to object storage (`zstd` compressed rolling files) while capping live UI memory overhead.',
+    },
+    snippet: `--conf spark.eventLog.enabled=true --conf spark.eventLog.dir=s3a://logs/spark-events --conf spark.eventLog.rolling.enabled=true --conf spark.log.structuredLogging.enabled=true`,
+    gotcha:
+      'Turning on `spark.eventLog.logBlockUpdates.enabled=true` logs every single cached/shuffle block event—it bloats event logs gigabytes fast; keep it `false` in production.',
+    linkedTopicId: 'spark-ui-forensics',
+  },
+  {
+    id: 'conf-spark-connect',
+    key: 'spark.api.mode / spark.connect.grpc.arrow.maxBatchSize',
+    category: 'networking-scheduling',
+    categoryLabel: 'Networking, Scheduling & Spark Connect',
+    mutability: 'Runtime (spark.conf.set Allowed)',
+    defaultVal: 'classic / maxBatchSize=4m / keepAlive=true',
+    recommended: 'api.mode=connect for lightweight IDE clients · maxBatchSize=4m–16m',
+    whyImportant:
+      'Spark Connect decouples your Python IDE/notebook from the Driver JVM over gRPC + Protobuf + Arrow streams. Proper batch sizing and HTTP2 keepalives keep long queries alive across NAT gateways.',
+    useCase:
+      'Spark 4.x thin-client DataFrames from notebooks, IDEs, microservices, and multi-tenant Connect servers.',
+    problemStatement:
+      'Long-running Connect queries get dropped at 300s when cloud load balancers close idle TCP sockets, or huge `.toPandas()` streams exceed gRPC frame limits.',
+    solution:
+      'Tune `spark.connect.grpc.arrow.maxBatchSize` (`8m`), raise `maxInboundMessageSize` if shipping large local tables/UDFs, and keep HTTP2 keepalive PINGs above the 10s server floor.',
+    realWorldScenario: {
+      title: 'Shared Kubernetes Spark Connect Server Behind ALB Ingress',
+      beforeMetrics: 'Idle NAT sockets dropped 8-minute queries mid-execution (`UNAVAILABLE: Keepalive`)',
+      afterMetrics: 'grpc.keepAlive.enabled=true (60s) + arrow.maxBatchSize=8m -> Stable thin clients',
+      howItHelped:
+        'Prevented idle load-balancer disconnects while streaming 70%-capped Arrow chunks smoothly back to local Python clients.',
+    },
+    snippet: `--conf spark.api.mode=connect --conf spark.connect.grpc.arrow.maxBatchSize=8m --conf spark.connect.grpc.keepAlive.enabled=true`,
+    gotcha:
+      'Setting client `grpc_keepalive_time_ms` below the server 10s tolerance causes Spark Connect Server to kill the connection itself with `"too_many_pings"`.',
+    linkedTopicId: 'spark-connect-arch',
   },
 ];
 

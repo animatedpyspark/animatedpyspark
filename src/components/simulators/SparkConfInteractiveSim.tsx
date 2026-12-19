@@ -202,6 +202,14 @@ export const SparkConfInteractiveSim: React.FC<SparkConfInteractiveSimProps> = (
         {article.simMode === 'elasticity-ipc-speculation' && (
           <ElasticityIpcSimCanvas confId={article.confId} valA={valA} valB={valB} flag={flag} />
         )}
+        {article.simMode === 'official-prop-sandbox' && article.simOfficialMeta && (
+          <OfficialPropSimCanvas
+            meta={article.simOfficialMeta}
+            valA={valA}
+            valB={valB}
+            flag={flag}
+          />
+        )}
       </div>
     </section>
   );
@@ -524,7 +532,7 @@ const ShuffleAqeSimCanvas: React.FC<{
     // conf-aqe-skew
     const skewTriggered = valA > valB;
     if (flag && skewTriggered) {
-      bars = [35, 38, 42, 42, 40, 36]; // Skew split cleanly into balanced chunks!
+      bars = [35, 38, 42, 42, 40, 36]; // Skew split evenly into balanced chunks!
       statusBad = false;
       statusText = `AQE Detected ${valA}x > ${valB}x Factor: Auto-split Giant Task #3 into Balanced Chunks ✓`;
     } else {
@@ -918,21 +926,148 @@ const ElasticityIpcSimCanvas: React.FC<{
       titleRight = `Stalled ~${mins} min (Pickle Bottleneck)`;
       bodyRight = 'Row-by-row @udf burns 90% CPU serializing strings individually across JVM <-> Python!';
     }
-  } else {
-    // conf-speculation
+  } else if (confId === 'conf-speculation') {
     titleLeft = `Degraded Node A (128 MB Task #88)`;
     bodyLeft = `Trigger after ${valB}% done @ ${valA}x median`;
     if (flag && valA <= 2.1) {
       tone = 'emerald';
       pipeLabel = 'Duplicate Race Launched →';
       titleRight = 'Healthy Node B Wins in <30s ✓';
-      bodyRight = 'Spark detects Node A NVMe stall cleanly, finishes duplicate attempt on Node B, & commits once safely.';
+      bodyRight = 'Spark detects Node A NVMe stall fast, finishes duplicate attempt on Node B, & commits once safely.';
     } else {
       tone = 'amber';
       pipeLabel = flag ? 'Multiplier Too Loose!' : 'Speculation OFF!';
       titleRight = 'Cluster Held Hostage by 1 Slow Disk';
       bodyRight = '400 cores sit idle waiting 40 min for degraded Task #88 (never use for non-idempotent JDBC!).';
     }
+  } else if (confId === 'conf-network-timeout') {
+    const rpcTooSmall = valB < 256;
+    const timeoutTooShort = valA < 180;
+    titleLeft = `20,000 Shuffle Blocks · GC Pause 90s`;
+    bodyLeft = `network.timeout=${valA}s · rpc.max=${valB} MiB`;
+    if (flag && (timeoutTooShort || rpcTooSmall)) {
+      tone = 'rose';
+      pipeLabel = timeoutTooShort ? 'Heartbeat Window Expired!' : 'RPC Envelope Overflow!';
+      titleRight = timeoutTooShort ? 'ExecutorLost: False Death at 90s' : 'SparkException: RPC > maxSize!';
+      bodyRight = timeoutTooShort
+        ? `GC pause or Netty burst exceeded network.timeout=${valA}s — Driver tore down a healthy executor!`
+        : `Serialized MapOutputTracker status (>180 MiB) burst rpc.message.maxSize=${valB} MiB! Raise to 512.`;
+    } else {
+      tone = 'emerald';
+      pipeLabel = 'Healthy Control Plane';
+      titleRight = 'Zero False Kills · RPC Safe';
+      bodyRight = `10s heartbeats survive bursts comfortably inside ${valA}s timeout and ${valB} MiB RPC ceiling.`;
+    }
+  } else if (confId === 'conf-task-blacklist') {
+    titleLeft = `${valB} Failing Host${valB === 1 ? '' : 's'} on Rack`;
+    bodyLeft = `maxFailures=${valA} · excludeOnFailure=${flag ? 'ON' : 'OFF'}`;
+    if (valB > 0 && !flag) {
+      tone = 'rose';
+      pipeLabel = 'Retries Landing on Bad Host!';
+      titleRight = `Stage Aborts After ${valA} Retries`;
+      bodyRight = 'Free slots on the broken worker keep grabbing retried Task #19 until maxFailures exhausts!';
+    } else if (valB > 0 && flag) {
+      tone = valA >= 3 ? 'emerald' : 'amber';
+      pipeLabel = 'Host Quarantined in 15s';
+      titleRight = valA >= 3 ? 'Bad Host Excluded · Stage Succeeds' : 'Low maxFailures Margin';
+      bodyRight =
+        valA >= 3
+          ? 'TaskScheduler sidesteps sick host and routes retries onto healthy peers with zero wasted job hours.'
+          : `Broken worker quarantined, though maxFailures=${valA} leaves minimal retry margin.`;
+    } else {
+      tone = 'emerald';
+      pipeLabel = 'All Workers Healthy';
+      titleRight = 'Zero Task Failures';
+      bodyRight = 'Zero task failures; excludeOnFailure stands guard automatically if a worker disk turns read-only.';
+    }
+  } else if (confId === 'conf-decommission') {
+    const copyEstSec = Math.round(valB * 3.5);
+    const fitsGrace = copyEstSec <= valA;
+    titleLeft = `Spot Shutdown (${valB} GB Shuffle / Node)`;
+    bodyLeft = `Needs ~${copyEstSec}s · forceKill=${valA}s`;
+    if (!flag) {
+      tone = 'rose';
+      pipeLabel = 'Hard SIGKILL Eviction!';
+      titleRight = 'FetchFailedException Cascade!';
+      bodyRight = `${valB} GB of Stage 0 shuffle outputs vanished with the pod — replaying completed upstream stages!`;
+    } else if (!fitsGrace) {
+      tone = 'amber';
+      pipeLabel = 'Grace Window Too Short!';
+      titleRight = 'Partial Migration (Spill Risk)';
+      bodyRight = `Transferring ${valB} GB takes ~${copyEstSec}s > ${valA}s kill timeout; bump timeout or attach fallbackStorage!`;
+    } else {
+      tone = 'emerald';
+      pipeLabel = 'Blocks Migrated to Peers';
+      titleRight = '0 FetchFailed Replays';
+      bodyRight = `${valB} GB of shuffle & RDD blocks evacuated before spot termination (${copyEstSec}s < ${valA}s).`;
+    }
+  } else if (confId === 'conf-pyspark-worker') {
+    const forkOverheadMin = flag ? 3.5 : Math.round((valB / 100) * 3.4);
+    const spillRisk = valA < 512;
+    titleLeft = `${valB} Python UDF / RDD Tasks`;
+    bodyLeft = `worker.memory=${valA} MiB · reuse=${flag ? 'true' : 'false'}`;
+    if (!flag || spillRisk) {
+      tone = 'rose';
+      pipeLabel = !flag ? 'Repeated OS fork() Storm!' : 'Frequent Worker Disk Spill!';
+      titleRight = !flag ? `~${forkOverheadMin}m Wasted Importing Python` : 'Worker Spilling Past RAM Cap!';
+      bodyRight = !flag
+        ? 'Every single task forks fresh python.daemon & reloads libraries; keep worker.reuse=true!'
+        : `Aggregations exceed worker.memory=${valA}m -> spilling pickled Python blocks onto worker disk!`;
+    } else {
+      tone = 'emerald';
+      pipeLabel = 'Warm Daemon Pool';
+      titleRight = `Completed in ~${forkOverheadMin}m (0 Forks)`;
+      bodyRight = `Warm pooled Python workers execute with ${valA}m headroom (ensure overhead >= cores x ${valA}m).`;
+    }
+  } else if (confId === 'conf-eventlog-ui') {
+    const uiHeapMb = Math.round(valA * 4.5 + valB * 0.35);
+    const heapDanger = uiHeapMb > 1200 && !flag;
+    titleLeft = `${valA}k Tasks · ${valB} Stages Retained`;
+    bodyLeft = `Estimated UI Heap: ~${uiHeapMb} MB`;
+    if (!flag) {
+      tone = heapDanger ? 'rose' : 'amber';
+      pipeLabel = 'No EventLog · Pure Driver RAM!';
+      titleRight = heapDanger ? '4040 Lost on Crash + Driver UI OOM!' : 'Zero History After Job Exit!';
+      bodyRight = heapDanger
+        ? `Keeping ${valA}k tasks in Driver JVM without ui.store.path bloats Old Gen until crash — AND no EventLog survives!`
+        : 'Once this Driver stops or crashes, localhost:4040 vanishes completely with zero History Server replay.';
+    } else {
+      tone = valA > 300 ? 'amber' : 'emerald';
+      pipeLabel = 'Rolling EventLog + Disk UI';
+      titleRight = valA > 300 ? 'Logs Saved (Tighten UI Caps)' : 'History Forever · Flat Driver Heap';
+      bodyRight =
+        valA > 300
+          ? 'History Server has full forensics, though lowering ui.retainedTasks <= 100k keeps Driver heap even leaner.'
+          : 'Rolling zstd logs + disk KVStore preserve every stage metric in History Server without Driver bloat.';
+    }
+  } else if (confId === 'conf-spark-connect') {
+    const batchWarn = valA > 12 || valB < 128;
+    titleLeft = `Thin Python Client (gRPC :15002)`;
+    bodyLeft = `Arrow Batch=${valA} MiB · Inbound=${valB} MiB`;
+    if (!flag) {
+      tone = 'rose';
+      pipeLabel = 'NAT / ALB Idle Socket Dropped!';
+      titleRight = 'UNAVAILABLE: TCP Reset at 300s!';
+      bodyRight = 'With grpc.keepAlive disabled, cloud load balancers drop quiet Connect streams mid-query without warning!';
+    } else if (batchWarn) {
+      tone = 'amber';
+      pipeLabel = valA > 12 ? 'Heavy Arrow Client Buffer' : 'Tight Proto Inbound Cap';
+      titleRight = valA > 12 ? 'Wide 70%-Buffered Chunks' : 'Medium Payloads Risk Cap';
+      bodyRight =
+        valA > 12
+          ? `arrow.maxBatchSize=${valA} MiB streams fewer chunks but spikes Arrow RAM per worker — 4–8 MiB is safer.`
+          : `Inbound proto cap (${valB} MiB) risks rejecting large local createDataFrame() plans — bump to 256+ MiB.`;
+    } else {
+      tone = 'emerald';
+      pipeLabel = '60s HTTP2 PING + Arrow IPC';
+      titleRight = 'Resilient Remote Connect Stream';
+      bodyRight = `HTTP2 keepalives beat NAT timeouts while ${valA} MiB Arrow batches stream results back efficiently.`;
+    }
+  } else {
+    tone = 'amber';
+    pipeLabel = 'Simulation Active';
+    titleRight = 'Adjust sliders above';
+    bodyRight = 'Compare problem presets against optimal configuration values.';
   }
 
   return (
@@ -961,6 +1096,96 @@ const ElasticityIpcSimCanvas: React.FC<{
         >
           <div className="font-bold">{titleRight}</div>
           <p className="text-[11px]">{bodyRight}</p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+ * ENGINE 6: Official Catalog Property Precedence, Scope & Load Simulator
+ * ========================================================================== */
+const OfficialPropSimCanvas: React.FC<{
+  meta: NonNullable<SparkConfArticle['simOfficialMeta']>;
+  valA: number;
+  valB: number;
+  flag: boolean;
+}> = ({ meta, valA, valB, flag }) => {
+  const layerName =
+    valA === 1
+      ? 'Layer #1: SparkConf.set() / Code'
+      : valA === 2
+        ? 'Layer #2: spark-submit --conf CLI'
+        : 'Layer #3: spark-defaults.conf';
+
+  const isBootLocked =
+    meta.mutability === 'JVM / Deploy-Time' ||
+    meta.mutability === 'Static SQL' ||
+    meta.mutability === 'Env Variable';
+
+  const codeAfterBootViolation = flag && valA === 1 && isBootLocked;
+  const highScaleUnconfigured = !flag && valB >= 70;
+
+  let tone: 'emerald' | 'amber' | 'rose' = 'emerald';
+  let pipeLabel = ':4040 Environment Verified';
+  let rightTitle = `${meta.subsystemName} Tuned`;
+  let rightDesc = `${meta.propKey} active from ${layerName} handling ${valB}% cluster load.`;
+
+  if (codeAfterBootViolation) {
+    tone = 'rose';
+    pipeLabel =
+      meta.mutability === 'Static SQL' ? 'AnalysisException (Static)!' : 'Boot-Time Only (Ignored)!';
+    rightTitle =
+      meta.mutability === 'Env Variable'
+        ? 'Put Inside conf/spark-env.sh!'
+        : `Cannot Mutate ${meta.mutability} After Launch`;
+    rightDesc =
+      meta.mutability === 'Static SQL'
+        ? `Calling spark.conf.set("${meta.propKey}", ...) throws StaticSQLConf error. Move to spark-submit --conf (Layer #2) or Builder.`
+        : `JVMs booted before Python code ran. Pass ${meta.propKey} via CLI flags (--conf) or cluster spec before startup.`;
+  } else if (!flag) {
+    tone = highScaleUnconfigured ? 'rose' : 'amber';
+    pipeLabel = `Running Default (${meta.defaultVal})`;
+    rightTitle = highScaleUnconfigured ? `Default Bottleneck at ${valB}% Load` : 'Baseline Default Active';
+    rightDesc = highScaleUnconfigured
+      ? `${meta.subsystemName} relies on fallback (${meta.defaultVal}) under heavy ${valB}% load; explicit tuning recommended.`
+      : `Property absent from :4040 Environment tab — Spark evaluates default (${meta.defaultVal}).`;
+  } else if (valA === 3 && valB >= 80) {
+    tone = 'amber';
+    pipeLabel = 'Overridable by Layers #1 & #2';
+    rightTitle = 'Active Baseline File (Watch Precedence)';
+    rightDesc = `Cluster spark-defaults applies unless --properties-file is passed without --load-spark-defaults.`;
+  }
+
+  return (
+    <div className="space-y-4 font-mono text-xs">
+      <div className="grid items-center gap-3 md:grid-cols-11">
+        <div className="md:col-span-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-node)] p-4 space-y-1.5">
+          <div className="flex items-center gap-1.5 font-bold text-sky-600 dark:text-sky-300">
+            <Cpu className="h-4 w-4 shrink-0" />
+            <span className="break-all">{meta.propKey}</span>
+          </div>
+          <div className="text-[10.5px] text-[var(--text-secondary)]">
+            {flag ? layerName : 'Override: OFF (Default)'} · Load: {valB}%
+          </div>
+          <div className="text-[10px] text-[var(--text-muted)]">Scope: {meta.mutability}</div>
+        </div>
+
+        <div className="md:col-span-3">
+          <FlowPipe label={pipeLabel} tone={tone} active packets={tone === 'rose' ? 3 : 2} />
+        </div>
+
+        <div
+          className={`md:col-span-4 rounded-xl border p-4 space-y-1.5 ${
+            tone === 'rose'
+              ? 'border-rose-500 bg-rose-500/12 text-rose-700 dark:text-rose-200'
+              : tone === 'amber'
+                ? 'border-amber-500 bg-amber-500/12 text-amber-800 dark:text-amber-200'
+                : 'border-emerald-500/50 bg-emerald-500/10'
+          }`}
+        >
+          <div className="font-bold">{rightTitle}</div>
+          <p className="text-[11px] leading-relaxed">{rightDesc}</p>
         </div>
       </div>
     </div>

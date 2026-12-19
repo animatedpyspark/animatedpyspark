@@ -3,7 +3,8 @@ export type ConfSimMode =
   | 'shuffle-dag-aqe'
   | 'join-broadcast'
   | 'io-pruning-files'
-  | 'elasticity-ipc-speculation';
+  | 'elasticity-ipc-speculation'
+  | 'official-prop-sandbox';
 
 export interface SparkConfArticle {
   confId: string;
@@ -11,6 +12,14 @@ export interface SparkConfArticle {
   subheadline: string;
   readTimeMin: number;
   simMode: ConfSimMode;
+  simOfficialMeta?: {
+    propKey: string;
+    section: string;
+    defaultVal: string;
+    mutability: string;
+    subsystemName: string;
+    topicLink: string;
+  };
   simInitial: {
     labelA: string;
     minA: number;
