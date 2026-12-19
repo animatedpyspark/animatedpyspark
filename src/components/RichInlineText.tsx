@@ -8,11 +8,11 @@ interface RichInlineTextProps {
 
 const CODE_TONE: Record<NonNullable<RichInlineTextProps['tone']>, string> = {
   default:
-    'mx-0.5 inline-block rounded-md border border-indigo-500/20 bg-indigo-500/8 px-1.5 py-[1px] font-mono text-[0.86em] font-semibold text-indigo-700 dark:border-indigo-400/25 dark:bg-indigo-400/12 dark:text-indigo-300',
+    'mx-[1px] inline-block rounded-[5px] border border-indigo-500/20 bg-indigo-500/8 px-1 py-[0.5px] font-mono text-[0.86em] font-semibold text-indigo-700 dark:border-indigo-400/25 dark:bg-indigo-400/12 dark:text-indigo-300',
   blueprint:
-    'mx-0.5 inline-block rounded-md border border-cyan-400/35 bg-cyan-400/12 px-1.5 py-[1px] font-mono text-[0.86em] font-semibold text-cyan-200',
+    'mx-[1px] inline-block rounded-[5px] border border-cyan-400/35 bg-cyan-400/12 px-1 py-[0.5px] font-mono text-[0.86em] font-semibold text-cyan-200',
   darkSurface:
-    'mx-0.5 inline-block rounded-md border border-white/15 bg-white/10 px-1.5 py-[1px] font-mono text-[0.86em] font-semibold text-cyan-200',
+    'mx-[1px] inline-block rounded-[5px] border border-white/15 bg-white/10 px-1 py-[0.5px] font-mono text-[0.86em] font-semibold text-cyan-200',
 };
 
 const BOLD_TONE: Record<NonNullable<RichInlineTextProps['tone']>, string> = {
@@ -32,7 +32,7 @@ export const RichInlineText: React.FC<RichInlineTextProps> = ({
 }) => {
   if (!text) return null;
 
-  const tokenRegex = /(`[^`]+`|\*\*[^*]+\*\*)/g;
+  const tokenRegex = /(`[^`]+`|\*\*[^*]+\*\*|\*(?=[A-Za-z])[^*\n]+?[A-Za-z0-9!?.,]\*(?!\d))/g;
   const parts = text.split(tokenRegex);
 
   const renderInlineCodeOnly = (inner: string) => {
@@ -64,6 +64,18 @@ export const RichInlineText: React.FC<RichInlineTextProps> = ({
             <strong key={idx} className={BOLD_TONE[tone]}>
               {renderInlineCodeOnly(part.slice(2, -2))}
             </strong>
+          );
+        }
+        if (
+          part.startsWith('*') &&
+          part.endsWith('*') &&
+          !part.startsWith('**') &&
+          part.length >= 3
+        ) {
+          return (
+            <em key={idx} className="italic text-[var(--text-primary)]">
+              {part.slice(1, -1)}
+            </em>
           );
         }
         return <React.Fragment key={idx}>{part}</React.Fragment>;

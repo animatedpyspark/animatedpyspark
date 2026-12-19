@@ -106,7 +106,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-500 dark:text-emerald-400" />
+              <Sparkles className={`h-3.5 w-3.5 shrink-0 ${isSqlFunctions ? 'text-white' : 'text-emerald-500 dark:text-emerald-400'}`} />
               <span>
                 <span className="hidden xl:inline">36 </span>SQL<span className="hidden 2xl:inline"> Functions</span>
               </span>
@@ -120,7 +120,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <Code2 className="h-3.5 w-3.5 shrink-0 text-sky-500 dark:text-sky-400" />
+              <Code2 className={`h-3.5 w-3.5 shrink-0 ${isFunctionsLab ? 'text-white' : 'text-sky-500 dark:text-sky-400'}`} />
               <span>
                 <span className="hidden xl:inline">Code </span>X-Ray
               </span>
@@ -134,7 +134,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <BookMarked className="h-3.5 w-3.5 shrink-0 text-teal-500 dark:text-teal-400" />
+              <BookMarked className={`h-3.5 w-3.5 shrink-0 ${isStudyHub ? 'text-white' : 'text-teal-500 dark:text-teal-400'}`} />
               <span>
                 <span className="hidden xl:inline">Cheat </span>Sheets
               </span>
@@ -148,7 +148,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <Sliders className="h-3.5 w-3.5 shrink-0 text-emerald-500 dark:text-emerald-400" />
+              <Sliders className={`h-3.5 w-3.5 shrink-0 ${isCalculator ? 'text-white' : 'text-emerald-500 dark:text-emerald-400'}`} />
               <span>
                 <span className="hidden xl:inline">Cluster </span>Calc
               </span>
@@ -162,7 +162,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <Settings2 className="h-3.5 w-3.5 shrink-0 text-sky-500 dark:text-sky-400" />
+              <Settings2 className={`h-3.5 w-3.5 shrink-0 ${isSparkConf ? 'text-white' : 'text-sky-500 dark:text-sky-400'}`} />
               <span>
                 Spark Confs
               </span>

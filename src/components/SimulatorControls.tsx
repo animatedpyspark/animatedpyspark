@@ -186,7 +186,7 @@ export const SimulatorControls: React.FC<SimulatorControlsProps> = ({
       {/* Synced Code Snippet + Step Narrative */}
       <div className={`grid gap-3 ${codeLines && showCodeSplit ? 'lg:grid-cols-12' : ''}`}>
         {codeLines && showCodeSplit && (
-          <div className="overflow-hidden rounded-xl border border-slate-800 bg-[var(--bg-code)] p-3 lg:col-span-5">
+          <div className="min-w-0 overflow-x-auto rounded-xl border border-slate-800 bg-[var(--bg-code)] p-3 lg:col-span-5">
             <div className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               <Code2 className="h-3 w-3 text-indigo-400" />
               Synced PySpark Code
@@ -204,7 +204,7 @@ export const SimulatorControls: React.FC<SimulatorControlsProps> = ({
                     }`}
                   >
                     <span className="mr-2 text-[10px] opacity-45">{i + 1}</span>
-                    <span className="break-all">{line}</span>
+                    <span className="whitespace-pre">{line}</span>
                   </div>
                 );
               })}

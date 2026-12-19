@@ -162,7 +162,7 @@ export const ShuffleMechanicsSim: React.FC = () => {
             )}
           </svg>
           <span
-            className={`rounded border px-2 py-0.5 text-[10px] font-bold ${
+            className={`whitespace-nowrap rounded border px-2 py-0.5 text-[10px] font-bold ${
               anim.step >= 2
                 ? mapCombine
                   ? 'border-indigo-500/40 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300'

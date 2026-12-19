@@ -32,9 +32,16 @@ const MUTABILITY_BADGE: Record<OfficialConfMutability, string> = {
 
 const STRUCTURED_LOG_SQL_SNIPPET = `from pyspark.logger import SPARK_LOG_SCHEMA
 
-# Set --conf spark.log.structuredLogging.enabled=true on spark-submit
-log_df = spark.read.schema(SPARK_LOG_SCHEMA).json("path/to/spark_driver_or_executor.log")
-log_df.filter("level == 'ERROR'").select("ts", "logger", "msg", "context.executor_id").show(truncate=False)`;
+# Pass --conf spark.log.structuredLogging.enabled=true on submit
+log_df = (
+    spark.read.schema(SPARK_LOG_SCHEMA)
+    .json("path/to/spark_executor.log")
+)
+(
+    log_df.filter("level == 'ERROR'")
+    .select("ts", "logger", "msg", "context.executor_id")
+    .show(truncate=False)
+)`;
 
 export const SparkConfOfficialDirectory: React.FC<SparkConfOfficialDirectoryProps> = ({
   onOpenBlog,
@@ -101,7 +108,7 @@ export const SparkConfOfficialDirectory: React.FC<SparkConfOfficialDirectoryProp
                 setQuery(e.target.value);
                 setVisibleLimit(60);
               }}
-              placeholder="Search key, default, or meaning (bloom, connect, s3)..."
+              placeholder="Search key, default, or meaning..."
               className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] py-2 pl-9 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-sky-500 focus:outline-none"
             />
           </div>
@@ -259,7 +266,7 @@ export const SparkConfOfficialDirectory: React.FC<SparkConfOfficialDirectoryProp
               </div>
 
               <div className="flex shrink-0 flex-row flex-wrap items-center gap-2 lg:w-64 lg:flex-col lg:items-end">
-                <div className="max-w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-2.5 py-1.5 font-mono text-[11px] break-all">
+                <div className="max-w-full lg:w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-stage)] px-2.5 py-1.5 font-mono text-[11px] break-words lg:text-right">
                   <span className="text-[var(--text-muted)]">Default: </span>
                   <strong className="text-[var(--text-primary)]">{item.defaultVal}</strong>
                 </div>
@@ -268,7 +275,7 @@ export const SparkConfOfficialDirectory: React.FC<SparkConfOfficialDirectoryProp
                   onClick={() =>
                     onOpenBlog(item.deepDiveId || `prop/${encodeURIComponent(item.key)}`)
                   }
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 font-mono text-[11px] font-bold text-white transition hover:bg-sky-500"
+                  className="inline-flex lg:w-full lg:justify-center cursor-pointer items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 font-mono text-[11px] font-bold text-white transition hover:bg-sky-500"
                 >
                   <Sparkles className="h-3 w-3" />
                   Read Deep Dive Blog

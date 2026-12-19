@@ -377,9 +377,19 @@ export const FunctionsLabView: React.FC<{
                 {/* Before Anti-Pattern */}
                 <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-rose-500/35 bg-rose-500/6 p-4 space-y-3">
                   <div className="min-w-0 space-y-2">
-                    <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase text-rose-600 dark:text-rose-300">
-                      <AlertTriangle className="h-3.5 w-3.5" />
-                      Problem Pattern: {blogSpec.beforeCode.title}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase text-rose-600 dark:text-rose-300">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        Problem Pattern: {blogSpec.beforeCode.title}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyText('before', blogSpec.beforeCode.code)}
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-rose-500/40 bg-[var(--bg-surface)] px-2 py-1 font-mono text-[10px] font-bold text-rose-700 dark:text-rose-300"
+                      >
+                        {copiedId === 'before' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                        {copiedId === 'before' ? 'Copied' : 'Copy'}
+                      </button>
                     </div>
                     <pre className="overflow-x-auto rounded-xl bg-[#090d16] p-3.5 font-mono text-[11px] leading-relaxed text-rose-200">
                       <code>{blogSpec.beforeCode.code}</code>
@@ -462,8 +472,8 @@ export const FunctionsLabView: React.FC<{
               </div>
 
               <div className="grid gap-5 lg:grid-cols-12 items-start">
-                {/* Left: Clickable Code Stepper + Output */}
-                <div className="min-w-0 lg:col-span-5 overflow-hidden rounded-2xl border border-slate-800 bg-[var(--bg-code)] shadow-lg">
+                {/* Left: Clickable Code Stepper (Sticky alongside Call Scope so zero blank void!) */}
+                <div className="min-w-0 lg:col-span-5 lg:sticky lg:top-20 overflow-hidden rounded-2xl border border-slate-800 bg-[var(--bg-code)] shadow-lg">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-white/5 px-3.5 py-2.5">
                     <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold text-slate-200">
                       <Code2 className="h-3.5 w-3.5 text-indigo-400" />
@@ -568,18 +578,19 @@ export const FunctionsLabView: React.FC<{
                       sparkSessionScopeNote={fnMeta.sparkSessionScopeNote}
                     />
                   )}
-
-                  <RealSparkUiFunctionEmulator
-                    functionName={activeFn.name}
-                    activeLineCode={currentLine.code}
-                    stageTag={currentLine.stageTag}
-                    dagKind={dagKind}
-                    sparkUiAppearanceWhy={fnMeta?.sparkUiAppearanceWhy || currentLine.executorBackend}
-                    dagReadingGuide={fnMeta?.dagReadingGuide || currentLine.driverAndCatalyst}
-                    memory={mem}
-                  />
                 </div>
               </div>
+
+              {/* Full-Width Authentic Spark Web UI Emulator (zero horizontal clipping!) */}
+              <RealSparkUiFunctionEmulator
+                functionName={activeFn.name}
+                activeLineCode={currentLine.code}
+                stageTag={currentLine.stageTag}
+                dagKind={dagKind}
+                sparkUiAppearanceWhy={fnMeta?.sparkUiAppearanceWhy || currentLine.executorBackend}
+                dagReadingGuide={fnMeta?.dagReadingGuide || currentLine.driverAndCatalyst}
+                memory={mem}
+              />
 
               <StepDagGraph
                 spec={getFunctionLineDag(

@@ -266,9 +266,9 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
             <span>{INTERVIEW_QA_BANK.length} Scenario Q&amp;As</span>
           </div>
 
-          {/* Signature AlgoMaster Single-Row Action Bar ("Start with [Track] ...") */}
-          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-            <span className="whitespace-nowrap text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          {/* Signature Action Bar — balanced wrap with no orphan divider */}
+          <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-center gap-2.5 pt-2">
+            <span className="w-full text-center text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] sm:w-auto">
               Start with
             </span>
 
@@ -321,8 +321,6 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
               <Settings2 className="h-3.5 w-3.5" />
               Spark Confs
             </button>
-
-            <span className="hidden h-6 w-px bg-[var(--border-subtle)] lg:inline-block" />
 
             <button
               type="button"
@@ -504,7 +502,7 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
               <span className="inline-block rounded-xl bg-sky-300 px-2.5 py-0.5 text-slate-950 dark:bg-sky-400">
                 Internals
               </span>
-              ,
+              <span className="text-[var(--text-primary)]">,</span>
               <br />
               Not Just Syntax
             </h2>
@@ -623,7 +621,7 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
             When Ready.
           </h2>
           <p className="text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
-            Move seamlessly from hands-on coding exercises to real Spark UI incident diagnostics and interview readiness.
+            Move directly from hands-on coding exercises to real Spark UI incident diagnostics and interview readiness.
           </p>
         </div>
 
@@ -1042,20 +1040,20 @@ export const CurriculumAtlas: React.FC<CurriculumAtlasProps> = ({
           <div className="space-y-2.5 text-xs">
             <div className="font-bold uppercase tracking-wider text-[var(--text-primary)]">Practice</div>
             <div className="flex flex-col gap-1.5 text-[var(--text-secondary)]">
-              <button type="button" onClick={() => onOpenSqlFunctions()} className="cursor-pointer text-left hover:text-emerald-500">
-                36 SQL Functions (288 Qs)
+              <button type="button" onClick={() => onOpenSqlFunctions()} className="inline-flex cursor-pointer items-center gap-1.5 text-left hover:text-emerald-500">
+                <Table2 className="h-3.5 w-3.5 shrink-0" /> 36 SQL Functions (288 Qs)
               </button>
-              <button type="button" onClick={() => onOpenFunctionsLab()} className="cursor-pointer text-left hover:text-emerald-500">
-                Code-Line Memory X-Ray
+              <button type="button" onClick={() => onOpenFunctionsLab()} className="inline-flex cursor-pointer items-center gap-1.5 text-left hover:text-emerald-500">
+                <Code2 className="h-3.5 w-3.5 shrink-0" /> Code-Line Memory X-Ray
               </button>
-              <button type="button" onClick={() => onSelectTopic('spark-ui-anatomy')} className="cursor-pointer text-left hover:text-emerald-500">
-                Real Spark UI Emulator
+              <button type="button" onClick={() => onSelectTopic('spark-ui-anatomy')} className="inline-flex cursor-pointer items-center gap-1.5 text-left hover:text-emerald-500">
+                <Monitor className="h-3.5 w-3.5 shrink-0" /> Real Spark UI Emulator
               </button>
-              <button type="button" onClick={onOpenCalculator} className="inline-flex cursor-pointer items-center gap-1.5 text-left font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-500">
-                <Sliders className="h-3.5 w-3.5" /> Cluster &amp; Shuffle Calculator
+              <button type="button" onClick={onOpenCalculator} className="inline-flex cursor-pointer items-center gap-1.5 text-left hover:text-emerald-500">
+                <Sliders className="h-3.5 w-3.5 shrink-0" /> Cluster &amp; Shuffle Calculator
               </button>
-              <button type="button" onClick={() => onOpenSparkConf()} className="inline-flex cursor-pointer items-center gap-1.5 text-left font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-500">
-                <Settings2 className="h-3.5 w-3.5" /> Spark Configurations Playbook
+              <button type="button" onClick={() => onOpenSparkConf()} className="inline-flex cursor-pointer items-center gap-1.5 text-left hover:text-emerald-500">
+                <Settings2 className="h-3.5 w-3.5 shrink-0" /> Spark Configurations Playbook
               </button>
             </div>
           </div>

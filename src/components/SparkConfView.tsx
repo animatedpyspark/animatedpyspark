@@ -27,6 +27,7 @@ import {
   SparkConfEntry,
 } from '../data/sparkConfData';
 import { SparkConfBlogReader } from './SparkConfBlogReader';
+import { RichInlineText } from './RichInlineText';
 
 const LazyOfficialDirectory = lazy(() =>
   import('./SparkConfOfficialDirectory').then((m) => ({
@@ -226,11 +227,11 @@ export const SparkConfView: React.FC<SparkConfViewProps> = ({
             </span>
           </div>
 
-          <div className="grid gap-2.5 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
             {CONF_PRECEDENCE_RULES.map((rule) => (
               <div
                 key={rule.rank}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-3 space-y-1.5"
+                className="min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-3 space-y-1.5"
               >
                 <div className="flex items-center justify-between">
                   <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-sky-500/15 font-mono text-[11px] font-extrabold text-sky-600 dark:text-sky-300">
@@ -243,11 +244,11 @@ export const SparkConfView: React.FC<SparkConfViewProps> = ({
                 <div className="text-xs font-bold text-[var(--text-primary)] leading-snug">
                   {rule.method}
                 </div>
-                <div className="rounded bg-[#090d16] px-2 py-1 font-mono text-[10px] text-emerald-300 overflow-x-auto">
+                <div className="rounded bg-[#090d16] px-2.5 py-1.5 font-mono text-[10px] leading-relaxed text-emerald-300 whitespace-pre-wrap break-words">
                   {rule.example}
                 </div>
                 <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                  {rule.note}
+                  <RichInlineText text={rule.note} />
                 </p>
               </div>
             ))}
@@ -268,13 +269,20 @@ export const SparkConfView: React.FC<SparkConfViewProps> = ({
               <div className="rounded-lg border border-amber-500/30 bg-[var(--bg-surface)] px-2.5 py-2">
                 <strong className="text-rose-600 dark:text-rose-300">JVM / Static (Boot Only):</strong>{' '}
                 <span className="text-[var(--text-secondary)]">
-                  <code>executor.cores</code>, <code>executor.memory</code>, <code>memoryOverhead</code>, <code>serializer</code>, <code>sql.extensions</code>
+                  <code className="font-mono">executor.cores</code>,{' '}
+                  <code className="font-mono">executor.memory</code>,{' '}
+                  <code className="font-mono">memoryOverhead</code>,{' '}
+                  <code className="font-mono">serializer</code>,{' '}
+                  <code className="font-mono">sql.extensions</code>
                 </span>
               </div>
               <div className="rounded-lg border border-emerald-500/30 bg-[var(--bg-surface)] px-2.5 py-2">
                 <strong className="text-emerald-600 dark:text-emerald-300">Runtime SQL Mutable:</strong>{' '}
                 <span className="text-[var(--text-secondary)]">
-                  <code>shuffle.partitions</code>, <code>adaptive.*</code>, <code>autoBroadcastJoinThreshold</code>, <code>files.maxPartitionBytes</code>
+                  <code className="font-mono">shuffle.partitions</code>,{' '}
+                  <code className="font-mono">adaptive.*</code>,{' '}
+                  <code className="font-mono">autoBroadcastJoinThreshold</code>,{' '}
+                  <code className="font-mono">files.maxPartitionBytes</code>
                 </span>
               </div>
               <div className="rounded-lg border border-sky-500/30 bg-[var(--bg-surface)] px-2.5 py-2 space-y-1">
@@ -550,7 +558,7 @@ const SparkConfCard: React.FC<SparkConfCardProps> = ({
             Why This Is Very Important
           </div>
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-            {entry.whyImportant}
+            <RichInlineText text={entry.whyImportant} />
           </p>
         </div>
 
@@ -560,7 +568,7 @@ const SparkConfCard: React.FC<SparkConfCardProps> = ({
             When / Use Case
           </div>
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-            {entry.useCase}
+            <RichInlineText text={entry.useCase} />
           </p>
         </div>
       </div>
@@ -573,7 +581,7 @@ const SparkConfCard: React.FC<SparkConfCardProps> = ({
             Problem Statement
           </div>
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-            {entry.problemStatement}
+            <RichInlineText text={entry.problemStatement} />
           </p>
         </div>
 
@@ -583,7 +591,7 @@ const SparkConfCard: React.FC<SparkConfCardProps> = ({
             Exact Solution
           </div>
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-            {entry.solution}
+            <RichInlineText text={entry.solution} />
           </p>
         </div>
       </div>
@@ -599,16 +607,16 @@ const SparkConfCard: React.FC<SparkConfCardProps> = ({
 
         <div className="grid gap-2 sm:grid-cols-2 font-mono text-[11px]">
           <div className="rounded-lg border border-rose-500/30 bg-[var(--bg-surface)] px-3 py-2 text-rose-700 dark:text-rose-300">
-            <strong>Before:</strong> {entry.realWorldScenario.beforeMetrics}
+            <strong>Before:</strong> <RichInlineText text={entry.realWorldScenario.beforeMetrics} />
           </div>
           <div className="rounded-lg border border-emerald-500/35 bg-[var(--bg-surface)] px-3 py-2 text-emerald-700 dark:text-emerald-300">
-            <strong>After Conf Fix:</strong> {entry.realWorldScenario.afterMetrics}
+            <strong>After Conf Fix:</strong> <RichInlineText text={entry.realWorldScenario.afterMetrics} />
           </div>
         </div>
 
         <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
           <strong className="text-[var(--text-primary)]">How it helped internally:</strong>{' '}
-          {entry.realWorldScenario.howItHelped}
+          <RichInlineText text={entry.realWorldScenario.howItHelped} />
         </p>
       </div>
 
@@ -639,7 +647,8 @@ const SparkConfCard: React.FC<SparkConfCardProps> = ({
           <div className="flex items-start gap-1.5 text-[var(--text-muted)] max-w-2xl">
             <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
             <span>
-              <strong className="text-[var(--text-secondary)]">Gotcha / Rule:</strong> {entry.gotcha}
+              <strong className="text-[var(--text-secondary)]">Gotcha / Rule:</strong>{' '}
+              <RichInlineText text={entry.gotcha} />
             </span>
           </div>
 

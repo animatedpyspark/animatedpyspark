@@ -315,7 +315,7 @@ export function SqlFunctionsPracticeView({
     'animation' | 'spark-ui' | 'scope-memory'
   >('animation');
   const [showSolution, setShowSolution] = useState(false);
-  const [copiedKey, setCopiedKey] = useState<'input' | 'solution' | 'sig' | 'after' | null>(null);
+  const [copiedKey, setCopiedKey] = useState<'input' | 'solution' | 'sig' | 'before' | 'after' | null>(null);
 
   // Animation state
   const [animStep, setAnimStep] = useState(0);
@@ -533,7 +533,7 @@ export function SqlFunctionsPracticeView({
     });
   };
 
-  const handleCopy = (kind: 'input' | 'solution' | 'sig' | 'after', text: string) => {
+  const handleCopy = (kind: 'input' | 'solution' | 'sig' | 'before' | 'after', text: string) => {
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(text).catch(() => {});
     }
@@ -631,7 +631,7 @@ export function SqlFunctionsPracticeView({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search function (e.g. coalesce, lag, explode) or question keyword..."
+                placeholder="Search function or SQL keyword..."
                 className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] py-2 pl-9 pr-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-indigo-500 focus:outline-none"
               />
             </div>
@@ -711,10 +711,10 @@ export function SqlFunctionsPracticeView({
                   key={cat}
                   type="button"
                   onClick={() => setSelectedCategory(cat)}
-                  className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition ${
                     active
                       ? 'border-indigo-600 bg-indigo-600 text-white shadow-2xs'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-secondary)] hover:border-indigo-500/40 hover:text-[var(--text-primary)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] text-[var(--text-secondary)] hover:border-indigo-500/40 hover:text-[var(--text-primary)] dark:bg-[#151b2b] dark:border-slate-700 dark:text-slate-200'
                   }`}
                 >
                   {cat}
@@ -752,7 +752,7 @@ export function SqlFunctionsPracticeView({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2">
             {filteredFunctions.map((fn) => {
               const isSelected = fn.id === activeFn.id;
               const solvedCount = fn.questions.filter((q) => solvedIds.has(q.id)).length;
@@ -764,33 +764,33 @@ export function SqlFunctionsPracticeView({
                   onClick={() => selectFunction(fn)}
                   className={`cursor-pointer rounded-xl border px-3 py-2 text-left transition ${
                     isSelected
-                      ? 'border-indigo-500 bg-indigo-500/12 ring-2 ring-indigo-500/20'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-stage)] hover:border-indigo-500/40'
+                      ? 'border-indigo-500 bg-indigo-500/12 ring-2 ring-indigo-500/20 dark:bg-indigo-500/20'
+                      : 'border-slate-300/70 bg-slate-50/80 hover:border-indigo-500/50 dark:border-slate-700 dark:bg-[#161c2c] dark:hover:border-indigo-400/60'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-1">
+                  <div className="flex items-center justify-between gap-1.5">
                     <span
                       className={`truncate font-mono text-xs font-bold ${
                         isSelected
-                          ? 'text-indigo-700 dark:text-indigo-300'
-                          : 'text-[var(--text-primary)]'
+                          ? 'text-indigo-700 dark:text-indigo-200'
+                          : 'text-slate-800 dark:text-slate-100'
                       }`}
                     >
                       {fn.name}()
                     </span>
                     <span
-                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                      className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
                         allDone
                           ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                           : solvedCount > 0
                             ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                            : 'bg-[var(--bg-elevated)] text-[var(--text-muted)]'
+                            : 'bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
                       }`}
                     >
                       {solvedCount}/8
                     </span>
                   </div>
-                  <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                  <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
                     <div
                       className={`h-full transition-all duration-300 ${
                         allDone ? 'bg-emerald-500' : 'bg-indigo-500'
@@ -955,11 +955,25 @@ export function SqlFunctionsPracticeView({
                       {/* Anti-Pattern / Problem Code */}
                       <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-rose-500/35 bg-rose-500/[0.05] p-4 space-y-3">
                         <div className="min-w-0 space-y-2">
-                          <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase text-rose-700 dark:text-rose-300">
-                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                            <span>Problem Pattern (Before)</span>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase text-rose-700 dark:text-rose-300">
+                              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                              <span>Problem Pattern (Before)</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy('before', blogSpec.beforeCode)}
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-rose-500/40 bg-[var(--bg-surface)] px-2 py-1 font-mono text-[10px] font-bold text-rose-700 dark:text-rose-300"
+                            >
+                              {copiedKey === 'before' ? (
+                                <Check className="h-3 w-3" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                              {copiedKey === 'before' ? 'Copied' : 'Copy'}
+                            </button>
                           </div>
-                          <pre className="overflow-x-auto rounded-xl bg-[#090d16] p-3.5 font-mono text-[11.5px] leading-relaxed text-rose-200">
+                          <pre className="whitespace-pre-wrap break-words rounded-xl bg-[#090d16] p-3.5 font-mono text-[11.5px] leading-relaxed text-rose-200">
                             <code>{blogSpec.beforeCode}</code>
                           </pre>
                         </div>
@@ -990,7 +1004,7 @@ export function SqlFunctionsPracticeView({
                               {copiedKey === 'after' ? 'Copied' : 'Copy'}
                             </button>
                           </div>
-                          <pre className="overflow-x-auto rounded-xl bg-[#090d16] p-3.5 font-mono text-[11.5px] leading-relaxed text-emerald-300">
+                          <pre className="whitespace-pre-wrap break-words rounded-xl bg-[#090d16] p-3.5 font-mono text-[11.5px] leading-relaxed text-emerald-300">
                             <code>{blogSpec.afterCode}</code>
                           </pre>
                         </div>
@@ -1232,7 +1246,7 @@ export function SqlFunctionsPracticeView({
                   )}
                 </button>
               </div>
-              <pre className="overflow-x-auto p-3.5 font-mono text-xs leading-relaxed text-sky-200">
+              <pre className="whitespace-pre-wrap break-words p-3.5 font-mono text-xs leading-relaxed text-sky-200">
                 <code>{activeQuestion.inputCode}</code>
               </pre>
             </div>

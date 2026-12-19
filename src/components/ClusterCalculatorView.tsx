@@ -111,7 +111,8 @@ export const ClusterCalculatorView: React.FC<ClusterCalculatorViewProps> = ({
           </h1>
           <p className="max-w-3xl text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
             Calculate exact Executor count, core slots, JVM heap (&lt;31 GB Compressed Oops), container overhead, task waves, and AQE-safe{' '}
-            <code>spark.sql.shuffle.partitions</code> for any dataset size—from 10 GB to 10 TB+.
+            <code>spark.sql.shuffle.partitions</code> for datasets from{' '}
+            <span className="whitespace-nowrap">10 GB to 10 TB+.</span>
           </p>
         </header>
       )}
@@ -145,8 +146,8 @@ export const ClusterCalculatorView: React.FC<ClusterCalculatorViewProps> = ({
                 onClick={() => applyPreset(p)}
                 className={`cursor-pointer rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
                   dataGb === p.dataGb && totalCores === p.totalCores
-                    ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-emerald-500/45'
+                    ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs dark:border-emerald-400 dark:bg-emerald-500/25 dark:text-emerald-200'
+                    : 'border-slate-300 bg-white text-slate-700 hover:border-emerald-500/60 dark:border-slate-700 dark:bg-[#182032] dark:text-slate-100 dark:hover:border-emerald-400/60'
                 }`}
               >
                 {p.label}
@@ -242,8 +243,8 @@ export const ClusterCalculatorView: React.FC<ClusterCalculatorViewProps> = ({
                   onClick={() => setSplitSizeMb(sz)}
                   className={`cursor-pointer rounded-lg px-2.5 py-1 font-mono text-[11px] font-bold transition ${
                     splitSizeMb === sz
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'border border-slate-300 bg-white text-slate-700 hover:border-emerald-500/50 dark:border-slate-700 dark:bg-[#182032] dark:text-slate-100'
                   }`}
                 >
                   {sz} MB
@@ -262,8 +263,8 @@ export const ClusterCalculatorView: React.FC<ClusterCalculatorViewProps> = ({
                   onClick={() => setShufflePct(pct)}
                   className={`cursor-pointer rounded-lg px-2.5 py-1 font-mono text-[11px] font-bold transition ${
                     shufflePct === pct
-                      ? 'bg-sky-600 text-white'
-                      : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                      ? 'bg-sky-600 text-white shadow-xs'
+                      : 'border border-slate-300 bg-white text-slate-700 hover:border-sky-500/50 dark:border-slate-700 dark:bg-[#182032] dark:text-slate-100'
                   }`}
                 >
                   {pct}%
@@ -288,8 +289,8 @@ export const ClusterCalculatorView: React.FC<ClusterCalculatorViewProps> = ({
                   onClick={() => setWorkload(id)}
                   className={`cursor-pointer rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
                     workload === id
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'border border-slate-300 bg-white text-slate-700 hover:border-indigo-500/50 dark:border-slate-700 dark:bg-[#182032] dark:text-slate-100'
                   }`}
                 >
                   {label}
@@ -482,6 +483,31 @@ export const ClusterCalculatorView: React.FC<ClusterCalculatorViewProps> = ({
                 <pre className="overflow-x-auto p-4 font-mono text-[11.5px] leading-relaxed text-slate-200">
                   {calc.sparkSubmitCmd}
                 </pre>
+              </div>
+
+              {/* Beginner vs Senior Reading Guide */}
+              <div className="lg:col-span-2 grid gap-4 md:grid-cols-2 border-t border-[var(--border-subtle)] pt-5">
+                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.05] p-4 space-y-2">
+                  <div className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                    Beginner Reading Order (Start Here)
+                  </div>
+                  <ul className="space-y-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                    <li>• <strong>1. Total Task Slots:</strong> <code>num-executors × executor.cores</code> equals how many partitions run at the exact same second.</li>
+                    <li>• <strong>2. Safe Heap Ceiling:</strong> Keep JVM heap <code>&lt;= 31 GB</code> so 32-bit Compressed Oops pointers save ~20% RAM.</li>
+                    <li>• <strong>3. Partition Baseline:</strong> Target ~128–256 MB per shuffle partition so tasks neither starve cores nor drown the Driver.</li>
+                  </ul>
+                </div>
+
+                <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/[0.05] p-4 space-y-2">
+                  <div className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                    Senior Tuning Lens (Where Math Bends)
+                  </div>
+                  <ul className="space-y-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                    <li>• <strong>Wave Tail Waste:</strong> Avoid running <code>1.1</code> waves — that leaves ~90% of executors idle while the final 10% stragglers finish.</li>
+                    <li>• <strong>Native RSS &amp; Exit 137:</strong> Python UDFs, Arrow vectors, and RocksDB state live inside <code>memoryOverhead</code>, never JVM heap.</li>
+                    <li>• <strong>AQE Strategy:</strong> Overshoot <code>shuffle.partitions</code> modestly with AQE ON so Spark coalesces empty buckets dynamically after Stage 0.</li>
+                  </ul>
+                </div>
               </div>
             </div>
           ) : (

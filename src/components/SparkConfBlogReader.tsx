@@ -119,7 +119,7 @@ export const SparkConfBlogReader: React.FC<SparkConfBlogReaderProps> = ({
           <div className="grid gap-2.5 pt-2 sm:grid-cols-3 font-mono text-xs">
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-3">
               <div className="text-[10px] uppercase text-[var(--text-muted)]">Config Key</div>
-              <div className="mt-0.5 font-bold text-sky-600 dark:text-sky-300 break-all">
+              <div className="mt-0.5 font-bold text-sky-600 dark:text-sky-300 break-words">
                 {entry.key}
               </div>
             </div>
@@ -299,6 +299,27 @@ export const SparkConfBlogReader: React.FC<SparkConfBlogReaderProps> = ({
                 <li key={i}>• <RichInlineText text={m} /></li>
               ))}
             </ul>
+          </div>
+        </section>
+
+        {/* Beginner vs Senior Takeaway Strip */}
+        <section className="grid gap-4 md:grid-cols-2 border-t border-[var(--border-subtle)] pt-6">
+          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.05] p-4 space-y-1.5">
+            <div className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+              If You&apos;re Learning From Scratch
+            </div>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              Start by confirming <code className="font-mono font-semibold">{entry.key.split(' ')[0]}</code> in Spark UI → <strong>Environment (:4040)</strong>. If it isn&apos;t listed there, Spark uses the default (<strong className="text-[var(--text-primary)]">{entry.defaultVal}</strong>). Remember{' '}
+              <strong>{isStatic ? 'Static / Deploy-Time' : 'Runtime Mutable'}</strong> controls whether <code>spark.conf.set()</code> works.
+            </p>
+          </div>
+          <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/[0.05] p-4 space-y-1.5">
+            <div className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+              When Senior Engineers Bend the Default
+            </div>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              Don&apos;t tune blindly across every job. Change this knob only when a specific Stage, GC, Spill, or Fetch metric justifies the trade-off — and verify before/after metrics on a representative volume run.
+            </p>
           </div>
         </section>
 

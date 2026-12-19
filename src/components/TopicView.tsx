@@ -419,7 +419,7 @@ export const TopicView: React.FC<TopicViewProps> = ({
               }`}
             >
               <div
-                className="font-semibold break-all"
+                className="font-semibold whitespace-pre"
                 style={{ paddingLeft: `${line.indent * 14}px` }}
               >
                 {line.operator}

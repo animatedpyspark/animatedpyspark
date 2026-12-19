@@ -110,8 +110,14 @@ export const SparkConfInteractiveSim: React.FC<SparkConfInteractiveSimProps> = (
         <label className="space-y-1.5 text-xs">
           <div className="flex justify-between font-mono">
             <span className="font-semibold text-[var(--text-secondary)]">{cfg.labelA}</span>
-            <strong className="text-indigo-600 dark:text-indigo-300">
-              {valA} {cfg.unitA}
+            <strong className="text-indigo-600 dark:text-indigo-300 whitespace-nowrap">
+              {article.simMode === 'official-prop-sandbox'
+                ? valA === 1
+                  ? '1 · Code'
+                  : valA === 2
+                    ? '2 · CLI'
+                    : '3 · Default'
+                : `${valA} ${cfg.unitA}`}
             </strong>
           </div>
           <input
@@ -125,10 +131,14 @@ export const SparkConfInteractiveSim: React.FC<SparkConfInteractiveSimProps> = (
           />
           <div className="flex justify-between font-mono text-[9.5px] text-[var(--text-muted)]">
             <span>
-              {cfg.minA} {cfg.unitA}
+              {article.simMode === 'official-prop-sandbox'
+                ? '1 · Code'
+                : `${cfg.minA} ${cfg.unitA}`}
             </span>
             <span>
-              {cfg.maxA} {cfg.unitA}
+              {article.simMode === 'official-prop-sandbox'
+                ? '3 · Default'
+                : `${cfg.maxA} ${cfg.unitA}`}
             </span>
           </div>
         </label>
@@ -1165,8 +1175,9 @@ const OfficialPropSimCanvas: React.FC<{
             <Cpu className="h-4 w-4 shrink-0" />
             <span className="break-all">{meta.propKey}</span>
           </div>
-          <div className="text-[10.5px] text-[var(--text-secondary)]">
-            {flag ? layerName : 'Override: OFF (Default)'} · Load: {valB}%
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-[var(--text-secondary)]">
+            <span>{flag ? layerName : 'Override: OFF (Default)'}</span>
+            <span className="whitespace-nowrap text-[var(--text-muted)]">· Load: {valB}%</span>
           </div>
           <div className="text-[10px] text-[var(--text-muted)]">Scope: {meta.mutability}</div>
         </div>

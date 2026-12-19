@@ -15,7 +15,7 @@ export const CHEAT_SHEET_CARDS: CheatSheetCard[] = [
   {
     id: 'cs-origins-history',
     title: 'Spark History, Why Needed, PySpark & SQL Tables in 60s',
-    subtitle: '2005 CPU wall -> Hadoop MapReduce disk bottleneck -> 2009 Spark RAM solution -> SQL tables',
+    subtitle: '2005 CPU wall → Hadoop MapReduce disk bottleneck → 2009 Spark RAM solution → SQL tables',
     badge: 'Start From Zero',
     accent: 'cyan',
     plainRule:
@@ -104,7 +104,7 @@ export const CHEAT_SHEET_CARDS: CheatSheetCard[] = [
       },
       {
         label: 'Medallion Lakehouse Flow',
-        detail: '**Bronze**: tolerate bursty ingestion -> **Silver**: `repartition(join_key)` before heavy joins -> **Gold**: `coalesce(N)` or `OPTIMIZE` before publishing.',
+        detail: '**Bronze**: tolerate bursty ingestion → **Silver**: `repartition(join_key)` before heavy joins → **Gold**: `coalesce(N)` or `OPTIMIZE` before publishing.',
       },
     ],
     codeSnippet: {
@@ -227,7 +227,7 @@ export const TROUBLESHOOTING_ROWS: TroubleshootingRow[] = [
     linkedTopicId: 'partition-salting',
   },
   {
-    symptom: 'Shuffle Spill (Memory -> Disk) Across Many Tasks',
+    symptom: 'Shuffle Spill (Memory → Disk) Across Many Tasks',
     whatYouSee: 'High `Spill (Memory)` and `Spill (Disk)` columns in Stage tab',
     rootCause: 'Partitions too large for Execution memory pool or insufficient `memoryOverhead`',
     exactFix: 'Increase `spark.sql.shuffle.partitions`, raise `memoryOverhead` to 20–25%, or broadcast small side',
@@ -611,7 +611,7 @@ clean_df = df.drop(*all_null_cols)`,
     id: 'qa-25',
     category: 'Fundamentals & Architecture',
     difficulty: 'Core',
-    question: 'Why was Apache Spark invented when Hadoop MapReduce already existed? Give the problem -> solution history.',
+    question: 'Why was Apache Spark invented when Hadoop MapReduce already existed? Give the problem → solution history.',
     plainSummary:
       'Around 2005 single-core CPU speed stalled while data exploded. Hadoop MapReduce scaled across servers, BUT wrote intermediate results to slow HDFS disk on EVERY step and forced a tool zoo (Hive, Storm, Mahout, Giraph). Matei Zaharia (UC Berkeley AMPLab, 2009) created Spark to keep working sets in cluster RAM (~100x faster) inside ONE unified engine.',
     deepAnswer:
@@ -667,7 +667,7 @@ clean_df = df.drop(*all_null_cols)`,
     difficulty: 'Core',
     question: 'What is `map()` vs `flatMap()`, `reduceByKey()` vs `aggregateByKey()`, and `fold(zeroValue)`?',
     plainSummary:
-      '`map` produces 1 element per input; `flatMap` flattens nested outputs (`1 -> 0..N` words). `reduceByKey` combines same-type values locally per partition before shuffling, whereas `aggregateByKey(zero, seqOp, combOp)` starts from a neutral value and can change result types.',
+      '`map` produces 1 element per input; `flatMap` flattens nested outputs (`1 → 0..N` words). `reduceByKey` combines same-type values locally per partition before shuffling, whereas `aggregateByKey(zero, seqOp, combOp)` starts from a neutral value and can change result types.',
     deepAnswer:
       'Watch out for **`rdd.fold(zeroValue)`**: Spark applies `zeroValue` inside EVERY partition AND once more when merging partition results! Passing a non-neutral `zeroValue` (like `fold(5)(+)`) changes totals depending on partition count.',
     tradeOff:

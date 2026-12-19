@@ -446,7 +446,7 @@ export const SparkSessionCallScopeVisualizer: React.FC<{
   const hops = [
     {
       step: '1',
-      title: 'Python Code (`spark.*`)',
+      title: 'Python Code (spark.*)',
       sub: 'Your script / notebook API handle',
       active: true,
     },
@@ -593,7 +593,7 @@ export const SparkSessionCallScopeVisualizer: React.FC<{
             </div>
             <p className="leading-relaxed text-[var(--text-secondary)]">
               Tasks ONLY see local partition rows &amp; <code>TaskContext</code>. Calling <code>spark.read</code> or referencing <code>spark</code> inside an RDD/UDF closure crashes with{' '}
-              <code>PicklingError / SPARK_TASK_SERIALIZATION</code>!
+              <code className="break-all text-[10.5px]">PicklingError / SPARK_TASK_SERIALIZATION</code>!
             </p>
           </div>
         </div>
@@ -622,16 +622,16 @@ export const MemoryArchitectureDeepDive: React.FC<{
             </span>
           </div>
 
-          <div className="space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-3 font-mono text-[11px]">
-            <div className="flex justify-between">
+          <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-stage)] p-3 font-mono text-[11px]">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
               <span>spark.driver.memory (JVM Heap)</span>
               <span className="text-[var(--text-muted)]">AST + FileIndex + Collect + Broadcast</span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
               <span>spark.driver.memoryOverhead</span>
               <span className="text-[var(--text-muted)]">Py4J Gateway + Netty Buffers</span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
               <span>spark.driver.maxResultSize</span>
               <span className="text-[var(--text-muted)]">Safety cap (1 GB default) for collect()</span>
             </div>

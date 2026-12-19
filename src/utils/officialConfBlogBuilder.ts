@@ -517,14 +517,21 @@ function buildCodePair(
 
   const key = item.key;
   const mut: OfficialConfMutability = item.mutability;
+  const rawDefault = item.defaultVal.trim();
+  const isProseDefault =
+    rawDefault.length > 22 ||
+    /[\s*,()]/.test(rawDefault) ||
+    rawDefault.toLowerCase().includes('none') ||
+    rawDefault.toLowerCase().includes('not set');
+
   const sampleVal =
-    item.defaultVal === 'false'
+    rawDefault === 'false'
       ? 'true'
-      : item.defaultVal === 'true'
+      : rawDefault === 'true'
         ? 'false'
-        : item.defaultVal.includes('(none)') || item.defaultVal === 'None' || item.defaultVal === 'Not set'
-          ? '<explicit-production-value>'
-          : item.defaultVal;
+        : isProseDefault
+          ? '<value-with-unit>'
+          : rawDefault;
 
   if (mut === 'Env Variable') {
     return {
@@ -669,13 +676,13 @@ export function buildOfficialConfDeepDive(item: OfficialSparkConfItem): {
     readTimeMin: insight ? 5 : 4,
     simMode: 'official-prop-sandbox',
     simInitial: {
-      labelA: 'Precedence Layer Applied',
+      labelA: 'Precedence Layer',
       minA: 1,
       maxA: 3,
       stepA: 1,
       defaultGoodA: item.mutability === 'JVM / Deploy-Time' || item.mutability === 'Static SQL' ? 2 : 1,
       defaultBadA: 3,
-      unitA: '(1=Code, 2=CLI, 3=Default)',
+      unitA: '',
       labelB: 'Cluster Scale Pressure',
       minB: 1,
       maxB: 100,
